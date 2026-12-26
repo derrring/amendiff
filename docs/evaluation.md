@@ -1,0 +1,102 @@
+# Evaluation
+
+The state of 2026-12-27: all 33 papers of the first set and all 18 of the second pass. Both sets are development data
+now, so these counts say what the tool does on papers it was improved on. The one result on papers not looked at
+before is the first run on the second set, where 16 of 18 passed.
+
+## Rules, fixed before the first run of the engine
+
+- A paper **passes** when the marked file compiles without an error, every labelled number is that of the clean new
+  version, and at most a tenth of the change is not shown.
+- The papers are taken in listing order from arXiv, with a second version, from math.NA, math.AP, math.OC and math.PR.
+  None is dropped for its result. A paper is left out only when its new version does not compile cleanly here, its
+  source did not change, or it has no TeX source.
+- The size of a change is its letters and digits, deleted and added ones together. A changed formula counts whole on
+  both sides. In a block that is only coloured whole (TikZ, `algorithmic`), the changed words count: the added ones as
+  shown, the deleted ones as not shown. A changed environment name, title of an environment or graphics file counts.
+  Labels, spacing, punctuation alone, macro definitions and the preamble do not, except title, authors and date.
+- Two checks do not use the pairing of the engine. With every mark out, the marked file is the new source, byte for
+  byte, apart from the definitions of the marks. And the words of the new source, less the added, plus the deleted, are
+  the words of the old source.
+- The work was to go on only if at least 30 of the first 33 passed.
+- A set that the engine has been improved on is development data. A decision to publish rests on papers not looked at
+  before.
+- Sources are compiled with `-no-shell-escape`.
+
+## Results
+
+The first set is 40 papers, of which 7 are left out by the rules. The second is 20, of which 2 are left out. The
+files named are in `bench/`, with a line per paper.
+
+| run | papers | compiles | numbers right too | passes |
+|---|---|---|---|---|
+| latexdiff 1.4.0 as it comes (`results-20261227.txt`) | 33 | 14 | 13 | |
+| latexdiff with marks taken out until it compiles | 33 | 28 | 22 | |
+| the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 |
+| the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 |
+| the engine now, first set (`engine-last-run.txt`) | 33 | 33 | 33 | 33 |
+| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 |
+
+- **First run, first set.** The count of passes was 29. One of them, 2603.02459, was false: the engine had read its old
+  version as empty, and the count of words showed it.
+- **First run, second set.** The two failures, 2603.04365 and 2603.04065, used up the 60 rounds of the repair with
+  errors left. In both, one cause sat in many edits: a package that the new version no longer loads, and `\proof ...
+  \endproof` read as two commands. The repair now ends for any input (`docs/architecture.md`, § *The repair*).
+- **Now.** What is not shown, as a share of the change:
+
+  | set | median paper | worst paper | all papers together |
+  |---|---|---|---|
+  | first | 0.5% | 7.4% | 0.9% |
+  | second | 0.4% | 3.6% | 0.7% |
+
+  The repair takes 127 rounds for the 51 papers, 12 for the worst one, and gives up 18 of 27,130 edits. 1451 formulas
+  are marked in parts, and each gives its old formula back. The new source comes back from all 51. The words differ by
+  362 of 337,564. Every paper has its list of changes at the end of the PDF.
+
+Two more checks on these papers, both of 2026-12-27, with their output kept outside git as
+`data/visible-last-run.txt` and `data/damage-last-run.txt`:
+
+- `bench/visible.py` reads the marked PDFs back. Of 12,138 marked passages of plain words with 12 letters or more,
+  12,061 are printed in the colour of their mark and 2 in another colour. The other 75 were not found on the page. They
+  were not looked at one by one. The four of 2603.05271 are passages whose source holds a comment, which the check
+  takes for printed text.
+- `bench/damage.py` cuts each of the 59 prepared sources at random places, 12 times, and compares the damaged copy with
+  the source both ways. The 1416 pairs give no exception, and the new source comes back from every one.
+
+latexdiff's failures are not all repairable. In five of the 33 papers its output does not compile with every mark
+taken out. Four were traced in its output with default options:
+
+| paper | what latexdiff did to text it should have left alone |
+|---|---|
+| 2603.02360 | left its internal token `\MATHBLOCKDOLLARDOLLAR` in place of some `$$` |
+| 2603.03019 | replaced the `$$` before an unchanged `aligned` by a brace |
+| 2603.02067 | moved a closing brace from after `\end{picture}` to before it |
+| 2603.01430 | left a deleted footnote in the text, unmarked, with a macro that the new version no longer defines |
+
+The count of unmarked changes for latexdiff reads its own output, so its share of changes not shown is not comparable
+with that of the engine and is not in the table.
+
+## Made-up papers
+
+`python3 tests/made.py 40` builds forty papers and marks them: 844 of 846 planted changes are printed in the colour of
+their mark (2026-12-27). The other two are in one paper in two columns, in two displayed formulas that are wider
+than their column in the unmarked paper as well. Their words cannot be read back from the page. The script exits
+with 1 for them.
+
+23,206 letters are coloured in these papers, and the words in which the two versions differ have 18,053. The rest is
+what is marked beyond the change itself, mostly formulas marked whole.
+
+## Running it
+
+`bench/papers.json` and `bench/fresh.json` are the two sets, as `bench/select_papers.py` picked them.
+
+```bash
+python3 bench/download.py                      # the sources of papers.json to data/src/; download.py fresh.json for the second set
+python3 bench/evaluate.py --save NAME          # the first set; papers named on the command line run in its place
+python3 bench/evaluate.py --keep --against NAME   # after a change: the papers that got worse; --keep reuses the prepared folders
+python3 bench/visible.py                       # the marked PDFs, read back for their colours
+python3 bench/damage.py                        # damaged copies of every prepared paper
+python3 bench/errors.py PAPER                  # what fails in a paper before any repair
+```
+
+`data/` is not tracked. The sources belong to their authors.

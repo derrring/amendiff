@@ -1,0 +1,62 @@
+"""The LaTeX definitions of the marks. They go into the marked file before the first mark.
+
+Every command that is written into a document is \\protected: a class that expands its title block, or a heading on its way to the table of contents,
+leaves it alone.
+"""
+from __future__ import annotations
+
+import re
+
+MARKS = r'''\makeatletter
+\@ifpackageloaded{xcolor}{}{\RequirePackage{xcolor}}
+\@ifpackageloaded{ulem}{\normalem}{\RequirePackage[normalem]{ulem}}
+\definecolor{tcadd}{RGB}{38,96,164}\definecolor{tcdel}{RGB}{176,58,72}\colorlet{TCADD}{tcadd}\colorlet{TCDEL}{tcdel}
+\ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\def\TC@pdf#1{\pdfliteral{#1}}\fi
+\newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
+\newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple{2.4\p@}}\ULon}
+\protected\long\def\TCadd#1{{\color{tcadd}\TC@wavy{#1}}}
+\protected\long\def\TCdel#1{{\color{tcdel}\sout{#1}}}
+\protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
+\protected\def\TCname#1{\texttt{\char92 #1}}
+\@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}
+\makeatother
+'''
+
+
+# Displayed formulas. A deleted one is drawn as one box, an added one keeps its source and its numbers inside a box as wide
+# as the text. 'line': one slanted line through a deleted formula, a bar at the left of an added one. 'shade': a pale
+# background under both, and the line. The line needs pict2e, which would redraw the pictures of a document that has its
+# own; there a deleted formula gets a flat line. Inside a formula \\TCcut and \\TCnew mark a part. The line under \\TCnew is
+# made of leaders, which TeX passes over when it sets the space between two symbols; a straight one would read as \\underline.
+FORMULA = r'''\makeatletter
+\protected\long\def\TCblock#1{{\setbox\z@\hbox{$\m@th\displaystyle#1$}\TC@deleted{\TC@line\box\z@}}}
+\protected\long\def\TCcut#1{{\color{tcdel}\mathchoice{\TC@cut\displaystyle{#1}}{\TC@cut\textstyle{#1}}{\TC@cut\scriptstyle{#1}}{\TC@cut\scriptscriptstyle{#1}}}}
+\newcommand{\TC@cut}[2]{\setbox\z@\hbox{$\m@th#1#2$}\TC@line\box\z@\kern.8\p@}
+\protected\long\def\TCnew#1{\begingroup\color{tcadd}\mathchoice{\TC@under\displaystyle{#1}}{\TC@under\textstyle{#1}}{\TC@under\scriptstyle{#1}}{\TC@under\scriptscriptstyle{#1}}#1\endgroup}
+\newcommand{\TC@under}[2]{\setbox\z@\hbox{$\m@th#1#2$}\@tempdima\dp\z@\advance\@tempdima1.8\p@\cleaders\hbox{\TC@ripple\@tempdima}\hskip\wd\z@\kern-\wd\z@}
+\protected\def\TCopen{\ifvmode\noindent\fi$$\setbox\z@\vbox\bgroup\color@begingroup\hsize\linewidth\@parboxrestore\color{tcadd}\abovedisplayskip\z@skip\abovedisplayshortskip\z@skip\belowdisplayskip\z@skip\belowdisplayshortskip\z@skip\hrule\@height\z@\@width\hsize\kern\TC@room\noindent}
+\protected\def\TCclose{\par\kern\TC@room\color@endgroup\egroup\TC@added$$}
+'''
+SLANTED = r'''\@ifpackageloaded{pict2e}{}{\RequirePackage{pict2e}}
+\newcommand{\TC@line}{\rlap{\lower\dp\z@\hbox{\unitlength\p@\@tempdima\ht\z@\advance\@tempdima\dp\z@\linethickness{.5\p@}\begin{picture}(0,0)\Line(0,0)(\strip@pt\wd\z@,\strip@pt\@tempdima)\end{picture}}}}
+\makeatother
+'''
+FLAT = r'''\newcommand{\TC@line}{\rlap{\raise\fontdimen22\textfont\tw@\hbox{\vrule\@height.3\p@\@depth.3\p@\@width\wd\z@}}}
+\makeatother
+'''
+STYLES = {
+    'line': r'''\newcommand{\TC@deleted}[1]{#1}
+\newcommand{\TC@room}{\z@}
+\newcommand{\TC@added}{\hbox{\llap{\color{tcadd}\vrule\@height\ht\z@\@depth\dp\z@\@width1.2\p@\kern5\p@}\box\z@}}
+''',
+    'shade': r'''\definecolor{tcdelpale}{RGB}{249,239,240}\definecolor{tcaddpale}{RGB}{236,242,248}
+\newcommand{\TC@deleted}[1]{\setlength\fboxsep{4\p@}\colorbox{tcdelpale}{#1}}
+\newcommand{\TC@room}{4\p@}
+\newcommand{\TC@added}{\fboxsep\z@\colorbox{tcaddpale}{\box\z@}}
+''',
+}
+
+
+def for_formulas(style: str, new_text: str) -> str:
+    """The definitions for formulas in one of the STYLES. A document with pictures of its own gets the flat line."""
+    return FORMULA + STYLES[style] + (FLAT if re.search(r'\\begin\{picture\}', new_text) else SLANTED)

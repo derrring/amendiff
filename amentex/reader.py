@@ -1,0 +1,445 @@
+"""Read a LaTeX source into atoms.
+
+An atom is a piece of the source that the comparison treats as one thing: a word, a formula, a command with its arguments,
+or a piece of structure such as \\begin{theorem} or a brace. The reader does not run TeX. What it knows about commands and
+environments is in the tables below; a command that is in none of them is read by its looks, as is_text() says.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
+CLOSED_ENV = {'verbatim', 'Verbatim', 'lstlisting', 'minted', 'tikzpicture', 'picture', 'algorithmic', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
+CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array': 1, 'tblr': 1, 'supertabular': 1, 'tabu': 1, 'tabbing': 0}
+ENV_ARGS = {'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
+LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum'}
+PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfigure', 'wraptable', 'algorithm', 'tcolorbox', 'multicols', 'adjustbox', 'mdframed', 'spacing'} | LIST_ENV
+
+# Commands whose last argument is running text, with the number of arguments before it.
+TEXT = dict.fromkeys('part chapter section subsection subsubsection paragraph subparagraph caption footnote footnotetext emph textbf textit textsl textsc textrm textsf texttt textup textmd textnormal underline uline title author date thanks address email institute abstract keywords subtitle mbox centerline text uppercase MakeUppercase captionof'.split(), 0)
+TEXT |= {'textcolor': 1, 'parbox': 1, 'multicolumn': 2, 'multirow': 2, 'colorbox': 1, 'fcolorbox': 2, 'captionof': 1, 'scalebox': 1, 'raisebox': 1, 'rotatebox': 1, 'resizebox': 2, 'hyperref': 0}
+# Commands that print nothing themselves, with the number of arguments that belong to them.
+HIDDEN = dict.fromkeys('noindent indent par newpage clearpage cleardoublepage pagebreak nopagebreak linebreak nolinebreak newline smallskip medskip bigskip vfill hfill centering raggedright raggedleft maketitle tableofcontents appendix qed qedhere bf it em rm sf tt sc sl bfseries itshape rmfamily sffamily ttfamily scshape upshape mdseries normalfont normalsize small footnotesize scriptsize tiny large Large LARGE huge Huge hline toprule midrule bottomrule endhead endfirsthead endfoot endlastfoot nonumber notag allowdisplaybreaks sloppy fussy protect relax bgroup egroup begingroup endgroup frontmatter mainmatter backmatter newblock and AND And makeatletter makeatother onecolumn twocolumn doublespacing singlespacing onehalfspacing printbibliography phantomsection selectfont strut leavevmode ignorespaces unskip displaystyle fi else undefined balance flushbottom raggedbottom startpage'.split(), 0)
+HIDDEN |= dict.fromkeys('label vspace hspace input include bibliography bibliographystyle pagestyle thispagestyle pagenumbering markboth addcontentsline setcounter addtocounter setlength addtolength color cline cmidrule rowcolor cellcolor columncolor addlinespace specialrule graphicspath hypersetup captionsetup setlist usepackage theoremstyle linespread fontsize enlargethispage phantom hphantom vphantom stepcounter refstepcounter counterwithin numberwithin arraystretch crefname Crefname hypertarget subjclass nocite newtheorem pdfbookmark'.split(), 1)
+HIDDEN |= {'markboth': 2, 'addcontentsline': 3, 'setcounter': 2, 'addtocounter': 2, 'setlength': 2, 'addtolength': 2, 'specialrule': 3, 'fontsize': 2, 'counterwithin': 2, 'numberwithin': 2, 'crefname': 3, 'Crefname': 3, 'newtheorem': 2, 'pdfbookmark': 2, 'addlinespace': 0}
+VERBATIM = {'verb', 'lstinline'}  # the argument stands between two equal characters
+LENGTHS = {'vskip', 'hskip', 'kern', 'lower', 'raise'}  # a length follows, without braces
+GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
+OPTION_ONLY = {'addlinespace'}  # HIDDEN commands without an argument whose option belongs to them
+KEYS = {'href': 2, 'crefrange': 2, 'Crefrange': 2}  # REFERENCE commands with more than one argument
+ADDRESS = {'url', 'href'}  # their first argument is an address, in which a percent sign is a character
+NOT_PLAIN = {'csname', 'input', 'item', 'bibitem', 'document'}  # \\x ... \\endx is no environment for these
+LENGTH = re.compile(r'\s*=?\s*-?[\d.]*\s*(?:\\[A-Za-z]+|[a-z]{2})(?:\s*(?:plus|minus)\s*-?[\d.]+\s*[a-z]{2,5})*')
+DEFINE = re.compile(r'(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand|DeclarePairedDelimiter\w*|[egx]?def|let|newenvironment|renewenvironment|newcounter|newlength|newif')
+REFERENCE = re.compile(r'\w*cite\w*|\w*ref|url|href|gls\w*|ac[slfp]?')
+
+ACCENT = r'''\\[`'^"~=.](?:\{\\?[A-Za-z]\}|\\?[A-Za-z])|\\[cvuHkrbdt](?:\{\\?[A-Za-z]{1,2}\}|\s+[A-Za-z])'''
+WORD = re.compile(rf"(?:[^\W_]|{ACCENT})(?:[^\W_]|{ACCENT}|['’-](?=[^\W_]))*")
+SPACE = re.compile(r'(?:[^\S\n]|\n|~|\\ |%[^\n]*(?:\n|$))+')
+NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.S)
+
+
+@dataclass(frozen=True)
+class Atom:
+    """A piece of the source. 'word', 'math', 'call', 'display' and 'block' are content, 'struct' is not."""
+    kind: str
+    key: str
+    start: int
+    end: int
+    place: int   # the innermost argument, group or environment; a mark never crosses its border
+    flow: str    # 'text' where paragraphs are allowed, 'arg' inside an argument, 'cell' inside a table
+    par: bool    # a paragraph starts here
+    weight: int  # letters and digits a reader would miss
+
+
+INLINE = {'word', 'math', 'call'}
+
+
+def weigh(s: str) -> int:
+    return len(re.findall(r'[^\W_]', s))
+
+
+def group_end(s: str, i: int, close: str = '}', comments: bool = True) -> int:
+    """The position after the group or option that opens at i, or -1. Without `comments`, a percent sign is a character."""
+    depth, j = 0, i
+    while j < len(s):
+        c = s[j]
+        if c == '\\':
+            j += 2
+            continue
+        if c == '%' and comments:
+            j = s.find('\n', j)
+            if j < 0:
+                return -1
+        elif c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+            if depth < 0:
+                return -1
+        if depth == 0 and s[j] == close and j > i:
+            return j + 1
+        j += 1
+    return -1
+
+
+def dollar_end(s: str, i: int, mark: str) -> int:
+    """The position after the closing $ or $$ of the formula that opens at i, or -1."""
+    depth, j = 0, i + len(mark)
+    while j < len(s):
+        c = s[j]
+        if c == '\\':
+            j += 2
+            continue
+        if c == '%':
+            j = s.find('\n', j)
+            if j < 0:
+                return -1
+        elif c == '{':
+            depth += 1
+        elif c == '}':
+            depth -= 1
+        elif depth == 0 and s.startswith(mark, j):
+            return j + len(mark)
+        if depth < 0 or (mark == '$' and re.match(r'\n\s*\n', s[j:j + 40])):
+            return -1
+        j += 1
+    return -1
+
+
+def conditional_end(s: str, i: int, end: int) -> int:
+    """The position after the \\fi that ends the conditional whose test starts at i, or -1."""
+    depth = 1
+    for m in re.compile(r'(?<!\\)%[^\n]*|\\(if|fi)([A-Za-z@]*)').finditer(s, i, end):
+        if m[1] == 'if' and m[2] not in ('f', 'thenelse') or m[1] == 'fi' and not m[2]:
+            depth += 1 if m[1] == 'if' else -1
+            if depth == 0:
+                return m.end()
+    return -1
+
+
+def plain(s: str) -> str:
+    """A formula or a block as the comparison sees it: without comments, labels and the exact spacing."""
+    s = re.sub(r'(?<!\\)%[^\n]*\n?', '', s)
+    s = re.sub(r'\\label\s*\{[^}]*\}|\\(?:nonumber|notag)\b', '', s)
+    s = re.sub(r'\s+', ' ', s)
+    return re.sub(r' ?([^\w\\]) ?', r'\1', s).strip()
+
+
+class Reader:
+    """Reads a source into atoms. What it does not understand becomes a single character, never an error."""
+
+    def __init__(self, text: str) -> None:
+        self.s, self.atoms, self.places, self.par = text, [], 0, True
+        # Environments written as \\proof ... \\endproof.
+        self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(r'\\%s(?![A-Za-z])' % x, text)} - NOT_PLAIN
+
+    def add(self, kind: str, start: int, end: int, place: int, flow: str, key: str | None = None, weight: int | None = None) -> None:
+        raw = self.s[start:end]
+        self.atoms.append(Atom(kind, plain(raw) if key is None else key, start, end, place, flow, self.par, weigh(raw) if weight is None else weight))
+        self.par = False
+
+    def groups(self, i: int, most: int, address: bool = False) -> list[tuple[int, int]]:
+        """The options and arguments that follow i directly; at most `most` arguments. With `address` the first is one, as in \\url."""
+        found: list[tuple[int, int]] = []
+        braces = 0
+        while i < len(self.s) and self.s[i] in '[{(' and braces <= most:
+            if self.s[i] == '{' and braces == most:
+                break
+            if self.s[i] == '(' and found:
+                break
+            j = group_end(self.s, i, {'[': ']', '{': '}', '(': ')'}[self.s[i]], not (address and self.s[i] == '{' and not braces))
+            if j < 0:
+                break
+            braces += self.s[i] == '{'
+            found.append((i, j))
+            i = j
+        return found
+
+    def inside(self, start: int, end: int, flow: str) -> None:
+        self.places += 1
+        self.read(start, end, self.places, flow)
+
+    def read(self, i: int, end: int, place: int, flow: str) -> None:
+        s = self.s
+        while i < end:
+            if m := SPACE.match(s, i, end):
+                # A line that holds only a comment does not end a paragraph; an empty line does.
+                if re.search(r'\n[^\S\n]*\n', re.sub(r'%[^\n]*\n[^\S\n]*', '', m[0]) if '%' in m[0] else m[0]) or re.search(r'%[^\n]*\n[^\S\n]*\n', m[0]):
+                    self.par = True
+                i = m.end()
+            elif m := WORD.match(s, i, end):
+                self.add('word', i, m.end(), place, flow, m[0])
+                i = m.end()
+            elif s[i] == '$':
+                mark = '$$' if s.startswith('$$', i) else '$'
+                j = dollar_end(s, i, mark)
+                if 0 < j <= end:
+                    self.add('display' if mark == '$$' else 'math', i, j, place, flow, plain(s[i + len(mark):j - len(mark)]))
+                    i = j
+                else:
+                    self.add('struct', i, i + 1, place, flow)
+                    i += 1
+            elif s[i] == '\\':
+                i = self.command(i, end, place, flow)
+            elif s[i] == '{':
+                j = group_end(s, i)
+                self.add('struct', i, i + 1, place, flow)
+                if 0 < j <= end:
+                    self.inside(i + 1, j - 1, 'arg' if flow == 'arg' else flow)
+                    self.add('struct', j - 1, j, place, flow)
+                    i = j
+                else:
+                    i += 1
+            else:
+                self.add('struct' if s[i] in '}&#^_' else 'word', i, i + 1, place, flow, s[i])
+                i += 1
+
+    def command(self, i: int, end: int, place: int, flow: str) -> int:
+        """Reads the command at i in the first of FORMS that fits, and returns the position after it."""
+        m = NAME.match(self.s, i, end)
+        if not m:
+            self.add('struct', i, i + 1, place, flow)
+            return i + 1
+        name, after = m[1] or m[2], m.end()
+        if m[2]:
+            return self.symbol(name, i, after, end, place, flow)
+        return next(j for form in FORMS if (j := form(self, name, i, after, end, place, flow)))
+
+    def symbol(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""A backslash before a character that is no letter: \( and \[ open a formula, \\ ends a line, \% is a character."""
+        s = self.s
+        if name in '([':
+            j = s.find('\\)' if name == '(' else '\\]', after, end)
+            if j > 0:
+                self.add('math' if name == '(' else 'display', i, j + 2, place, flow, plain(s[after:j]))
+                return j + 2
+        if name == '\\':
+            option = re.compile(r'\*?(?:\[[^\]]*\])?').match(s, after, end)
+            self.add('struct', i, option.end(), place, flow, '\\\\', 0)
+            return option.end()
+        self.add('word' if name in '%&$#_{}' else 'struct', i, after, place, flow, s[i:after], 0)
+        return after
+
+    # The forms of a command. Each reads the command if it is of its kind and written as it expects, and returns the
+    # position after it; otherwise it returns 0 and the next form is tried. FORMS, after the class, gives their order.
+
+    def begin(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        return self.environment(i, after, end, place, flow) if name == 'begin' else 0
+
+    def closes(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\end{name}, met where no \begin of this reading opened it."""
+        if name != 'end':
+            return 0
+        j = group_end(self.s, after)
+        j = j if 0 < j <= end else after
+        self.add('struct', i, j, place, flow, None, 0)
+        return j
+
+    def plain_end(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\endproof, where the document also writes \proof."""
+        if not (name[:3] == 'end' and name[3:] in self.plain):
+            return 0
+        self.add('struct', i, after, place, flow, f'\\end{{{name[3:]}}}', 0)
+        return after
+
+    def plain_begin(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\proof of \proof ... \endproof. With an argument, as in \proof{Proof of the lemma.}, the argument is its title."""
+        if name not in self.plain:
+            return 0
+        s = self.s
+        j = re.compile(r'[^\S\n]*').match(s, after, end).end()
+        k = group_end(s, j) if j < end and s[j] == '{' else -1
+        if not 0 < k <= end:
+            self.add('struct', i, after, place, flow, f'\\begin{{{name}}}', 0)
+            return after
+        self.add('struct', i, j + 1, place, flow, f'\\begin{{{name}}}[', 0)
+        self.inside(j + 1, k - 1, 'arg')
+        self.add('struct', k - 1, k, place, flow)
+        return k
+
+    def verbatim(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\verb|...|; \lstinline{...} with braces is read as a command with an argument."""
+        s = self.s
+        if name in VERBATIM and after < end and s[after] not in '{[' and (j := s.find(s[after], after + 1, end)) > 0:
+            self.add('call', i, j + 1, place, flow)
+            return j + 1
+        return 0
+
+    def conditional(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\ifx and its like. A short conditional is left alone; of a long one, only its test."""
+        if not name.startswith('if') or name == 'iff':
+            return 0
+        s = self.s
+        j = conditional_end(s, after, end)
+        if j < 0 or name != 'iffalse' and '\n' in s[i:j]:
+            j = re.compile(r'(?:\s*\\[A-Za-z@]+){0,2}').match(s, after, end).end()
+        self.add('struct', i, j, place, flow, None, 0)
+        return j
+
+    def definition(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\newcommand, \def and their like, with what they define."""
+        if not DEFINE.fullmatch(name):
+            return 0
+        s = self.s
+        j = re.compile(r'\s*(?:\{?\\[A-Za-z@]+\}?|\{\w+\})?(?:\s*\[[^\]]*\])*[^{\n]*').match(s, after, end).end()
+        while j < end and s[j] == '{' and (k := group_end(s, j)) > 0:
+            j = k
+        self.add('struct', i, j, place, flow, None, 0)
+        return j
+
+    def hidden(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        """A command of HIDDEN with the arguments that belong to it."""
+        if name not in HIDDEN:
+            return 0
+        found = self.groups(after, HIDDEN[name]) if HIDDEN[name] or name in OPTION_ONLY else []
+        j = min(found[-1][1], end) if found else after
+        self.add('struct', i, j, place, flow, '\\label' if name == 'label' else None, 0)
+        return j
+
+    def csname(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        if name == 'csname' and (j := self.s.find('\\endcsname', after, end)) > 0:
+            self.add('struct', i, j + 10, place, flow, None, 0)
+            return j + 10
+        return 0
+
+    def length(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\vskip 3pt, and an assignment such as \parindent=0pt."""
+        s = self.s
+        if (name in LENGTHS or re.match(r'\s*=', s[after:after + 20])) and (m := LENGTH.match(s, after, end)):
+            self.add('struct', i, m.end(), place, flow, None, 0)
+            return m.end()
+        return 0
+
+    def item(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        r"""\item, whose label in brackets is text, and \bibitem with its label and its key."""
+        if name not in ('item', 'bibitem'):
+            return 0
+        s = self.s
+        j = re.compile(r'\s*').match(s, after, end).end()
+        found = self.groups(j, 1 if name == 'bibitem' else 0) if j < end and s[j] in '[{' else []
+        if name == 'item' and found:
+            self.add('struct', i, found[0][0] + 1, place, flow, '\\item[', 0)
+            self.inside(found[0][0] + 1, found[0][1] - 1, 'arg')
+            self.add('struct', found[0][1] - 1, found[0][1], place, flow)
+            return found[0][1]
+        j = found[-1][1] if found else after
+        self.add('struct', i, j, place, flow, None, 0)
+        return j
+
+    def graphics(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        """A picture from a file. It is structure, and the name of the file counts as its content."""
+        if name not in GRAPHICS:
+            return 0
+        found = self.groups(after, 1)
+        j = found[-1][1] if found else after
+        self.add('struct', i, j, place, flow, None, weigh(self.s[found[-1][0]:j]) if found else 0)
+        return j
+
+    def arguments(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        """Any other command. The last argument is read as text for a command of TEXT, and for an unknown one whose last
+        argument looks like text; otherwise the command and its arguments are one atom."""
+        s = self.s
+        found = self.groups(after, 9)
+        if REFERENCE.fullmatch(name):
+            j = re.compile(r'\s*(?=[\[{])|').match(s, after, end).end()
+            found = self.groups(j, KEYS.get(name, 1), name in ADDRESS)
+        elif name in TEXT:
+            j = re.compile(r'\s*').match(s, after, end).end()
+            found = self.groups(j, TEXT[name] + 1)
+        braces = [g for g in found if s[g[0]] == '{']
+        if not found:
+            self.add('call', i, after, place, flow)
+            return after
+        if name in TEXT and len(braces) == TEXT[name] + 1 or name not in TEXT and not REFERENCE.fullmatch(name) and braces and self.is_text(braces[-1]):
+            a, b = braces[-1]
+            self.add('struct', i, a + 1, place, flow, None, 0)
+            self.inside(a + 1, b - 1, 'arg')
+            self.add('struct', b - 1, b, place, flow)
+            return b
+        self.add('call', i, found[-1][1], place, flow)
+        return found[-1][1]
+
+    def is_text(self, span: tuple[int, int]) -> bool:
+        """Whether the argument of an unknown command reads as running text: some words, with blanks between them."""
+        return len(re.findall(r'\s', self.s[span[0] + 1:span[1] - 1].strip())) >= 2 and len(re.findall(r'(?<![\\\w])[A-Za-z]{2,}(?=[\s,.;:])', re.sub(r'\$[^$]*\$', '', self.s[span[0] + 1:span[1] - 1]))) >= 3
+
+    def environment(self, i: int, after: int, end: int, place: int, flow: str) -> int:
+        s = self.s
+        j = group_end(s, after) if after < end and s[after] == '{' else -1
+        if not 0 < j <= end:
+            self.add('struct', i, after, place, flow)
+            return after
+        name = s[after + 1:j - 1]
+        bare = name.rstrip('*')
+        if bare in MATH_ENV or bare in CLOSED_ENV or bare == 'comment':
+            stop = self.closing(name, j, end)
+            if stop > 0:
+                stop += len(name) + 6
+                if bare == 'comment':
+                    self.add('struct', i, stop, place, flow, 'comment', 0)
+                else:
+                    inner = plain(re.sub(r'^\{\d+\}', '', s[j:stop - len(name) - 6]))
+                    self.add('display' if bare in MATH_ENV else 'block', i, stop, place, flow, inner)
+                return stop
+        if bare in CELL_ENV:
+            found, inner_flow = self.groups(j, CELL_ENV[bare]), 'cell'
+        else:
+            found, inner_flow = self.groups(j, ENV_ARGS.get(bare, 1)), flow
+        title = next((g for g in found if s[g[0]] == '['), None)
+        if title and bare not in PLAIN_OPTION and bare not in CELL_ENV and '=' not in s[title[0]:title[1]] and weigh(s[title[0]:title[1]]) > 2:
+            self.add('struct', i, title[0] + 1, place, flow, f'\\begin{{{name}}}[', 0)
+            self.inside(title[0] + 1, title[1] - 1, 'arg')
+            self.add('struct', title[1] - 1, title[1], place, flow)
+            j = title[1]
+        else:
+            j = found[-1][1] if found else j
+            self.add('struct', i, j, place, flow, f'\\begin{{{name}}}', 0)
+        stop = self.closing(name, j, end)
+        if stop < 0:
+            return j
+        self.inside(j, stop, inner_flow)
+        self.add('struct', stop, stop + len(name) + 6, place, flow, f'\\end{{{name}}}', 0)
+        return stop + len(name) + 6
+
+    def closing(self, name: str, i: int, end: int) -> int:
+        depth = 1
+        for m in re.compile(rf'(?<!\\)%[^\n]*|\\(begin|end)\{{{re.escape(name)}\}}').finditer(self.s, i, end):
+            depth += {'begin': 1, 'end': -1}.get(m[1], 0)
+            if depth == 0:
+                return m.start()
+        return -1
+
+
+FORMS = (Reader.begin, Reader.closes, Reader.plain_end, Reader.plain_begin, Reader.verbatim, Reader.conditional, Reader.definition, Reader.hidden, Reader.csname, Reader.length, Reader.item, Reader.graphics, Reader.arguments)
+
+
+BODY = re.compile(r'(?m)^(?:[^%\n]|\\%)*?(\\begin\s*\{document\})')
+
+
+TITLE = re.compile(r'(?m)^[^\S\n]*(\\(?:title|author|date|address|thanks|keywords|abstract)\s*(?:\[[^\]]*\])?\{)')
+
+
+def title_commands(text: str, end: int) -> list[tuple[int, int]]:
+    """Where the title, the authors and so on stand in the preamble."""
+    out: list[tuple[int, int]] = []
+    for t in TITLE.finditer(text, 0, end):
+        before = re.sub(r'\\.|%[^\n]*', '', text[:t.start(1)])
+        if before.count('{') == before.count('}') and (not out or t.start(1) >= out[-1][1]) and (e := group_end(text, t.end(1) - 1)) > 0:
+            out.append((t.start(1), e))
+    return out
+
+
+def read(text: str) -> tuple[list[Atom], int]:
+    """The atoms of the title commands of the preamble and of the body, and the position of \\begin{document}."""
+    m = BODY.search(text)
+    if not m:
+        raise ValueError('no \\begin{document}')
+    reader, stop = Reader(text), text.rfind('\\end{document}')
+    for a, b in title_commands(text, m.start(1)):
+        reader.par = True
+        reader.read(a, b, 0, 'arg')
+    reader.par = True
+    reader.read(m.end(1), stop if stop > m.end(1) else len(text), 0, 'text')
+    return reader.atoms, m.start(1)

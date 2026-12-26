@@ -1,0 +1,43 @@
+2603.01709 pass errors 0 wrong 0 not shown 1.8% (never tried 1.8%) rounds 1 edits 750 colour only 0 given up 0 words off 272/6875 source kept True 0.1+10 s
+2603.01886 pass errors 0 wrong 0 not shown 1.1% (never tried 1.1%) rounds 1 edits 743 colour only 0 given up 0 words off 579/11203 source kept True 0.1+12 s
+2603.01555 pass errors 0 wrong 0 not shown 5.5% (never tried 0.5%) rounds 5 edits 126 colour only 0 given up 9 words off 40/3223 source kept True 0.1+20 s
+2603.02207 left out: new version does not compile cleanly here
+2603.01731 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 1 colour only 0 given up 0 words off 0/13244 source kept True 0.2+31 s
+2603.01916 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 2 colour only 0 given up 0 words off 1/3085 source kept True 0.0+37 s
+2603.01338 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) rounds 1 edits 180 colour only 0 given up 0 words off 23/4956 source kept True 0.1+6 s
+2603.01681 left out: new version does not compile cleanly here
+2603.03933 pass errors 0 wrong 0 not shown 6.4% (never tried 1.7%) rounds 6 edits 217 colour only 0 given up 25 words off 194/6075 source kept True 0.1+20 s
+2603.02463 pass errors 0 wrong 0 not shown 1.2% (never tried 1.2%) rounds 1 edits 358 colour only 0 given up 0 words off 111/9692 source kept True 0.1+31 s
+2603.01728 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 176 colour only 0 given up 0 words off 4/10235 source kept True 0.1+11 s
+2603.01793 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 38 colour only 0 given up 0 words off 3/14682 source kept True 0.1+10 s
+2603.01983 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 30 colour only 0 given up 0 words off 9/15660 source kept True 0.2+10 s
+2603.02381 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) rounds 1 edits 70 colour only 0 given up 0 words off 14/5563 source kept True 0.0+8 s
+2603.02393 left out: new version does not compile cleanly here
+2603.02855 left out: new version does not compile cleanly here
+2603.01763 pass errors 0 wrong 0 not shown 3.2% (never tried 2.0%) rounds 7 edits 1334 colour only 0 given up 10 words off 288/7384 source kept True 0.2+79 s
+2603.02009 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) rounds 1 edits 1303 colour only 0 given up 0 words off 386/9478 source kept True 0.2+25 s
+2603.02404 left out: source unchanged
+2603.02782 pass errors 0 wrong 0 not shown 0.9% (never tried 0.9%) rounds 1 edits 9 colour only 0 given up 0 words off 7/11866 source kept True 0.2+16 s
+2603.01510 left out: new version does not compile cleanly here
+2603.02067 FAIL errors 0 wrong 0 not shown 14.1% (never tried 0.3%) rounds 34 edits 1171 colour only 4 given up 132 words off 594/9461 source kept True 0.3+59 s
+2603.02823 pass errors 0 wrong 0 not shown 4.0% (never tried 4.0%) rounds 1 edits 217 colour only 0 given up 0 words off 136/4800 source kept True 0.1+16 s
+2603.02820 pass errors 0 wrong 0 not shown 7.1% (never tried 1.2%) rounds 5 edits 382 colour only 0 given up 13 words off 76/14820 source kept True 0.1+45 s
+2603.01430 pass errors 0 wrong 0 not shown 3.9% (never tried 0.6%) rounds 25 edits 1141 colour only 3 given up 52 words off 664/10708 source kept True 0.4+73 s
+2603.02459 pass errors 0 wrong 0 not shown 4.6% (never tried 0.6%) rounds 60 edits 871 colour only 19 given up 55 words off 9450/9740 source kept True 0.1+136 s
+2603.01734 pass errors 0 wrong 0 not shown 2.1% (never tried 1.5%) rounds 5 edits 1784 colour only 0 given up 3 words off 346/14051 source kept True 0.6+75 s
+2603.03498 left out: new version does not compile cleanly here
+2603.03019 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 2 colour only 0 given up 0 words off 2/16661 source kept True 0.2+34 s
+2603.02982 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 65 colour only 0 given up 0 words off 0/16345 source kept True 0.1+10 s
+2603.03050 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) rounds 1 edits 268 colour only 0 given up 0 words off 30/6689 source kept True 0.1+13 s
+2603.02360 FAIL errors 0 wrong 0 not shown 35.7% (never tried 20.7%) rounds 30 edits 818 colour only 2 given up 91 words off 95/15909 source kept True 0.2+47 s
+2603.03245 pass errors 0 wrong 0 not shown 0.8% (never tried 0.8%) rounds 1 edits 771 colour only 0 given up 0 words off 194/7895 source kept True 0.1+8 s
+2603.03622 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 116 colour only 0 given up 0 words off 11/3411 source kept True 0.0+8 s
+2603.04104 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) rounds 3 edits 426 colour only 1 given up 1 words off 718/7522 source kept True 0.1+10 s
+2603.03974 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) rounds 1 edits 1106 colour only 0 given up 0 words off 3000/17124 source kept True 0.2+12 s
+2603.03017 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 2 colour only 0 given up 0 words off 1/14038 source kept True 0.2+145 s
+2603.02714 FAIL errors 0 wrong 37 not shown 26.2% (never tried 0.1%) rounds 33 edits 119 colour only 5 given up 27 words off 21/18510 source kept True 0.2+169 s
+2603.01964 pass errors 0 wrong 0 not shown 2.8% (never tried 0.5%) rounds 41 edits 3076 colour only 17 given up 27 words off 766/19591 source kept True 2.4+182 s
+2603.02117 FAIL errors 3 wrong 0 not shown 11.9% (never tried 0.5%) rounds 60 edits 963 colour only 0 given up 30 words off 400/9745 source kept True 0.2+465 s [('?', 0, 'Incomplete \\ifx; all text was ignored after line 2616.')]
+
+40 papers, 33 used, 0 crashed; compiles 32, numbers right too 31, PASS 29 of 33
+not shown: median 0.9%, largest 35.7%; all papers together 4.8%; new source kept in 33; words off 18435 of 350241

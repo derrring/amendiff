@@ -1,0 +1,191 @@
+# Architecture
+
+amentex never alters the new source. A change is shown by text inserted at positions of the new source, and every
+insertion can be made simpler or left out by itself. With all of them out, the marked file is the new source plus the
+definitions of the marks. The rest of the design follows from this property:
+
+- The repair ends. A mark that does not compile is lowered or taken out, and the file with every mark out is one that
+  compiled before amentex touched it.
+- The numbers of the new version stay. The number of every label is compared with the clean compile of the new
+  version, and a deletion that shifts one is taken out.
+- The result can be checked without trusting the comparison (§ *Checks*).
+
+latexdiff rewrites the text between its marks. In five of the 33 papers of the first evaluation its output did not
+compile even with every mark removed, so no choice of marks could repair it (`docs/evaluation.md`). That is why
+amentex is an engine of its own and not a repair of latexdiff's output.
+
+## The way through the code
+
+`python3 -m amentex old.tex new.tex` runs these steps, in `amentex/cli.py`.
+
+| step | module | runs TeX |
+|---|---|---|
+| Put the inputs of each version in place, and compile the new one clean | `tex.py` | yes |
+| Compile the old version for the numbers it printed | `tex.py`, `old_aux()` | yes |
+| Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
+| Read both sources into atoms | `reader.py` | no |
+| Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part | no |
+| Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py` | no |
+| Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
+| Find the page of each change, write the list of changes, and run the last passes | `report.py` | yes |
+
+Only `tex.py` starts a process. The comparison is a function of two strings and of what TeX answered, so it is tested
+without TeX.
+
+## Atoms, edits and levels
+
+An **atom** is a piece of source that the comparison treats as one thing: a word, an inline formula, a command with
+its arguments, a displayed formula, a block that is only compared whole, or a piece of structure such as
+`\begin{theorem}`.
+
+An **edit** (`engine.Edit`) is a list of pieces. A piece is a position in the new source and the text to insert there
+at each level. Level 0 is the full mark, each further level is simpler, and at the last level nothing is inserted. A
+formula marked in parts has the levels *in parts*, *as a whole*, *as a whole in colour only*, *out*. A deleted
+displayed formula has *one box crossed out*, *as it was, in colour*, *out*. `Edit.lower()` goes one level down and
+`Edit.drop()` to the last.
+
+A change that no edit can show goes to the list `missing`. An edit that the repair took out is no longer `shown`. Both
+are printed in the list of changes under *Not marked in the PDF*. An `\item` that was added or removed alone is the
+exception: when its text carries marks, it is not listed.
+
+## What the reader knows
+
+The reader does not run TeX. What it knows about commands and environments is in the tables at the top of
+`reader.py`: which environments are mathematics, which are compared whole, which commands take text, which hide their
+argument from the reader, which take a length or a file name. `marks.py` holds the LaTeX side: the definitions of the
+marks, all `\protected`, since classes expand their title blocks.
+
+A command at `\` is read by the first of thirteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
+definition, a conditional, a command with arguments, and so on. Each form is a method that returns the position after
+what it read, or 0 when the command is not of its kind. A command that is in no table is read by its looks: its
+argument is running text when it holds several words with blanks between them, and one atom otherwise.
+
+What the reader does not understand becomes a single character and never an error. A wrong reading therefore does not
+fail. It gives a mark at a place where TeX does not accept one, the repair takes the mark out, and the paper still
+passes with fewer marks. § *Lessons* has the case.
+
+A new command is one entry in one table. When the entry repairs a reading that went wrong without an error, it gets a
+test in `tests/test_reader.py` that names the reading and the paper where it was seen.
+
+## Facts asked of TeX
+
+Whether a command is defined depends on the class and the packages, which no table knows. `tex.undefined()` asks TeX:
+one run of the new preamble tests every command that the old text uses and the new one does not, with `\@ifundefined`.
+The question includes a name that no document defines. If that name does not come back as undefined, the run failed
+and its answer is not used.
+
+Deleted text keeps its commands when the new document defines them. A command that only the old preamble defined gets
+its definition back. One that neither preamble defines, such as a command of a package no longer loaded, is printed
+by its name, `\TCname{...}`. A reference to a label of the old version prints the number that the old `.aux` file had
+for it, under a key with the prefix `TCold:`.
+
+## The repair
+
+`repair.Repair.run()` compiles the marked file in each round and takes one step. The docstring of `repair.py` lists
+the steps in their order. Three observations are behind them.
+
+- An error names a line, so the edit that stands there is lowered first.
+- One cause can sit in a hundred edits, such as a package that the new version no longer loads. An error that keeps
+  coming is therefore looked for through the whole file, in one run to its end, and all the edits at its places are
+  lowered together.
+- An error can show far from its edit: in the table of contents, or in material that TeX stores and typesets later.
+  Then no line helps, and the edits are halved until the one is found.
+
+The same loop takes out a deletion that shifts a labelled number, and marks a formula as a whole when its marked parts
+make it wider than the line.
+
+`settle()` runs when the rounds are used up or a step finds nothing to act on. It takes out the edits at errors in
+bulk, then the deletions before a wrong number, then every edit. `tests/test_build.py` runs the repair with zero
+rounds, and with zero rounds and no way to find an edit by its place: the file compiles in both cases, and in the
+second every change is in the list.
+
+Since `settle()` ends the repair for any input, a round costs time and nothing else. Each cause of an error that is
+removed where it arises (in a table of the reader, in the definitions of the marks, by a fact asked of TeX) saves the
+rounds for every paper that has it. `bench/errors.py PAPER` shows the errors of the file with every mark at its full
+level, each with the text around it, and is where such a cause is looked for.
+
+## Checks
+
+| check | what it would catch | where | TeX |
+|---|---|---|---|
+| With every edit out, the file is the new source and the definitions, byte for byte | an edit that altered the new source | `check.source_kept()`, in `tests/test_laws.py` and the evaluation | no |
+| A formula marked in parts gives the old formula back, as a bag of symbols, when the added parts go and the deleted ones stay | a part marked on the wrong side, or lost | `check.undone()`, same places | no |
+| The words of the new source, less the added, plus the deleted, are the words of the old source | text paired wrongly or dropped by the reader, or an old version read as empty | `bench/evaluate.py`, `words_off()` | no |
+| Damaged sources are compared without an exception | a reader or engine that assumes well-formed input | `tests/test_laws.py` | no |
+| A planted word is printed in the colour of its mark | a mark that compiles and prints nothing, or prints in black | `tests/made.py`, read back from the PDF with `mutool` | yes |
+| The marked file compiles, every labelled number is that of the clean compile | the two conditions of a pass | `repair.py` during the run, `bench/evaluate.py` after it | yes |
+| Marked passages of real papers are printed in their colour | the same as the planted words, on other people's classes | `bench/visible.py` | yes |
+
+The first and the third do not use the pairing of the engine, and the second takes from it only which old formula
+belongs to which new one. The word count reads the sources with a few patterns of its own, and takes from the reader
+only where the body and the title commands stand.
+
+`tests/made.py` makes up papers from a seed: sections, theorems, displayed formulas of many kinds, tables, pictures
+drawn in TeX, lists, footnotes, citations and macros of its own, under `article`, `amsart` or `report`. A second
+version comes from a list of planted changes, each with a made-up word that occurs nowhere else. The tests that the
+repository carries use only these papers. The papers of the evaluation belong to their authors and stay in `data/`,
+which is not tracked.
+
+## Checking a change
+
+```bash
+python3 -m unittest discover -s tests        # the build tests need pdflatex, latexpand, mutool
+python3 tests/made.py 40                     # forty made-up papers through the whole tool
+```
+
+A rearrangement of the code changes no result. Take the fingerprints before and after it:
+
+```bash
+python3 bench/snapshot.py before
+python3 bench/snapshot.py after
+python3 bench/snapshot.py before after       # prints what differs, and exits with 1 if anything does
+```
+
+They cover the atoms of both versions, the edits with every level, what is listed, and the marked source with every
+edit in and out, for each prepared paper and for forty made-up ones.
+
+A change of behaviour is run on the papers and set against the run before it, paper by paper:
+
+```bash
+python3 bench/evaluate.py --keep --save before
+python3 bench/evaluate.py --keep --against before
+```
+
+`--against` prints each paper that needs more than one further round, gives up more edits, leaves a further 0.3% of
+its change or more unshown, or no longer passes.
+
+`--keep` reuses the folder of a paper with the auxiliary files that the run before left there. Two runs give the same
+final files only from the same state: both from new folders, or both with `--keep` after a run. The fingerprints other
+than `final` do not depend on it.
+
+## Lessons
+
+**The count of passes did not show a step back.** Reading `\x ... \endx` as an environment was added for `\proof ...
+\endproof`. It also caught `\bibitem ... \endbibitem`, so marks went into the labels of a bibliography. For arXiv
+2603.02117 the repair went from 2 rounds to 44 and gave up 113 edits where it had given up none. The paper still
+passed, with 4.5% of its change not shown against a limit of 10%, and the total of passes did not move (run of
+2026-12-27, kept outside git as `data/engine-guard-run.txt`). The fault was found by setting the rounds of each paper
+beside those of the run before. `evaluate.py --against` does this, and `tests/test_reader.py` pins the reading.
+
+**A check that reuses its folders tests the second run.** The evaluation with `--keep` compiled in folders that held the
+table of contents of an earlier run, and gave the right pages in the list of changes. The command line works in a new
+folder, where the pages of a document with a table of contents come out too low (`docs/roadmap.md`, § *Open work on
+what exists*). It showed on 2026-12-27, when all papers were prepared again from their archives to test
+`bench/prepare.py`: 10 papers had other final files, and a second run in the same folders gave the earlier ones back.
+
+**A general step can make a special case slower.** The step for an error that comes a third time takes precedence
+over the bisection. For an error whose place holds no edit, such as one in stored material that is typeset later, it
+finds nothing to lower and the bisection starts late: 21 rounds in place of 9 for 2603.03933 in the same run. The two
+papers that showed it no longer have the error, since its causes were removed. The order of the two steps is open work
+(`docs/roadmap.md`).
+
+## Choices
+
+- **Tables and looks, not an expansion of macros.** Expanding macros needs TeX itself, and its output no longer maps
+  to positions of the source, which the invariant needs. The cost is the tables. § *Facts asked of TeX* is the way to
+  shrink them: a fact that TeX can report in one run is not kept in a table.
+- **Python with the standard library only.** The people who would use the tool have TeX and a Python, and nothing
+  should have to be installed beside them.
+- **No code from latexdiff**, whose licence is GPL-3. The licence of amentex is not decided.
+- **pdfLaTeX only, for now.** The wave under added text is drawn by a PDF literal. A marked file also compiles under
+  LuaLaTeX. Under XeLaTeX the literal is undefined.

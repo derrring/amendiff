@@ -1,0 +1,81 @@
+"""Laws that hold for every pair of sources, checked on made-up papers and on damaged copies of them. Needs no TeX.
+
+Run with: python3 -m unittest discover -s tests
+"""
+from __future__ import annotations
+
+import random
+import sys
+import unittest
+from collections.abc import Iterator
+from pathlib import Path
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+
+from amentex import engine  # noqa: E402
+from amentex.check import source_kept, undone  # noqa: E402
+from amentex.reader import BODY  # noqa: E402
+from made import Paper  # noqa: E402
+
+SEEDS = range(1, 13)
+DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
+
+
+def versions(seed: int) -> tuple[str, str]:
+    return Paper(random.Random(seed)).write()
+
+
+def damaged(source: str, rng: random.Random, times: int = 12) -> Iterator[str]:
+    """Copies of a source, each cut at a random place of its body, with a brace, a dollar sign or half an environment
+    left there."""
+    body = BODY.search(source).end()
+    for _ in range(times):
+        a = rng.randrange(body, len(source))
+        b = min(len(source), a + rng.choice((1, 2, 7, 60, 900, 6000)))
+        yield source[:a] + rng.choice(DAMAGE) + source[b:]
+
+
+def survives(old: str, new: str) -> bool:
+    """Compares two sources, of which one may be damaged, and says whether the new one comes back with every edit out."""
+    marks, _, extra = engine.compare(old, new)
+    engine.render(new, marks, extra)
+    return source_kept(new, marks, extra)
+
+
+class Laws(unittest.TestCase):
+    def test_with_every_mark_out_the_file_is_the_new_source(self) -> None:
+        for seed in SEEDS:
+            old, new = versions(seed)
+            for style in ('line', 'shade'):
+                marks, _, extra = engine.compare(old, new, style)
+                self.assertTrue(marks, f'seed {seed}: no change was found')
+                self.assertTrue(source_kept(new, marks, extra), f'seed {seed}, {style}')
+
+    def test_a_formula_marked_in_parts_gives_the_old_one_back(self) -> None:
+        seen = 0
+        for seed in SEEDS:
+            old, new = versions(seed)
+            marks, _, _ = engine.compare(old, new)
+            for e in marks:
+                if e.kind == 'change':
+                    seen += 1
+                    self.assertTrue(undone(e, new), f'seed {seed}: {e.before!r}')
+        self.assertGreater(seen, 20, 'the made-up papers no longer have formulas that are marked in parts')
+
+    def test_only_new_shows_nothing_that_was_deleted(self) -> None:
+        for seed in SEEDS:
+            old, new = versions(seed)
+            marks, _, extra = engine.compare(old, new, deletions=False)
+            body = engine.render(new, marks, extra).split('\\makeatother\n')[-1]
+            self.assertNotRegex(body, r'\\TC(?:del|cut|block)\b|tcdel', f'seed {seed}')
+
+    def test_damaged_sources_are_compared_without_an_error(self) -> None:
+        for seed in range(1, 7):
+            _, new = versions(seed)
+            for k, broken in enumerate(damaged(new, random.Random(seed))):
+                self.assertTrue(survives(new, broken), f'seed {seed}, copy {k}, as the new version')
+                self.assertTrue(survives(broken, new), f'seed {seed}, copy {k}, as the old version')
+
+
+if __name__ == '__main__':
+    unittest.main()

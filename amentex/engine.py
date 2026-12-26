@@ -1,0 +1,665 @@
+"""Compare two versions of a LaTeX document and mark the changes in the new one.
+
+The new source is never altered. An edit is a set of insertions at positions of it, and every edit can be lowered to a
+simpler mark or left out by itself, so with all edits out the document is the new source plus the definitions of the marks.
+
+read() turns a source into atoms, align() pairs the atoms of the two versions, edits() turns the pairing into
+insertions, and render() writes the marked source.
+"""
+from __future__ import annotations
+
+import re
+from bisect import bisect_left
+from collections import Counter
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from functools import cached_property
+
+from . import formula
+from .marks import MARKS, for_formulas
+from .reader import BODY, INLINE, LIST_ENV, NAME, Atom, group_end, read, title_commands, weigh
+
+
+Block = list[int]
+
+
+def blocks(atoms: list[Atom]) -> list[Block]:
+    """Paragraphs, displays and the structure between them, as lists of indices."""
+    out: list[Block] = []
+    fresh = True
+    for i, a in enumerate(atoms):
+        alone = a.kind in ('display', 'block') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\includegraphics')) and not a.key.endswith('[')
+        if alone or fresh or a.par or a.kind == 'struct' and a.key.startswith(('\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\caption', '\\begin', '\\item')):
+            out.append([])
+        out[-1].append(i)
+        fresh = alone
+    return out
+
+
+def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None]]:
+    """Pairs (i, j) in reading order: both for an unchanged atom and for two versions of a formula, one alone for a
+    deleted or an added atom."""
+    A, B = blocks(old), blocks(new)
+    ka, kb = [tuple(old[i].key for i in b) for b in A], [tuple(new[i].key for i in b) for b in B]
+    ca, cb = Counter(ka), Counter(kb)
+    where = {k: j for j, k in enumerate(kb)}
+    anchors = [(i, where[k]) for i, k in enumerate(ka) if ca[k] == 1 == cb.get(k, 0) and sum(old[x].weight for x in A[i]) >= 12]
+    out: list[tuple[int | None, int | None]] = []
+    i = j = 0
+    for x, y in [*increasing(anchors), (len(A), len(B))]:
+        for p, q in match_blocks([A[k] for k in range(i, x)], [B[k] for k in range(j, y)], old, new):
+            single = len(p) == 1 == len(q) and old[p[0]].kind == 'display' == new[q[0]].kind
+            out += [(p[0], q[0])] if single else words(p, q, old, new)
+        if x < len(A):
+            out += zip(A[x], B[y])
+        i, j = x + 1, y + 1
+    return out
+
+
+def increasing(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The longest subsequence of pairs that increases in both parts."""
+    tails: list[int] = []
+    chain: list[int] = []
+    before: list[int] = []
+    for n, (_, y) in enumerate(pairs):
+        k = bisect_left(tails, y)
+        before.append(chain[k - 1] if k else -1)
+        tails[k:k + 1], chain[k:k + 1] = [y], [n]
+    out, n = [], chain[-1] if chain else -1
+    while n >= 0:
+        out.append(pairs[n])
+        n = before[n]
+    return out[::-1]
+
+
+def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom]) -> list[tuple[Block, Block]]:
+    """Pairs the blocks between two anchors so that they share as much as possible; an unpaired block goes with an empty one."""
+    if not P or not Q:
+        return [(p, []) for p in P] + [([], q) for q in Q]
+    bags = [[Counter(words_of(atoms, b)) for b in part] for part, atoms in ((P, old), (Q, new))]
+    size = [[sum(c.values()) for c in bag] for bag in bags]
+    if len(P) * len(Q) > 1_500_000:
+        half = lambda n, m: [(P[x] if x < n else [], Q[x] if x < m else []) for x in range(max(n, m))]
+        return half(len(P), len(Q))
+
+    def share(x: int, y: int) -> float:
+        a, b = P[x], Q[y]
+        ka, kb = old[a[0]].kind, new[b[0]].kind
+        single = len(a) == 1 == len(b) and 'struct' in (ka, kb)
+        if single or 'display' in (ka, kb) or 'block' in (ka, kb):
+            if ka != kb:
+                return 0
+            if single:
+                return .5 if old[a[0]].key == new[b[0]].key else 0
+        n, m = size[0][x], size[1][y]
+        if min(n, m) * 4 < max(n, m) and max(n, m) > 12:
+            return 0
+        both = sum((bags[0][x] & bags[1][y]).values())
+        return both if 2 * both >= .4 * (n + m) or ka == kb == 'block' else 0
+
+    n, m = len(P), len(Q)
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    gain = [[0.0] * m for _ in range(n)]
+    for x in range(n - 1, -1, -1):
+        for y in range(m - 1, -1, -1):
+            g = gain[x][y] = share(x, y)
+            best[x][y] = max(best[x + 1][y], best[x][y + 1], best[x + 1][y + 1] + g if g else 0)
+    out: list[tuple[Block, Block]] = []
+    x = y = 0
+    while x < n and y < m:
+        if gain[x][y] and best[x][y] == best[x + 1][y + 1] + gain[x][y]:
+            out.append((P[x], Q[y]))
+            x, y = x + 1, y + 1
+        elif best[x][y] == best[x + 1][y]:
+            out.append((P[x], []))
+            x += 1
+        else:
+            out.append(([], Q[y]))
+            y += 1
+    return out + [(p, []) for p in P[x:]] + [([], q) for q in Q[y:]]
+
+
+def words_of(atoms: list[Atom], block: Block) -> list[str]:
+    if len(block) == 1 and atoms[block[0]].kind in ('display', 'block'):
+        return re.findall(r'\\[A-Za-z]+|[^\W_]+|[^\s\w]', atoms[block[0]].key)
+    return [atoms[i].key for i in block]
+
+
+def words(p: Block, q: Block, old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None]]:
+    """The word-level pairing of two blocks. A few common words between two changes count as changed too."""
+    if not p or not q:
+        return [(i, None) for i in p] + [(None, j) for j in q]
+    ops = SequenceMatcher(None, [old[i].key for i in p], [new[j].key for j in q], autojunk=False).get_opcodes()
+    out: list[tuple[int | None, int | None]] = []
+    for n, (tag, a, b, c, d) in enumerate(ops):
+        if tag != 'equal':
+            out += [(i, None) for i in p[a:b]] + [(None, j) for j in q[c:d]]
+            continue
+        short = 0 < n < len(ops) - 1 and all(new[j].kind == 'word' for j in q[c:d]) and sum(new[j].weight > 0 for j in q[c:d]) <= 2
+        around = short and min(ops[n - 1][2] - ops[n - 1][1] + ops[n - 1][4] - ops[n - 1][3], ops[n + 1][2] - ops[n + 1][1] + ops[n + 1][4] - ops[n + 1][3])
+        out += [(i, None) for i in p[a:b]] + [(None, j) for j in q[c:d]] if short and around >= 3 else zip(p[a:b], q[c:d])
+    return versions(out, old, new)
+
+
+def versions(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None]]:
+    """Pairs a deleted formula in the line with an added one that differs from it in a part."""
+    out: list[tuple[int | None, int | None]] = []
+    gone: list[int] = []
+    come: list[int] = []
+
+    def close() -> None:
+        i = j = 0
+        for x, y in [(x, y) for x, a in enumerate(gone) if old[a].kind == 'math' for y, b in enumerate(come) if new[b].kind == 'math']:
+            if x >= i and y >= j and len(new[come[y]].key) >= 12 and formula.likeness(old[gone[x]].key, new[come[y]].key) >= .6:
+                out.extend([(a, None) for a in gone[i:x]] + [(None, b) for b in come[j:y]] + [(gone[x], come[y])])
+                i, j = x + 1, y + 1
+        out.extend([(a, None) for a in gone[i:]] + [(None, b) for b in come[j:]])
+        gone.clear()
+        come.clear()
+
+    for i, j in [*pairs, (0, 0)]:
+        if i is None:
+            come.append(j)
+        elif j is None:
+            gone.append(i)
+        else:
+            close()
+            out.append((i, j))
+    return out[:-1]
+
+
+FULL = 0   # the level of the full mark
+WHOLE = 1  # of a formula marked in parts: the level at which it is marked as a whole instead
+
+
+@dataclass
+class Edit:
+    """One mark: 'add', 'del', or 'change' for a formula marked in parts.
+
+    A piece is a position in the new source and what is inserted there at each level. Level 0 is the full mark, every
+    further one is simpler, and at the last level nothing is inserted.
+    """
+    kind: str
+    pieces: list[tuple[int, *tuple[str, ...]]]
+    weight: int
+    come: str = ''
+    gone: str = ''
+    before: str = ''  # the old formula of a 'change'
+    steps: list[tuple[str, str]] = field(default_factory=list)  # and its changes, as (deleted, added)
+    level: int = 0
+    lines: list[tuple[int, int]] = field(default_factory=list)  # of each piece in the marked source, as render() left it
+    spans: list[tuple[int, int]] = field(default_factory=list)  # and its characters there
+
+    @cached_property
+    def out(self) -> int:
+        return len(self.pieces[0]) - 1
+
+    @property
+    def shown(self) -> bool:
+        return self.level < self.out
+
+    def lower(self) -> None:
+        """One level simpler."""
+        self.level = min(self.level + 1, self.out)
+
+    def drop(self) -> None:
+        """Out of the marked file: the change is then listed and not shown."""
+        self.level = self.out
+
+
+@dataclass
+class Missing:
+    """A change that no edit shows."""
+    kind: str
+    text: str
+    weight: int
+    at: int  # where it is, or would be, in the new source
+
+
+STAR = re.compile(r'\\(begin|end)\{(equation|align|gather|multline|flalign|alignat|eqnarray|dmath|xalignat)\}')
+
+
+def split_top(s: str, at: str) -> list[str]:
+    """Splits a formula at '&' or at '\\\\', but not inside a group or an environment; a separator stays with what precedes it."""
+    out, last, j, depth = [], 0, 0, 0
+    while j < len(s):
+        if s[j] == '{':
+            j = max(group_end(s, j), j + 1)
+        elif s[j] == '\\':
+            m = NAME.match(s, j)
+            depth += {'begin': 1, 'end': -1}.get(m[1], 0) if m else 0
+            if at == '\\\\' and depth == 0 and m and m[2] == '\\':
+                j = re.compile(r'\*?(?:\[[^\]]*\])?').match(s, m.end()).end()
+                out.append(s[last:j])
+                last = j
+            else:
+                j = m.end() if m else j + 1
+        else:
+            j += 1
+            if at == '&' and depth == 0 and s[j - 1] == '&':
+                out.append(s[last:j])
+                last = j
+    return [*out, s[last:]]
+
+
+INNER = {'align': 'aligned', 'flalign': 'aligned', 'alignat': 'alignedat', 'xalignat': 'alignedat', 'xxalignat': 'alignedat', 'gather': 'gathered', 'multline': 'gathered', 'eqnarray': 'aligned', 'IEEEeqnarray': 'aligned'}
+DISPLAY = re.compile(r'\s*(?:\$\$([\s\S]*)\$\$|\\\[([\s\S]*)\\\]|\\begin\{(\w+)\*?\}([\s\S]*)\\end\{\3\*?\})\s*')
+BRACE = re.compile(r'\\empheq(big)?([lr])(brace|brack|angle|paren|vert|Vert|floor|ceil)')
+SIGN = {'brace': r'\%sbrace', 'brack': '%s', 'angle': r'\%sangle', 'paren': '%s', 'vert': '|', 'Vert': r'\|', 'floor': r'\%sfloor', 'ceil': r'\%sceil'}
+
+
+def options(s: str) -> dict[str, str]:
+    """The keys and values of an option list."""
+    out, depth, last = {}, 0, 0
+    for j, c in enumerate(s + ','):
+        depth += {'{': 1, '}': -1}.get(c, 0)
+        if c == ',' and depth == 0:
+            key, _, value = s[last:j].partition('=')
+            value = value.strip()
+            out[key.strip()] = value[1:-1] if value[:1] == '{' and group_end(value, 0) == len(value) else value
+            last = j + 1
+    return out
+
+
+def delimiter(m: re.Match[str]) -> str:
+    sign = {'brack': {'l': '[', 'r': ']'}, 'paren': {'l': '(', 'r': ')'}}.get(m[3], {}).get(m[2]) or SIGN[m[3]] % m[2] if '%' in SIGN[m[3]] else SIGN[m[3]]
+    return sign
+
+
+def one_box(shown: str) -> str | None:
+    """A displayed formula as one box: its alignment inside aligned or gathered, and no numbers. None when it is not known how."""
+    m = DISPLAY.fullmatch(shown)
+    if not m:
+        return None
+    if re.search(r'\\(?:short)?intertext(?![A-Za-z])', shown):
+        return None
+    body = re.sub(r'\\(?:displaybreak(?:\[\d\])?|raisetag\{[^}]*\}|IEEE(?:yes|no)number|IEEEeqnarraynumspace)', '', next(x for x in (m[1], m[2], m[4]) if x is not None))
+    body = re.sub(r'\\shove(?:left|right)\s*(?:\[[^\]]*\])?(?=\{)', '', body)
+    name = m[3]
+    if name == 'empheq':
+        k = re.compile(r'\s*').match(body).end()
+        e = group_end(body, k, ']') if body[k:k + 1] == '[' else k
+        env = re.compile(r'\s*\{(\w+)\*?(=\d+)?\}').match(body, max(e, k))
+        if e < 0 or not env:
+            return None
+        inside = one_box(f'\\begin{{{env[1]}}}{"{" + env[2][1:] + "}" if env[2] else ""}{body[env.end():]}\\end{{{env[1]}}}')
+        if inside is None:
+            return None
+        given = options(body[k + 1:e - 1]) if e > k else {}
+        left, right = given.get('left', ''), given.get('right', '')
+        a, b = BRACE.search(left), BRACE.search(right)
+        if a or b:
+            inside = f'\\left{delimiter(a) if a else "."}{inside}\\right{delimiter(b) if b else "."}'
+        return BRACE.sub('', left) + inside + BRACE.sub('', right)
+    if name in ('numcases', 'subnumcases'):
+        k = re.compile(r'\s*').match(body).end()
+        e = group_end(body, k)
+        if e < 0:
+            return None
+        rows = [split_top(row, '&') for row in split_top(body[e:], '\\\\')]
+        text = lambda c: re.sub(r'^([\s\S]*?)(\s*(?:\\\\(?:\[[^\]]*\])?)?\s*)$', r'\\quad\\text{\1}\2', c, count=1)
+        return f'{body[k + 1:e - 1]}\\left\\{{\\begin{{aligned}}{"".join(c if n == 0 else text(c) for row in rows for n, c in enumerate(row))}\\end{{aligned}}\\right.'
+    if name in INNER:
+        head = ''
+        if name in ('alignat', 'xalignat', 'xxalignat', 'IEEEeqnarray') and (g := re.match(r'\s*(?:\[[^\]]*\])?\s*(\{[^}]*\})', body)):
+            head, body = g[1] if name != 'IEEEeqnarray' else '', body[g.end():]
+        if name in ('eqnarray', 'IEEEeqnarray'):
+            # Three columns become two: the sign goes with what follows it.
+            body = ''.join(row[0] + ''.join(c.rstrip('&') + ' ' if n == 0 and len(row) > 2 else c for n, c in enumerate(row[1:])) for row in (split_top(r, '&') for r in split_top(body, '\\\\')))
+        return f'\\begin{{{INNER[name]}}}{head}{body.strip()}\\end{{{INNER[name]}}}'
+    if name not in (None, 'equation', 'displaymath', 'dmath', 'math'):
+        return None
+    return re.sub(r'\\(begin|end)\{split\}', r'\\\1{aligned}', body).strip()
+
+
+TALL = 14  # a formula with more rows than this has to break across pages, so it is not put in a box
+
+
+def rows(formula: str) -> int:
+    return formula.count('\\\\') + 1
+
+
+# Packages that number a formula only when something refers to it; there a deleted reference must not count.
+REFERENCED_ONLY = re.compile(r'(?m)^[^%\n]*(?:\{autonum\}|showonlyrefs)')
+CALL = re.compile(r'\\((eq|[cC]|auto)?ref|[A-Za-z]*(?:ref|cite[A-Za-z]*))(\*?\s*(?:\[[^\]]*\]\s*)*)\{([^{}]*)\}')
+
+
+DEFINITION = re.compile(r'(?m)^[^%\n]*?(\\(?:(?:re|provide)?newcommand|providecommand|def|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?(\\(?:[A-Za-z]+|[^A-Za-z\s]))\}?)')
+
+
+class Names:
+    """The numbers that the old version printed for its labels and citations, read from its .aux file. In deleted text a key
+    gets the prefix TCold: and definitions() gives it the old number. A reference command that the new version does not use,
+    such as \\cref without its package, is replaced: by the number alone, or by \\cite."""
+
+    def __init__(self, aux: str, new_text: str, old_text: str = '', undefined: frozenset[str] = frozenset()) -> None:
+        # What the old preamble defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
+        body = BODY.search(old_text)
+        unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text[:body.start(1)] if body else '')}
+        self.unknown = re.compile(r'\\(%s)(?![A-Za-z])' % '|'.join(sorted(unknown, key=len, reverse=True))) if unknown else None
+        self.quiet = bool(REFERENCED_ONLY.search(new_text))
+        self.commands = set(re.findall(r'\\([A-Za-z]+)', new_text))  # what the new version uses, and so defines
+        self.known: dict[str, str] = {}
+        self.used: dict[str, str] = {}
+        for m in re.finditer(r'(?m)^\\(bibcite|newlabel)\{([^{}]+)\}(?=\{)', aux):
+            j = group_end(aux, m.end())
+            if j > 0 and '#' not in aux[m.end():j]:
+                self.known[f'{m[1][0]}:{m[2]}'] = aux[m.end() + 1:j - 1]
+
+    def rename(self, source: str) -> str:
+        if '\\' not in source:
+            return source
+        source = CALL.sub(self.call, source)
+        return self.unknown.sub(r'\\TCname{\1}', source) if self.unknown else source
+
+    def call(self, m: re.Match[str]) -> str:
+        kind, keys = 'b' if 'cite' in m[1] else 'n', []
+        for key in m[4].split(','):
+            key = key.strip()
+            if f'{kind}:{key}' in self.known:
+                self.used |= {f'{kind}:{key}{x}': self.known[f'{kind}:{key}{x}'] for x in ('', '@cref') if f'{kind}:{key}{x}' in self.known}
+                key = f'TCold:{key}'
+            keys.append(key)
+        if kind == 'n' and (self.quiet and (m[2] or m[1] == 'ref') or m[1] not in self.commands | {'ref'}):
+            return ('(\\TCref{%s})' if m[2] == 'eq' else '\\TCref{%s}') % ','.join(keys)
+        # A cite command that the new version does not have is replaced by \\cite; \\ref is LaTeX's own.
+        return f'\\{m[1] if kind == "n" or m[1] in self.commands else "cite"}{m[3]}{{{",".join(keys)}}}'
+
+    def definitions(self) -> str:
+        out = []
+        for key, value in self.used.items():
+            name = f'\\expandafter\\gdef\\csname {"b" if key[0] == "b" else "r"}@TCold:{key[2:]}\\endcsname'
+            if key[0] == 'n' and not key.endswith('@cref'):
+                parts, i = [], 0
+                while i < len(value) and value[i] == '{' and (j := group_end(value, i)) > 0:
+                    parts.append(value[i:j])
+                    i = j
+                # hyperref keeps five entries for a label and LaTeX keeps two.
+                parts = [*parts, *['{}'] * 5][:5]
+                out.append(f'\\@ifpackageloaded{{hyperref}}{{{name}{{{"".join(parts)}}}}}{{{name}{{{"".join(parts[:2])}}}}}\n')
+            else:
+                out.append(f'{name}{{{value}}}\n')
+        return f'\\makeatletter\n{"".join(out)}\\makeatother\n' if out else ''
+
+
+DISPLAY_HEAD = re.compile(r'\\begin\{(?:(x*alignat)\*?\}\s*\{\d+|(\w+)\*?)\}')
+EMPHEQ = re.compile(r'\\begin\{empheq\}\s*(\[(?:[^\[\]{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\])?\s*\{(\w+)\*?(?:=\d+)?\}')
+NUMBERED = {'align', 'gather', 'flalign', 'alignat', 'xalignat', 'eqnarray'}
+
+
+def inside(s: str) -> tuple[int, int, str, str] | None:
+    """Where the formula itself stands in the source of a formula, its environment, and what else must agree."""
+    for mark in ('$$', '$', '\\[', '\\('):
+        if s.startswith(mark):
+            return len(mark), len(s) - len(mark), '', ''
+    if m := EMPHEQ.match(s):
+        return m.end(), s.rfind('\\end'), m[2], m[1] or ''
+    m = DISPLAY_HEAD.match(s)
+    name = m and (m[1] or m[2])
+    if not name or name in ('empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'):
+        return None
+    return m.end(), s.rfind('\\end'), name, ''
+
+
+class Marker:
+    """Turns the pairing into edits, and keeps a list of the changes that no edit shows."""
+
+    def __init__(self, old_text: str, new_text: str, old: list[Atom], new: list[Atom], names: Names, deletions: bool) -> None:
+        self.old_text, self.new_text, self.old, self.new = old_text, new_text, old, new
+        self.names, self.deletions = names, deletions
+        self.out: list[Edit] = []
+        self.missing: list[Missing] = []
+        self.allowed = places_for_text(new)
+        self.front = next((i for i in range(len(old) - 1, -1, -1) if old[i].key == '\\maketitle' or old[i].start < BODY.search(old_text).start(1)), -1)
+        self.behind = next((j for j, a in enumerate(new) if a.key == '\\maketitle'), -1)
+
+    def run(self, pairs: list[tuple[int | None, int | None]]) -> None:
+        todo: list[tuple[int | None, int | None]] = []
+        ready: dict[int, Edit] = {}
+        for i, j in pairs:
+            if i is not None and j is not None and self.old[i].key != self.new[j].key and self.old[i].kind in ('display', 'math'):
+                if edit := self.change(self.old[i], self.new[j], self.allowed[j]):
+                    ready[j] = edit
+                else:
+                    todo += [(i, None), (None, j)]
+                    continue
+            todo.append((i, j))
+        k, seen = 0, -1  # seen: the last atom of the new source that was passed
+        while k < len(todo):
+            i, j = todo[k]
+            if i is not None and j is not None:
+                if j in ready:
+                    self.out.append(ready[j])
+                seen, k = j, k + 1
+                continue
+            gone: list[int] = []
+            come: list[int] = []
+            while k < len(todo) and (todo[k][0] is None or todo[k][1] is None):
+                i, j = todo[k]
+                if i is not None:
+                    if come and starts_block(self.old, i):
+                        break
+                    gone.append(i)
+                else:
+                    come.append(j)
+                k += 1
+            if gone and self.deletions:
+                # The text of an item and the next \item: rather that item with its own \item, before the one that stays.
+                first = gone[0] - 1
+                if seen > 0 and first >= 0 and self.old[gone[-1]].key == '\\item' == self.old[first].key == self.new[seen].key and gone == [*range(gone[0], gone[-1] + 1)]:
+                    self.deletion([first, *gone[:-1]], seen - 1)
+                else:
+                    self.deletion(gone, seen)
+            if come:
+                self.addition(come)
+                seen = come[-1]
+
+    def change(self, a: Atom, b: Atom, allowed: bool) -> Edit | None:
+        """A formula marked in parts; the next levels mark it as a whole."""
+        old, new = self.old_text[a.start:a.end], self.new_text[b.start:b.end]
+        p, q = inside(old), inside(new)
+        if not p or not q or p[3] != q[3]:
+            return None
+        inline = b.kind == 'math'
+        found = formula.compare(old[p[0]:p[1]], new, q[:2], q[2] in NUMBERED, inline, .6 if inline else .5, cuts=self.deletions)
+        if not found:
+            return None
+        if inline:
+            cut = ['', '']
+            if self.deletions:
+                whole = f'\\mbox{{{old}}}' if old.startswith('\\(') else old
+                cut = [f'\\TCdel{{{whole}}} ', f'{{\\color{{tcdel}}{whole}}} ']
+            box = ('\\mbox{', '}') if new.startswith('\\(') else ('', '')
+            first, last = ('', cut[0] + '\\TCadd{' + box[0], cut[1] + '{\\color{tcadd}'), ('', box[1] + '}', '}')
+        else:
+            cut = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup ' for x in deleted_display(old)] if self.deletions else ['', '']
+            wrap = '\\begingroup\\color{tcadd}'
+            box = allowed and rows(new) <= TALL
+            first, last = ('', cut[0] + ('\\TCopen ' if box else wrap), cut[1] + wrap), ('', '\\TCclose ' if box else '\\endgroup ', '\\endgroup ')
+        rename = self.names.rename
+        pieces = [(b.start, *map(rename, first)), *((b.start + at, rename(text), '', '') for at, text in sorted(found.pieces.items())), (b.end, *last)]
+        come, gone = ' '.join(found.come), ' '.join(found.gone)
+        return Edit('change', pieces, a.weight + b.weight, come, gone, old, found.steps)
+
+    def addition(self, come: list[int]) -> None:
+        text, new, out, missing = self.new_text, self.new, self.out, self.missing
+        run: list[int] = []
+
+        def close() -> None:
+            if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
+                a, b = new[run[0]].start, new[run[-1]].end
+                pieces = [(a, '\\TCadd{', '{\\color{tcadd}')]
+                for j in run:
+                    if new[j].kind == 'call' or text.startswith('\\(', new[j].start):
+                        pieces += [(new[j].start, '\\mbox{', ''), (new[j].end, '}', '')]
+                out.append(Edit('add', [*pieces, (b, '}', '}')], sum(new[j].weight for j in run), come=text[a:b]))
+            run.clear()
+
+        for j in come:
+            a = new[j]
+            if run and (a.kind not in INLINE or j != run[-1] + 1 or a.place != new[run[-1]].place or a.par):
+                close()
+            if a.kind in INLINE:
+                run.append(j)
+            elif a.kind in ('display', 'block'):
+                wrap = '\\begingroup\\color{tcadd}'
+                box = a.kind == 'display' and a.flow == 'text' and rows(text[a.start:a.end]) <= TALL
+                out.append(Edit('add', [(a.start, '\\TCopen ' if box else wrap, wrap), (a.end, '\\TCclose ' if box else '\\endgroup ', '\\endgroup ')], a.weight, come=text[a.start:a.end]))
+            elif a.weight or a.key.startswith(('\\begin', '\\item')):
+                missing.append(Missing('add', text[a.start:a.end], a.weight or weigh(a.key.split('{')[-1]), a.start))
+        if run:
+            close()
+
+    def deletion(self, gone: list[int], seen: int) -> None:
+        """Puts what was deleted at one place of the new source: in the line where the change is inside a paragraph, else between paragraphs."""
+        text, old, new, out, missing = self.old_text, self.old, self.new, self.out, self.missing
+        parts: list[tuple[str, str, int, bool]] = []  # kind, source, weight, starts a paragraph
+        here = new[seen + 1].start if seen + 1 < len(new) else new[-1].end
+        heading = None  # the place of the heading that the atoms belong to
+        fresh = False
+        items: set[int] = set()  # the parts that begin an item of a list
+        last, item = None, False
+        spaced = False  # whether a blank stood before this atom, or before the braces that precede it
+        for i in gone:
+            a = old[i]
+            raw = text[a.start:a.end]
+            spaced = spaced or last is None or a.start > last
+            if a.kind == 'call' and 'includegraphics' in raw:
+                missing.append(Missing('del', raw, a.weight, here))
+            elif a.kind in INLINE:
+                raw = self.names.rename(raw)
+                raw = f'\\mbox{{{raw}}}' if a.kind == 'call' or raw.startswith('\\(') else raw
+                gap, spaced = ' ' if spaced else '', False
+                kind = 'text' if heading is None else 'heading'
+                position = len(parts)
+                if parts and parts[-1][0] == kind and not a.par and not fresh:
+                    parts[-1] = (kind, parts[-1][1] + gap + raw, parts[-1][2] + a.weight, parts[-1][3])
+                else:
+                    parts.append((kind, raw, a.weight, a.par or fresh or kind == 'heading'))
+                    if item:
+                        items.add(position)
+                item = False
+                fresh = False
+            elif a.kind == 'display':
+                item = False
+                parts.append(('display', self.names.rename(raw), a.weight, False))
+            elif a.kind == 'block':
+                missing.append(Missing('del', raw, a.weight, here))
+            else:
+                if a.weight or a.key.startswith(('\\begin', '\\item')):
+                    missing.append(Missing('del', raw, a.weight or weigh(a.key.split('{')[-1]), here))
+                item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
+                if a.key.startswith(SECTIONS):
+                    heading = a.place
+                elif a.place == heading:
+                    heading, fresh = None, True
+                fresh = fresh or a.key.startswith(('\\begin', '\\end', '\\item', '\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\caption', '\\footnote'))
+            last = a.end if a.kind in INLINE or a.key in ('{', '}') else None
+        if not parts:
+            return
+        after = new[seen] if seen >= 0 else None
+        before = new[seen + 1] if seen + 1 < len(new) else None
+        if 0 in items and before and re.match(r'\\(?:item|bibitem)(?![A-Za-z])|\\end\{(?:%s)\}' % '|'.join(LIST_ENV), before.key):
+            for n, (kind, body, weight, _) in enumerate(parts):
+                lead = '\\item[] ' if n in items else '\\par '
+                texts = deleted_display(body) if kind == 'display' else (f'\\TCdel{{{body}}}', body)
+                out.append(Edit('del', [(before.start, *(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=body))
+            return
+        if len(parts) == 1 and parts[0][0] == 'text' and not (parts[0][3] and gone[0] > 0 and old[gone[0]].par):
+            spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
+            if spot:
+                body, weight = parts[0][1], parts[0][2]
+                lead, trail = (' ', '') if spot is after else ('', ' ')
+                out.append(Edit('del', [(spot.end if spot is after else spot.start, f'{lead}\\TCdel{{{body}}}{trail}', f'{lead}{{\\color{{tcdel}}{body}}}{trail}')], weight, gone=body))
+                return
+        # What stood in the title goes below it.
+        title = gone[0] <= self.front and old[gone[0]].flow == 'arg'
+        j = next((j for j in range(max(seen, self.behind if title else -1) + 1, len(new)) if self.allowed[j]), None)
+        at = new[j].start if j is not None else new[-1].end
+        for n, (kind, body, weight, starts) in enumerate(parts):
+            shut = '\\par ' if n + 1 == len(parts) or parts[n + 1][3] or kind == 'heading' else ' '
+            if kind == 'display':
+                shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
+                texts = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
+            elif kind == 'heading':
+                texts = [f'\\par\\noindent{{\\bfseries {x}{{{body}}}}}{shut}' for x in ('\\TCdel', '\\color{tcdel}')]
+            else:
+                texts = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (f'\\TCdel{{{body}}}', f'{{\\color{{tcdel}}{body}}}')]
+            out.append(Edit('del', [(at, *texts)], weight, gone=body))
+
+
+SECTIONS = ('\\part', '\\chapter', '\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\subparagraph')
+
+
+def deleted_display(source: str) -> tuple[str, str]:
+    """A deleted displayed formula without its numbers: as one box, crossed out, and as it was, in colour."""
+    shown = re.sub(r'\\(?:label|tag\*?)\s*\{[^}]*\}|\\(?:nonumber|notag)(?![A-Za-z])', '', STAR.sub(r'\\\1{\2*}', re.sub(r'(?<!\\)%[^\n]*\n?', '\n', source)))
+    shown = re.sub(r'\n\s*(?=\n)', '', shown)
+    box = one_box(shown)
+    return f'\\[\\TCblock{{{box}}}\\]' if box and rows(box) <= TALL else shown, shown
+
+
+def starts_block(atoms: list[Atom], i: int) -> bool:
+    return atoms[i].par or atoms[i].kind in ('display', 'block', 'struct')
+
+
+def places_for_text(new: list[Atom]) -> list[bool]:
+    """For each atom, whether a paragraph may be put before it."""
+    out, inside = [], ''
+    title = next((j for j, a in enumerate(new) if a.key == '\\maketitle'), -1)
+    for j, a in enumerate(new):
+        out.append(a.flow == 'text' and not inside and not (j <= title and a.place == 0) and not a.key.startswith(('\\bibitem', '\\\\')))
+        if a.key.startswith('\\begin{'):
+            inside = a.key if a.key[7:].split('}')[0].rstrip('*') in LIST_ENV else ''
+        elif a.key.startswith(('\\item', '\\bibitem')):
+            inside = ''
+    return out
+
+
+def lost_macros(old_text: str, new_text: str, used: str) -> str:
+    """The definitions that the deleted text needs and the new preamble no longer has."""
+    head, now = old_text[:BODY.search(old_text).start(1)], new_text[:BODY.search(new_text).start(1)]
+    out = []
+    for m in DEFINITION.finditer(head):
+        name = re.compile(re.escape(m[2]) + ('(?![A-Za-z])' if m[2][-1].isalpha() else ''))
+        if name.search(now) or not name.search(used):
+            continue
+        j = head.find('{', m.end())
+        j = group_end(head, j) if j >= 0 else -1
+        if j > 0:
+            out.append(re.sub(r'^\\(?:re|provide)(?:newcommand|command)', r'\\newcommand', head[m.start(1):j]))
+    return ''.join(f'{d}\n' for d in out)
+
+
+def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
+    """The marked source; records in each edit the lines it takes there. With every edit out only the definitions are added."""
+    begin = BODY.search(new_text).start(1)
+    first = min((e.pieces[0][0] for e in marks), default=begin)
+    at = next((a for a, b in title_commands(new_text, begin) if first <= b), begin)
+    todo = sorted(((pos, n, k) for n, e in enumerate(marks) if e.shown for k, (pos, *_) in enumerate(e.pieces)), key=lambda t: (t[0], t[0] == marks[t[1]].pieces[0][0], t[1], t[2]))  # what closes comes before what opens
+    todo.insert(next((x for x, t in enumerate(todo) if t[0] >= at), len(todo)), (at, -1, 0))
+    out: list[str] = []
+    last, line, at = 0, 1, 0
+    for e in marks:
+        e.lines, e.spans = [], []
+    for pos, n, k in todo:
+        piece = '\n' + MARKS + extra if n < 0 else marks[n].pieces[k][1 + marks[n].level]
+        out += [new_text[last:pos], piece]
+        line += new_text.count('\n', last, pos)
+        at += pos - last
+        if n >= 0:
+            marks[n].lines.append((line, line + piece.count('\n')))
+            marks[n].spans.append((at, at + len(piece)))
+        line += piece.count('\n')
+        at += len(piece)
+        last = pos
+    return ''.join([*out, new_text[last:]])
+
+
+def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset()) -> tuple[list[Edit], list[Missing], str]:
+    """The edits, what they leave out, and the definitions that the marks need. Without deletions only what is new is marked."""
+    (old, _), (new, _) = read(old_text), read(new_text)
+    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions)
+    marker.run(align(old, new))
+    macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for _, *texts in e.pieces for text in texts if e.gone))
+    return marker.out, [x for x in marker.missing if deletions or x.kind == 'add'], for_formulas(style, new_text) + macros + marker.names.definitions()
