@@ -1,0 +1,24 @@
+40 papers, 33 used; excluded:
+   2603.01510 ValueError: new version does not compile cleanly here
+   2603.01681 ValueError: new version does not compile cleanly here
+   2603.02207 ValueError: new version does not compile cleanly here
+   2603.02393 ValueError: new version does not compile cleanly here
+   2603.02404 ValueError: source unchanged
+   2603.02855 ValueError: new version does not compile cleanly here
+   2603.03498 ValueError: new version does not compile cleanly here
+timeouts: none
+
+latexdiff
+  as it comes: compiles 14, passes 13 of 33; changes left unmarked 1764, characters marked 1650828
+  after the repair: compiles 28, numbers right too 22, passes 18; given up: median 0.10, largest 0.52
+  does not compile even with every mark given up: ['2603.01430', '2603.01734', '2603.02067', '2603.02360', '2603.03019']
+  wrong numbers after the repair: [('2603.01763', 1), ('2603.01964', 58), ('2603.02714', 37), ('2603.03245', 22), ('2603.04104', 4)]
+
+with our rewriting
+  as it comes: compiles 18, passes 17 of 33; changes left unmarked 1068, characters marked 1673581
+  after the repair: compiles 28, numbers right too 23, passes 19; given up: median 0.11, largest 0.42
+  does not compile even with every mark given up: ['2603.01430', '2603.01734', '2603.02067', '2603.02360', '2603.03019']
+  wrong numbers after the repair: [('2603.01763', 1), ('2603.01886', 2), ('2603.01964', 58), ('2603.04104', 4)]
+
+latexdiff, whole formulas
+  as it comes: compiles 12, passes 12 of 33; changes left unmarked 993, characters marked 1968706
