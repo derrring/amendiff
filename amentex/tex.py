@@ -126,10 +126,16 @@ class Tex:
                 to.unlink(missing_ok=True)
 
 
-def labels(aux: Path) -> dict[str, str]:
-    """The number of each label, without the entries that change with the line or repeat another one."""
-    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', aux.read_text(errors='replace')) if aux.exists() else []
-    return {k: v for k, v in found if 'caption@xref' not in v and not k.endswith('@cref')}
+def labels(aux: Path) -> dict[str, tuple[str, str]]:
+    """The number and the page of each label, without the entries that change with the line or repeat another one."""
+    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}(?:\{([^{}]*)\})?', aux.read_text(errors='replace')) if aux.exists() else []
+    return {k: (v, page) for k, v, page in found if 'caption@xref' not in v and not k.endswith('@cref')}
+
+
+def wrong_labels(good: dict[str, tuple[str, str]], now: dict[str, tuple[str, str]]) -> list[str]:
+    """The labels with another number than in the good file. One that is its page in both files counts the pages, as
+    `totpages` does, and marks may change it."""
+    return [k for k, (v, page) in good.items() if k not in now or now[k][0] != v and not (v == page and now[k][0] == now[k][1])]
 
 
 def old_aux(tex: Tex, bbl: Path | None) -> str:

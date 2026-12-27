@@ -3,7 +3,7 @@
     visible.py [paper ...]
 
 Only passages of plain words with at least 12 letters are looked for, since a formula does not come back from a PDF as
-its source. Needs mutool.
+its source. The list at the end is left out on both sides. Needs mutool.
 """
 from __future__ import annotations
 
@@ -15,9 +15,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE.parent / 'tests')]
+
+from made import LIST
 
 from amentex.reader import group_end
+from amentex.report import BOOKMARK
 
 DATA = HERE.parent / 'data'
 COLOUR = {'TCadd': (38, 96, 164), 'TCdel': (176, 58, 72)}
@@ -29,13 +32,18 @@ def letters(s: str) -> str:
     return re.sub(r'[^A-Za-z]', '', ''.join(LIGATURES.get(c, c) for c in s)).lower()
 
 
-def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]]]:
-    """For each mark: passages looked for, found in its colour, found in another colour; and the first ones not found."""
+def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]], bool]:
+    """For each mark: passages looked for, found in its colour, found in another colour; the first ones not found; and
+    whether the list of changes is printed."""
     pdf = next((DATA / 'w' / paper).rglob('marked.pdf'))
     page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', '-o', '-', pdf], capture_output=True, text=True, errors='replace', check=False).stdout
+    source = pdf.with_suffix('.tex').read_text(errors='replace').partition(BOOKMARK)[0]
+    source = source[source.index('\\begin{document}'):]
+    chars = [(c, m[2] or m[3]) for m in CHAR.finditer(page) if (c := html.unescape(m[1] if m[1] is not None else m[4])).strip()]
+    starts = [m.start() for m in LIST.finditer(''.join(c[0] for c, _ in chars))]
+    chars = chars[:starts[-1]] if starts else chars
     seen, other = {k: '' for k in COLOUR}, ''
-    for m in CHAR.finditer(page):
-        char, colour = html.unescape(m[1] if m[1] is not None else m[4]), m[2] or m[3]
+    for char, colour in chars:
         rgb = [int(colour[a:a + 2], 16) for a in (0, 2, 4)]
         mark = next((k for k, v in COLOUR.items() if all(abs(a - b) < 4 for a, b in zip(v, rgb))), None)
         if mark:
@@ -43,8 +51,6 @@ def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]]]:
         else:
             other += char
     seen, other = {k: letters(v) for k, v in seen.items()}, letters(other)
-    source = pdf.with_suffix('.tex').read_text(errors='replace')
-    source = source[source.index('\\begin{document}'):]
     counts = {k: [0, 0, 0] for k in COLOUR}
     lost = []
     for m in re.finditer(r'\\(TCadd|TCdel)(?=\{)', source):
@@ -57,14 +63,15 @@ def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]]]:
         counts[m[1]][2] += not found and wanted in other
         if not found:
             lost.append((m[1], text[:70].replace('\n', ' ')))
-    return paper, counts, lost
+    return paper, counts, lost, bool(starts)
 
 
 if __name__ == '__main__':
     papers = sys.argv[1:] or sorted({next(q.name for q in [p, *p.parents] if re.fullmatch(r'\d{4}\.\d{5}', q.name)) for p in (DATA / 'w').rglob('marked.pdf')})
-    total = [0, 0, 0]
+    total, lists = [0, 0, 0], 0
     with ThreadPoolExecutor(6) as pool:
-        for paper, counts, lost in pool.map(one, papers):
-            print(paper, {k: f'{v[1]}/{v[0]} printed in colour, {v[2]} in black' for k, v in counts.items()}, lost[:3])
+        for paper, counts, lost, listed in pool.map(one, papers):
+            lists += listed
+            print(paper, {k: f'{v[1]}/{v[0]} printed in colour, {v[2]} in black' for k, v in counts.items()}, lost[:3], '' if listed else 'NO LIST IN THE PDF')
             total = [x + sum(v[k] for v in counts.values()) for k, x in enumerate(total)]
-    print('all:', total[1], 'of', total[0], 'printed in the colour of the mark;', total[2], 'more printed in another colour')
+    print('all:', total[1], 'of', total[0], 'printed in the colour of the mark;', total[2], 'more printed in another colour;', lists, 'of', len(papers), 'PDFs have the list')

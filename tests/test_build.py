@@ -57,7 +57,7 @@ class Build(unittest.TestCase):
             r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
             listed = (r.tex.d / 'changes.md').read_text()
             self.assertEqual((r.errors, r.unmarked), ([], 0))
-            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
+            self.assertEqual({k: n for k, (n, _) in labels(r.tex.d / 'marked.aux').items()}, {'sum': '1', 'main': '1'})
             self.assertIn('formula (1): added "$= 1 + 4 + \\dots + n^2$"', listed)
             self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
 
@@ -155,17 +155,28 @@ class Build(unittest.TestCase):
             self.assertIn('- added: `\\item<4->`', listed)
             self.assertIn('- added: `\\item<4->[`', listed)
 
-    def test_without_rounds_the_edit_at_the_error_goes_out_and_the_others_stay(self) -> None:
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0):
-            r, victim = poisoned(Path(t), 4)
-            pipeline.build(r)
-            self.assertEqual(r.errors, [])
-            self.assertFalse(victim.shown)
-            self.assertGreater(sum(e.shown for e in r.marks), len(r.marks) // 2)
+    def test_without_rounds_or_places_only_the_edit_that_fails_goes_out(self) -> None:
+        for name, value in (('ROUNDS', 0), ('blame', lambda *a, **k: None)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, name, value):
+                r, victim = poisoned(Path(t), 4)
+                pipeline.build(r)
+                self.assertEqual(r.errors, [])
+                self.assertEqual([e for e in r.marks if not e.shown], [victim])
 
-    def test_with_no_edit_to_blame_every_edit_goes_out_and_is_listed(self) -> None:
+    def test_errors_in_a_title_that_is_typeset_later_do_not_cost_the_marks_of_the_text(self) -> None:
+        # TeX reports them at \\maketitle, where no edit stands. One edit was looked for at a time, and a paper with many
+        # new addresses ran out of rounds and lost all of its marks (2603.01463).
+        old = ('\\documentclass{article}\n\\makeatletter\n\\def\\mail#1{\\g@addto@macro\\@author{\\csname x#1\\endcsname}}\n\\makeatother\n\\title{T}\\author{A}\n'
+               '\\begin{document}\n' + ''.join(f'\\mail{{An old address with a number of words, {n}}}\n' for n in range(12)) + '\\maketitle\n' + ''.join(f'Text {n} with old words.\n\n' for n in range(30)) + '\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 12):
+            r = marked(Path(t), old, old.replace('old', 'new'))
+            self.assertEqual(r.errors, [])
+            title = r.new.index('\\maketitle')
+            self.assertEqual([e for e in r.marks if e.at > title and not e.shown], [])
+
+    def test_when_nothing_helps_every_edit_goes_out_and_is_listed(self) -> None:
         # The worst case: the file that is left is the new source, the definitions of the marks, and the list.
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0), mock.patch.object(repair, 'blame', lambda *a, **k: None):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0), mock.patch.object(repair.Repair, 'culprit', lambda *a: None):
             r, _ = poisoned(Path(t), 4)
             pipeline.build(r)
             self.assertEqual(r.errors, [])
@@ -174,6 +185,24 @@ class Build(unittest.TestCase):
             self.assertTrue(source_kept(r.new, r.marks, r.extra))
             listed = (r.tex.d / 'changes.md').read_text().partition('## Not marked in the PDF')[2]
             self.assertGreaterEqual(listed.count('\n- '), len(r.marks))
+
+    def test_a_count_of_the_pages_is_not_a_wrong_number(self) -> None:
+        # totpages writes the number of pages as the number of a label. Every edit that adds a page was taken out for it.
+        old = '\\documentclass{article}\n\\usepackage{totpages}\n\\begin{document}\nThe text stays.\n\n' + 'Many words that go out. ' * 300 + '\n\nThe end.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('Many words that go out. ', ''))
+            pages = [labels(r.tex.d / f'{x}.aux')['TotPages'] for x in ('clean', 'marked')]
+            self.assertNotEqual(*pages)
+            self.assertEqual((r.errors, r.rounds, [e for e in r.marks if not e.shown]), ([], 1, []))
+            self.assertIn('Changes', (r.tex.d / 'marked.tex').read_text().partition('The end.')[2])
+
+    def test_old_numbers_where_a_package_reads_five_entries(self) -> None:
+        # kotex has a reading of labels of its own, which wants the five entries that LaTeX writes (2603.01381).
+        old = ('\\documentclass{article}\n\\makeatletter\n\\def\\@setref#1#2#3{\\ifx#1\\relax ??\\else\\expandafter#2#1\\null\\fi}\n\\makeatother\n'
+               '\\begin{document}\nA bound by \\ref{a}\\mbox{\\ref{a}}.\n\\begin{equation}\\label{a} x=1 \\end{equation}\nThe end.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('A bound by \\ref{a}\\mbox{\\ref{a}}.', 'Nothing.'))
+            self.assertEqual((r.errors, r.rounds, r.unmarked), ([], 1, 0))
 
     def test_a_marked_passage_without_blanks_stays_on_the_page(self) -> None:
         # ulem breaks lines at blanks only: a long passage of Chinese ran off the page, and what stood there was lost

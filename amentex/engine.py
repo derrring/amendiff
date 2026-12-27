@@ -358,6 +358,10 @@ CALL = re.compile(r'\\((eq|[cC]|auto)?ref|[A-Za-z]*(?:ref|cite[A-Za-z]*))(\*?\s*
 DEFINITION = re.compile(r'(?m)^[^%\n]*?(\\(?:(?:re|provide)?newcommand|providecommand|def|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?(\\(?:[A-Za-z]+|[^A-Za-z\s]))\}?)')
 
 
+# A label has five entries where hyperref is loaded and since LaTeX of June 2023, and two before.
+ENTRIES = '\\def\\TC@entries{\\@ifpackageloaded{hyperref}\\@firstoftwo{\\@ifl@t@r\\fmtversion{2023/06/01}\\@firstoftwo\\@secondoftwo}}\n'
+
+
 class Names:
     """The numbers that the old version printed for its labels and citations, read from its .aux file. In deleted text a key
     gets the prefix TCold: and definitions() gives it the old number. A reference command that the new version does not use,
@@ -405,12 +409,11 @@ class Names:
                 while i < len(value) and value[i] == '{' and (j := group_end(value, i)) > 0:
                     parts.append(value[i:j])
                     i = j
-                # hyperref keeps five entries for a label and LaTeX keeps two.
                 parts = [*parts, *['{}'] * 5][:5]
-                out.append(f'\\@ifpackageloaded{{hyperref}}{{{name}{{{"".join(parts)}}}}}{{{name}{{{"".join(parts[:2])}}}}}\n')
+                out.append(f'\\TC@entries{{{name}{{{"".join(parts)}}}}}{{{name}{{{"".join(parts[:2])}}}}}\n')
             else:
                 out.append(f'{name}{{{value}}}\n')
-        return f'\\makeatletter\n{"".join(out)}\\makeatother\n' if out else ''
+        return f'\\makeatletter\n{ENTRIES}{"".join(out)}\\makeatother\n' if out else ''
 
 
 DISPLAY_HEAD = re.compile(r'\\begin\{(?:(x*alignat)\*?\}\s*\{\d+|(\w+)\*?)\}')
@@ -676,6 +679,11 @@ def lost_macros(old_text: str, new_text: str, used: str) -> str:
     return ''.join(f'{d}\n' for d in out)
 
 
+def definitions(extra: str = '') -> str:
+    """What render() puts before the body."""
+    return '\n' + MARKS + extra
+
+
 def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
     """The marked source; records in each edit the lines it takes there. With every edit out only the definitions are added."""
     begin = begin_document(new_text).start(1)
@@ -688,7 +696,7 @@ def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
     for e in marks:
         e.lines, e.spans = [], []
     for pos, n, k in todo:
-        piece = '\n' + MARKS + extra if n < 0 else marks[n].pieces[k].levels[marks[n].level]
+        piece = definitions(extra) if n < 0 else marks[n].pieces[k].levels[marks[n].level]
         out += [new_text[last:pos], piece]
         line += new_text.count('\n', last, pos)
         at += pos - last

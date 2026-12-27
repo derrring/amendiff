@@ -236,6 +236,9 @@ class Paper:
 
 
 ADD, DEL = '#2660a4', '#b03a48'
+# Where the list begins in the text of a marked PDF without blanks. The list repeats the changes in their colours, so it is
+# no evidence for the marks in the text.
+LIST = re.compile(r'Changes(?=p\.\d|title(?::|\(here)|$)')
 
 
 def coloured(pdf: Path) -> list[tuple[str, str]]:
@@ -271,7 +274,9 @@ def check(seed: int, engine: str = 'pdflatex') -> tuple[int, int, list[str], int
             (keep / 'new.tex').write_text(new)
             return len(paper.planted), 0, [f'{seed}: {(run.stderr or run.stdout).strip()[-300:]} (sources in {keep})'], 0, 0
         text = coloured(d / 'out/marked.pdf')
-        end = next((n for n, (c, s) in enumerate(text) if 'Changesp.' in s or s.endswith('Changes')), len(text))
+        end = next((n for n, (_, s) in enumerate(text) if LIST.search(s)), None)
+        if end is None:
+            return len(paper.planted), 0, [f'{seed}: the list of changes was not found in the PDF'], 0, 0
         text = text[:end]
         listed = (d / 'out/changes.md').read_text()
         wrong = []

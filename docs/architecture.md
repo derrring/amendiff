@@ -112,20 +112,27 @@ for it, under a key with the prefix `TCold:`.
 `repair.Repair.run()` compiles the marked file in each round and takes one step. The docstring of `repair.py` lists
 the steps in their order. Three observations are behind them.
 
-- An error names a line, so the edit that stands there is lowered first.
-- One cause can sit in a hundred edits, such as a package that the new version no longer loads. An error that keeps
-  coming is therefore looked for through the whole file, in one run to its end, and all the edits at its places are
-  lowered together.
-- An error can show far from its edit: in the table of contents, or in material that TeX stores and typesets later.
-  Then no line helps, and the edits are halved until the one is found.
+- An error names a line, and many edits can fail at once. Each round runs the file to its end and lowers every edit
+  around an error, not the first one only.
+- An error can show far from its edit: in the table of contents, or in material that TeX stores and typesets later,
+  as the authors are at `\maketitle`. Then no line helps, and the edits are halved until the first one that fails is
+  found. A trial stops at the end of the paragraph with the error, which makes it cheap, and an error further down does
+  not count in it.
+- Such edits come in groups. What stands before the first one that fails is not the cause, and what stands after the
+  error is not either. When the error stays, the next ones between the two go out, four times as many each time.
 
-The same loop takes out a deletion that shifts a labelled number, and marks a formula as a whole when its marked parts
-make it wider than the line.
+A wrong number is a fault like an error, with the place of its label. For the first one at a place the last deletion
+before the label goes out, and then the same search follows. A number that is its own page in both files, as `totpages`
+writes one, counts the pages and may change (`tex.wrong_labels()`). The loop also marks a formula as a whole when its
+marked parts make it wider than the line.
 
-`settle()` runs when the rounds are used up or a step finds nothing to act on. It takes out the edits at errors in
-bulk, then the deletions before a wrong number, then every edit. `tests/test_build.py` runs the repair with zero
-rounds, and with zero rounds and no way to find an edit by its place: the file compiles in both cases, and in the
-second every change is in the list.
+`settle()` runs when the rounds are used up or a step finds nothing to act on. It takes out such stretches wherever the
+file fails, and every edit when that does not end. `tests/test_build.py` runs the repair with zero rounds and without
+places, where only the edit that fails goes out, and with no way to find an edit at all, where every change is in the
+list.
+
+No step knows a class or a package. This form of the repair came from a paper with new front matter for `acmart`
+(2603.01463). The other way was a table entry for each command of each class.
 
 Since `settle()` ends the repair for any input, a round costs time and nothing else. Each cause of an error that is
 removed where it arises (in a table of the reader, in the definitions of the marks, by a fact asked of TeX) saves the
@@ -212,9 +219,8 @@ two page numbers in its marked file (run of 2026-12-27). TeX now runs in the fol
 
 **A general step can make a special case slower.** The step for an error that comes a third time takes precedence
 over the bisection. For an error whose place holds no edit, such as one in stored material that is typeset later, it
-finds nothing to lower and the bisection starts late: 21 rounds in place of 9 for 2603.03933 in the same run. The two
-papers that showed it no longer have the error, since its causes were removed. The order of the two steps is open work
-(`docs/roadmap.md`).
+finds nothing to lower and the bisection starts late: 21 rounds in place of 9 for 2603.03933 in the same run. In
+2603.01463 the 60 rounds were used up this way and every mark was lost. The two steps are one since version 0.1.1.
 
 ## Choices
 

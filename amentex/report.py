@@ -20,7 +20,7 @@ from .reader import (
     group_end,
     read,
 )
-from .tex import Error, Tex, labels, pages
+from .tex import Error, Tex, labels, pages, wrong_labels
 
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -199,7 +199,7 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     for plain in (False, True):
         tail = write_list(listed, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
-        if not tex.run('marked') and labels(d / 'marked.aux') == good:
+        if not tex.run('marked') and not wrong_labels(good, labels(d / 'marked.aux')):
             return tex.run('marked') if (d / 'marked.out').exists() else []  # a bookmark shows in the run after its own
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')

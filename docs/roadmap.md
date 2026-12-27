@@ -23,17 +23,24 @@ knows the macros of the document than before it.
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
-- **The front matter of `acmart` is read as text.** `\email`, `CCSXML` and `\ccsdesc` take no mark. When one subject class
-  changed, its marks are taken out and the change is listed; in 2603.01463, where all of it was new, the repair ran out
-  of rounds and no change of the paper was marked. `HIDDEN` and `CLOSED_ENV` in `reader.py`.
-- **Old references with `kotex`.** `Names.definitions()` in `engine.py` gives a label two entries without `hyperref`, and
-  this package needs the five that LaTeX writes today (2603.01381).
 - **A command around text that stayed is not compared.** With `\section` that became `\subsection`, `\textbf` that became
   `\emph`, or `equation` that became `equation*`, amentex says that there are no changes. Headings of 2603.03943 and
   2603.04104 are such cases (found by the review of 2026-12-27). `struct` atoms in `Marker.addition()` and `deletion()`.
 - **Text in `<...>` right after a command is lost on slides.** In a `beamer` document `\hfill<name@example.org>` is read as an
   overlay, and a change in it is neither marked nor listed. After a blank it is text, also in `\only <2>{...}` and
   `\begin{block} <2>{...}`, where `beamer` takes an overlay (review of 2026-12-27).
+- **What stands after the first `\end{document}` is read as text.** TeX stops there, and `reader.read()` and
+  `report.finish()` take the last one. In 2603.04190 the changes in 59,000 letters of such text are marked and counted,
+  and the PDF has no list, since the list stands behind the end. Nothing reports it (2026-12-27).
+- **A document that ends by a macro of its own has no list in the PDF** (`\endddoc` in 2603.02459). The list is in
+  `changes.md`. With the list in a file that `\AtEndDocument` reads, the place of the end would not matter.
+- **Addresses in the title block can be printed without the colour of their mark**, as in 2603.01555, 2603.04724 and
+  2603.05271, where the class sets them from its own store. The list has them.
+- **An added command that sets something for the rest of the text loses its effect** when `HIDDEN` in `reader.py` does not
+  name it, since the mark puts it in a group. With `\crefalias{section}{appendix}` added, the marked file prints
+  "Section A" where the new version prints "Appendix A", and nothing reports it (2603.01367, 2026-12-27). The kind of a
+  reference is the first field of its `@cref` entry. Compared like the numbers in `tex.labels()`, it would start the
+  repair, whatever the command is.
 - **Some environments for code are read as text**, and the marks are printed as code: those that a package of the author
   defines, and those that a document defines with `\newenvironment` around `Verbatim` or `verbatim` (seen on 2026-12-27).
   `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
@@ -45,10 +52,6 @@ knows the macros of the document than before it.
   one of the files that amentex writes there is not found: with `\includegraphics{clean}` and a `clean.pdf` beside the
   source, the tool says that the new version does not compile by itself (tried 2026-12-27). The files of the work
   folder need names that a document does not use.
-- **The order of two repair steps.** An error that comes a third time is looked for through the whole file before the
-  bisection gets its turn. When the place of the error holds no edit, the search finds nothing and the bisection starts
-  late (`docs/architecture.md`, § *Lessons*). The search should run only when an edit stands at the place of the error.
-  This changes behaviour, so it goes through `evaluate.py --against`.
 - **An option after a command that takes no argument.** `\pagebreak[3]` and `\linebreak[4]` are read as the command
   and the three words `[`, `3`, `]`, so a changed option would get a mark where TeX wants a number (checked on
   2026-12-27). Such commands need an entry in `OPTION_ONLY` of `reader.py`.

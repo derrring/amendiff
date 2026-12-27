@@ -104,7 +104,7 @@ def one(paper: str) -> dict[str, Any]:
 
     pipeline.build(r)
     final = r.errors
-    good, now = tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux')
+    wrong_numbers = tex.wrong_labels(tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux'))
     changes = d / 'changes.md'
     res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
     res['list in the PDF'] = 'bfseries Changes}' in (d / 'marked.tex').read_text(errors='replace')
@@ -112,7 +112,7 @@ def one(paper: str) -> dict[str, Any]:
     unmarked = sum(x.weight for x in missing)
     total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.shown)
     res |= {
-        'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items()),
+        'errors': len(final), 'first': final[:1], 'wrong': len(wrong_numbers),
         'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
         'lowered': sum(engine.FULL < e.level < e.out for e in marks), 'given up': sum(not e.shown for e in marks),
         'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,
@@ -144,7 +144,7 @@ def table(results: list[dict[str, Any]]) -> None:
           f"numbers right too {sum(not r['errors'] and not r['wrong'] for r in ok)}, PASS {total('pass')} of {len(used)}")
     print(f"not shown: median {shares[len(shares) // 2]:.1%}, largest {shares[-1]:.1%}; all papers together {sum(r['not shown'] * r['change'] for r in ok) / max(1, total('change')):.1%}; "
           f"new source kept in {total('new source kept')}; words off {total('words off')} of {total('words')}; formulas in parts {total('formulas')}, off {total('formulas off')}; "
-          f"lists in the PDF {total('list in the PDF')}")
+          f"lists put into the marked source {total('list in the PDF')}")
     print(f"repair: {total('rounds')} rounds, {total('lowered')} edits lowered, {total('given up')} given up of {total('edits')}; most rounds {max(r['rounds'] for r in ok)}")
 
 

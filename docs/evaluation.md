@@ -2,7 +2,8 @@
 
 The state of 2026-12-27: **17 of 19 papers that were not looked at before pass**, in the first run on the third set. Of
 the first set 33 of 34 pass and of the second all 18. Those two are development data, so their counts say what the tool
-does on papers it was improved on. So is the third set from its first run on.
+does on papers it was improved on. So is the third set since that run: version 0.1.1 was improved on it, and 18 of its
+19 papers pass now.
 
 ## Rules, fixed before the first run of the engine
 
@@ -26,6 +27,8 @@ does on papers it was improved on. So is the third set from its first run on.
 - TeX may call three programs on a source, to convert `.eps` pictures, to colour code and to find files (`tex.PROGRAMS`).
   Until 2026-12-27 it might call none, and a paper with such a picture was left out. One paper of the first set, 2603.03498, came in with
   this change.
+- A label whose number is its own page in both files counts the pages, and is not compared, since 2026-12-27. Of the 71
+  papers one has such a label, 2603.01463.
 - A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of
   27 of the 51 papers were printed as question marks. No count changed with it.
 
@@ -44,6 +47,7 @@ paper.
 | the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 |
 | the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 |
 | the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 |
 
 - **First run, first set.** The count of passes was 29. One of them, 2603.02459, was false: the engine had read its old
   version as empty, and the count of words showed it.
@@ -55,27 +59,31 @@ paper.
   the class `acmart` in place of `llncs`, so addresses, `CCSXML` and `\ccsdesc` are new, and no mark can stand in them. TeX
   reports most of these errors at `\maketitle`, where no edit is, and the 60 rounds were used up there. In 2603.01381
   16.2% is not shown: the Korean package `kotex` has a reading of its own for labels, which wants the five entries that
-  LaTeX writes today, and the old references got two. Neither is repaired in the state that was run.
-- **Now, first and second set.** What is not shown, as a share of the change:
+  LaTeX writes today, and the old references got two. Both were repaired after this run, in version 0.1.1.
+- **Now.** What is not shown, as a share of the change:
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
   | first | 0.4% | 13.0% | 1.3% |
   | second | 0.3% | 3.6% | 0.7% |
+  | third | 0.8% | 32.6% | 5.3% |
 
-  The worst paper is 2603.03498, the one that does not pass. Most of what it does not show is the old form of TikZ
-  pictures and algorithms, which are listed only. The repair takes 140 rounds for the 52 papers, 13 for the worst one,
-  and gives up 25 of 27,994 edits. 1455 formulas are marked in parts, and each gives its old formula back. The new
-  source comes back from all 52. The words differ by 388 of 344,838. Every paper has its list of changes at the end of
-  the PDF.
+  Two papers do not pass. Most of what 2603.03498 does not show is the old form of TikZ pictures and algorithms, and most
+  of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 125 rounds for the
+  52 papers of the first two sets and gives up 25 of 27,994 edits. For the 19 of the third set it takes 118 in place of
+  265, and gives up 77 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. One paper of the 71 shows
+  less than before: in 2603.04190 one more deleted formula is only listed. 1727 formulas are marked in parts, and each
+  gives its old formula back. The new source comes back from all 71. The words differ by 705 of 457,418. The list of
+  changes is at the end of 69 of the 71 PDFs. 2603.02459 and 2603.04190 have it only in `changes.md`, although the
+  line "lists in the PDF" of their run counts it: that line looks at the marked source.
 
 Two more checks on these papers, both of 2026-12-27, with their output kept outside git as
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:
 
-- `bench/visible.py` reads the marked PDFs back. Of 12,138 marked passages of plain words with 12 letters or more,
-  12,061 are printed in the colour of their mark and 2 in another colour. The other 75 were not found on the page. They
-  were not looked at one by one. The four of 2603.05271 are passages whose source holds a comment, which the check
-  takes for printed text.
+- `bench/visible.py` reads the marked PDFs of the three sets back. Of 6,299 marked passages of plain words with 12 letters
+  or more, 6,190 are printed in the colour of their mark. 23 are printed in another colour, most of them addresses that
+  the class sets from its own store. The other 86 were not found on the page and were not looked at one by one. An
+  earlier count, 12,061 of 12,138, took in the list at the end, which repeats the changes in their colours.
 - `bench/damage.py` cuts each of the 59 prepared sources at random places, 12 times, and compares the damaged copy with
   the source both ways. The 1416 pairs give no exception, and the new source comes back from every one.
 
@@ -94,8 +102,9 @@ with that of the engine and is not in the table.
 
 ## Made-up papers
 
-`python3 tests/made.py 40` builds forty papers and marks them: 846 of 846 planted changes are printed in the colour of
-their mark (2026-12-27).
+`python3 tests/made.py 40` builds forty papers and marks them: 844 of 846 planted changes are printed in the colour of
+their mark (2026-12-27). The other two are in formulas of paper 26 that run off the page, in the new version without marks
+as well. This page said 846 before, when the check took the list at the end for text in some papers.
 
 23,206 letters are coloured in these papers, and the words in which the two versions differ have 18,053. The rest is
 what is marked beyond the change itself, mostly formulas marked whole.
