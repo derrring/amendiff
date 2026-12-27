@@ -7,26 +7,25 @@ the cause of a long repair: a cause removed in the reader or in the marks saves 
 """
 from __future__ import annotations
 
-import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from amentex import engine, tex  # noqa: E402
+from amentex import engine, pipeline  # noqa: E402
+from prepare import DATA, bbl_of, main_file  # noqa: E402
+
 
 def main(paper: str, most: int = 12) -> None:
-    d = next((HERE.parent / 'data' / 'w' / paper).rglob('new.tex')).parent
-    old, new = ((d / f).read_text(errors='surrogateescape') for f in ('old.tex', 'new.tex'))
-    aux = (d / 'before.aux').read_text(errors='replace') if (d / 'before.aux').exists() else ''
-    marks, _, extra = engine.compare(old, new, old_aux=aux, undefined=tex.undefined(d, old, new))
-    full = engine.render(new, marks, extra)
-    (d / 'full.tex').write_text(full, errors='surrogateescape')
-    shutil.copy(d / 'clean.aux', d / 'full.aux')
-    if (d / 'clean.bbl').exists():
-        shutil.copy(d / 'clean.bbl', d / 'full.bbl')
-    found = tex.latex(d, 'full', '-draftmode')
+    old, new = (main_file(DATA / 'w' / paper / version) for version in ('old', 'new'))
+    with tempfile.TemporaryDirectory() as t:
+        r = pipeline.prepare(old, new, Path(t) / 'run', bbl=bbl_of(new), old_bbl=bbl_of(old))
+        full = engine.render(r.new, r.marks, r.extra)
+        (r.tex.d / 'full.tex').write_text(full, errors='surrogateescape')
+        r.tex.start('full')
+        found = r.tex.run('full', '-draftmode')
     lines = full.split('\n')
     seen: set[tuple[str, int, str]] = set()
     for file, line, message, before in found:

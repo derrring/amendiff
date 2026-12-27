@@ -44,12 +44,17 @@ def fingerprint(old: str, new: str, undefined: frozenset[str]) -> dict[str, str]
     return out
 
 
+def paper_of(d: Path) -> str:
+    """The arXiv number in the path of a folder."""
+    return next(x for x in reversed(d.parts) if re.fullmatch(r'\d{4}\.\d{5}', x))
+
+
 def paper(folder: str) -> tuple[str, dict[str, str]]:
     d = Path(folder)
     old, new = ((d / f).read_text(errors='surrogateescape') for f in ('old.tex', 'new.tex'))
     log = d / 'probe.log'
     found = set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', log.read_text(errors='replace'))) if log.exists() else set()
-    return d.parts[-2] if d.name == 'new' else d.name, fingerprint(old, new, frozenset(found - {'TCnosuchcommand'}))
+    return paper_of(d), fingerprint(old, new, frozenset(found - {'TCnosuchcommand'}))
 
 
 def made(seed: int) -> tuple[str, dict[str, str]]:
@@ -65,7 +70,7 @@ def final() -> dict[str, dict[str, str]]:
     out = {}
     for f in sorted((ROOT / 'data/w').rglob('marked.tex')):
         d = f.parent
-        out[d.parts[-2] if d.name == 'new' else d.name] = {x: hashlib.sha1((d / x).read_bytes()).hexdigest()[:16] for x in ('marked.tex', 'changes.md') if (d / x).exists()}
+        out[paper_of(d)] = {x: hashlib.sha1((d / x).read_bytes()).hexdigest()[:16] for x in ('marked.tex', 'changes.md') if (d / x).exists()}
     return out
 
 

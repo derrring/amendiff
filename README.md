@@ -2,7 +2,7 @@
 
 *A modern LaTeX diff tool to amend your manuscripts—and pray Reviewer #2 says Amen.*
 
-Compare two versions of a LaTeX manuscript and get a marked PDF that compiles, keeps the numbers of the new version,
+Compare two versions of a LaTeX document and get a marked PDF that compiles, keeps the numbers of the new version,
 and lists the changes, the ones it could not mark included. Not published, and without a remote.
 
 ## Use
@@ -21,8 +21,12 @@ writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`.
   marked is listed under *Not marked in the PDF*.
 - `--only-new` marks what is new and leaves out what was deleted.
 
-The new version has to compile by itself, with pdfLaTeX. A `.bbl` file beside each main file is used. Needs Python
-3.12 or later with no further packages, and a TeX Live with `pdflatex` and `latexpand`.
+The new version has to compile by itself, with pdfLaTeX. A `.bbl` file beside each main file is used. TeX runs in
+the folder of each file and writes only to a temporary one. Needs Python 3.12 or later with no further packages, and a
+TeX Live with `pdflatex` and `latexpand`.
+
+The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
+worked on.
 
 ## What is here
 

@@ -20,12 +20,29 @@ are easier to build on a reader that knows the macros of the document than befor
 
 ## Open work on what exists
 
-- **Pages of the new version in the list, for a document with a table of contents.** The run that takes these pages
-  starts from the `.aux` file of the clean compile and not from its `.toc`, so it sets an empty table of contents and
-  counts every later page too low. `python3 -m amentex` always works in a new folder and is affected. Of the 11 papers
-  of the evaluation with a table of contents, 10 get other page numbers from a new folder than from a second run in the
-  same folder, and nothing else in their output differs (2026-12-27). `report.finish()` has to carry over the `.toc`,
-  or make that run twice.
+- **A changed argument of `\begin{...}` is neither marked nor listed.** For an environment outside the tables of the
+  reader, a braced group that follows `\begin{name}` directly is taken as its argument and left out of the comparison.
+  When it is text, as the title in `\begin{frame}{...}` and `\begin{block}{...}` of `beamer` or in
+  `\begin{proof}{Proof of ...}`, a change in it does not show at all (tried 2026-12-27). A group after a blank or a
+  line end is read as text and compared. Such a group has to be read by its looks, as the argument of an unknown
+  command is, and the titles of `beamer` need entries.
+- **Overlay specifications of `beamer`.** `<3->` after `\item`, a command or `\begin{...}` is read as words. An added
+  `\item<3->` has the specification inside the mark, so the item shows on every slide and prints `<3->` (made-up
+  slides, 2026-12-27).
+- **A chapter is called a section in the list.** A change in the first chapter of a made-up `book` is listed under
+  "Section 1" (2026-12-27).
+- **Documents other than papers are not measured.** The 58 prepared sources of the evaluation all have a class for
+  articles, and `tests/made.py` makes up papers only. A made-up book and a letter came out right on 2026-12-27, apart
+  from the item above.
+- **Names of the work files.** The work folder is searched before the folder of the document, so a picture named like
+  one of the files that amentex writes there is not found: with `\includegraphics{clean}` and a `clean.pdf` beside the
+  source, the tool says that the new version does not compile by itself (tried 2026-12-27). The files of the work
+  folder need names that a document does not use.
+- **`\chapter` and `\part` do not begin a block.** The comparison cuts the text into blocks at a blank line and at the
+  commands listed in `engine.blocks()`, which has `\section` and not `\chapter`. Two chapters with no blank line
+  between them, as `latexpand` leaves them after `\include`, are one block, and a chapter in which one word changed
+  can come out deleted and added whole (made-up `report`, 2026-12-27). `report.headings()` has a list of its own, with
+  `\chapter` and without `\paragraph`; the two need one owner.
 - **The order of two repair steps.** An error that comes a third time is looked for through the whole file before the
   bisection gets its turn. When the place of the error holds no edit, the search finds nothing and the bisection starts
   late (`docs/architecture.md`, § *Lessons*). The search should run only when an edit stands at the place of the error.
@@ -39,7 +56,7 @@ are easier to build on a reader that knows the macros of the document than befor
   command prints still counts it among the changes listed without a mark.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
   environment, graphics file, `algorithmic` block or TikZ picture is listed or coloured whole.
-- **Not decided**: the licence, the packaging (`pyproject.toml`, a console command), where the project is published.
+- **Not decided**: the licence, and for the release on CTAN the layout of the modules (§ *Packaging*).
 
 ## By part of the design
 
@@ -107,8 +124,40 @@ would shorten every round of the repair, since each round compiles the whole fil
 
 ### Packaging
 
-`pyproject.toml` with a console command `amentex`, the three layers of tests as they are (`docs/architecture.md`,
-§ *Checks*), and a CI run that has TeX for the build tests.
+The aim is a release on CTAN, and through it in TeX Live (stated 2026-12-27). The lowest Python is 3.12 (decided the
+same day): an older one is refused with one sentence and is not supported. The system Python of macOS was 3.9.6 on
+that day, so a user there needs a newer one.
+
+What CTAN and TeX Live ask of a package with a script was read on 2026-12-27 from `ctan.org/help/upload-pkg`,
+`ctan.org/license` and `tug.org/texlive/pkgcontrib.html`:
+
+| asked | where amentex stands |
+|---|---|
+| A free licence, stated in the README. CTAN's list has the LPPL, the MIT and BSD licences, Apache 2.0 and the GPL family | not decided |
+| One archive with every file in a directory named after the package, a `README.md` in English, and no file that can be generated from another | to do at a release |
+| Documentation beyond the README as a PDF, with its source | `docs/` is Markdown; a manual in LaTeX is to write |
+| A Unix man page, and `--help` and `--version` that do something reasonable | `--help` exists; there is no version and no man page |
+| The runnable script itself in the upload, with no step such as `setup.py`, and `#!/usr/bin/env` in its first line | to do: a script `amentex` |
+| A script that finds its own files from where it is installed, which is `texmf-dist/scripts/amentex/` behind a link in `bin/` | to do in that script |
+| Auxiliary files with the name of the package as a prefix | the modules are `reader.py`, `engine.py` and so on |
+| As few modules beyond the language's own as possible | met: the standard library only |
+
+TeX Live provides Perl and texlua, on Windows too. For Python its page says that it is up to the users to install
+what is needed, so on Windows amentex needs a Python that the user installed. `latexpand`, which amentex calls, is a
+Perl script of TeX Live.
+
+Two packages of TeX Live 2026 show how a Python tool of several files is laid out there. `scripts/minted/` holds
+`latexminted.py` and the wheels that it puts on its path; `scripts/pythontex/` holds modules named with the prefix,
+such as `pythontex_engines.py`. Which of the two amentex follows is not decided.
+
+The marked file carries the definitions of its marks, so it compiles where amentex is not installed. No `.sty` goes
+with the tool.
+
+The package database of TeX Live 2026 on this machine has no package named `amentex`. CTAN's own catalogue was not
+asked.
+
+Before a release: `pyproject.toml` for the checks of the code, the three layers of tests as they are
+(`docs/architecture.md`, § *Checks*), and a CI run that has TeX for the build tests.
 
 ## Other tools
 

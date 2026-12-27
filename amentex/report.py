@@ -6,13 +6,12 @@ and section numbers from the .aux file of the clean new version.
 from __future__ import annotations
 
 import re
-import shutil
 from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 from .engine import CALL, Edit, Missing, Names, blocks
 from .reader import INLINE, Atom, Reader, group_end, read
-from .tex import Error, labels, latex, pages
+from .tex import Error, Tex, labels, pages
 
 def own_lines(text: str, at: list[int]) -> str:
     """The source with a line end in place of the blank before each position, where that prints the same."""
@@ -157,22 +156,23 @@ def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to
     return ''.join(tex) + '\\par}\n'
 
 
-def finish(d: Path, new: str, marks: list[Edit], missing: list[Missing], extra: str) -> list[Error]:
+def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra: str) -> list[Error]:
     """The last runs: the page numbers, the list, and the marked file with the list at its end."""
-    shutil.copy(d / 'clean.aux', d / 'numbered.aux')
-    if (d / 'clean.bbl').exists():
-        shutil.copy(d / 'clean.bbl', d / 'numbered.bbl')
+    d = tex.d
+    # The pages of the new version come from one run of it. That run needs the contents of the clean version as well as
+    # its references: without them the table of contents is empty, and every page after it has too low a number.
+    tex.start('numbered')
     (d / 'numbered.tex').write_text(own_lines(new, [e.pieces[0][0] for e in marks]), errors='surrogateescape')
-    latex(d, 'numbered', '-synctex=1')
+    tex.run('numbered', '-synctex=1')
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
-    if found := latex(d, 'marked', '-synctex=1'):
+    if found := tex.run('marked', '-synctex=1'):
         return found
     found, end, good = entries(new, marks, d), marked.rfind('\\end{document}'), labels(d / 'marked.aux')
     for plain in (False, True):
         tail = write_list(found, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
-        if not latex(d, 'marked') and labels(d / 'marked.aux') == good:
+        if not tex.run('marked') and labels(d / 'marked.aux') == good:
             return []
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')
-    return latex(d, 'marked')
+    return tex.run('marked')

@@ -431,11 +431,16 @@ def title_commands(text: str, end: int) -> list[tuple[int, int]]:
     return out
 
 
+class Failure(Exception):
+    """The input cannot be worked on. The message is for the person who gave it. Every error that amentex raises by
+    itself is one of these."""
+
+
 def read(text: str) -> tuple[list[Atom], int]:
     """The atoms of the title commands of the preamble and of the body, and the position of \\begin{document}."""
     m = BODY.search(text)
     if not m:
-        raise ValueError('no \\begin{document}')
+        raise Failure('no \\begin{document}')
     reader, stop = Reader(text), text.rfind('\\end{document}')
     for a, b in title_commands(text, m.start(1)):
         reader.par = True

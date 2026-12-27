@@ -1,0 +1,128 @@
+"""From two versions of a document to the marked PDF. The command line, the evaluation and the tests all go this way.
+
+prepare() fills a work folder and compares the versions. build() compiles the marked file, repairs it and adds the list
+of changes. mark() is the two together, and run() is mark() in a temporary folder with the results copied out.
+"""
+from __future__ import annotations
+
+import shutil
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TypedDict, Unpack
+
+from . import engine
+from .reader import BODY, Failure
+from .repair import Repair, Step
+from .report import finish
+from .tex import LIMIT, Error, Tex, flatten, old_aux, undefined
+
+RESULTS = ('marked.pdf', 'marked.tex', 'changes.md')
+CLEAN_LIMIT = 900  # seconds for one run of the new version by itself
+SLACK = 3  # a later run is given this many times what the new version took by itself, and tex.LIMIT at least
+
+
+class DoesNotCompile(Failure):
+    """The new version has an error by itself, so an error of the marked file could not be laid on a mark."""
+
+
+class How(TypedDict, total=False):
+    style: str  # a name of marks.STYLES
+    deletions: bool  # False: what was deleted is left out, and only what is new is marked
+    bbl: Path | None  # the bibliography of the new version, when it is not the .bbl file beside its main file
+    old_bbl: Path | None
+
+
+@dataclass
+class Result:
+    """The marks of one document and what became of them."""
+    tex: Tex  # its folder is the work folder
+    old: str
+    new: str
+    marks: list[engine.Edit]
+    missing: list[engine.Missing]
+    extra: str
+    compare_sec: float
+    rounds: int = 0
+    log: list[Step] = field(default_factory=list)
+    errors: list[Error] = field(default_factory=list)  # of the marked file as build() left it
+
+    @property
+    def unmarked(self) -> int:
+        """How many changes the PDF does not mark."""
+        return len(self.missing) + sum(not e.shown for e in self.marks)
+
+
+def beside(main: Path) -> Path | None:
+    """The .bbl file that BibTeX or biber wrote for a main file."""
+    bbl = main.with_suffix('.bbl')
+    return bbl if bbl.exists() else None
+
+
+def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
+    """Fills the folder d, which has to be new or empty, and compares the versions. No edit has been compiled yet.
+
+    Each version becomes one file there, old.tex and new.tex, with its inputs in place. What else a version reads, such as
+    pictures and classes, TeX finds from the folder of its main file, where it runs, and then in that of the other
+    version. Nothing is written outside d.
+    """
+    for p in (old, new):
+        if not p.is_file():
+            raise Failure(f'{p}: no such file')
+    if d.exists() and any(d.iterdir()):
+        raise Failure(f'{d}: the work folder is not empty')
+    d.mkdir(parents=True, exist_ok=True)
+    text = {}
+    for name, p in (('old', old), ('new', new)):
+        (d / f'{name}.tex').write_bytes(flatten(p.resolve()))
+        text[name] = (d / f'{name}.tex').read_text(errors='surrogateescape')
+        if not BODY.search(text[name]):
+            raise Failure(f'{p}: no \\begin{{document}}')
+    d = d.resolve()
+    here, there = new.resolve().parent, old.resolve().parent
+    tex, old_tex = Tex(d, here, [there]), Tex(d, there, [here])
+
+    shutil.copy(d / 'new.tex', d / 'clean.tex')
+    if bbl := how.get('bbl') or beside(new):
+        shutil.copy(bbl, d / 'clean.bbl')
+    tex.limit, slowest = CLEAN_LIMIT, 0.0
+    for _ in range(2):
+        if found := tex.run('clean'):
+            file, line, message, _ = found[0]
+            where = f', at line {line} of the source with its inputs in place' if file.endswith('clean.tex') else f', in {file}' if line else ''
+            raise DoesNotCompile(f'{new}: the new version does not compile by itself: {message}{where}')
+        slowest = max(slowest, tex.took)
+    tex.limit = old_tex.limit = max(LIMIT, SLACK * slowest)
+
+    aux = old_aux(old_tex, how.get('old_bbl') or beside(old))
+    names = undefined(tex, text['old'], text['new'])
+    started = time.monotonic()
+    marks, missing, extra = engine.compare(text['old'], text['new'], how.get('style', 'line'), aux, how.get('deletions', True), names)
+    return Result(tex, text['old'], text['new'], marks, missing, extra, round(time.monotonic() - started, 1))
+
+
+def build(r: Result) -> None:
+    """Compiles the marked file, lowers the edits that do not compile, and adds the list of changes."""
+    fix = Repair(r.tex, r.new, r.marks, r.extra)
+    fix.run()
+    r.rounds, r.log = fix.rounds, fix.log
+    r.errors = finish(r.tex, r.new, r.marks, r.missing, r.extra)
+
+
+def mark(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
+    """The whole way, in the folder d: marked.pdf, marked.tex and changes.md are left there."""
+    r = prepare(old, new, d, **how)
+    build(r)
+    return r
+
+
+def run(old: Path, new: Path, out: Path, **how: Unpack[How]) -> Result:
+    """mark() in a temporary folder, with the results copied to the folder `out`. The work folder is gone afterwards."""
+    with tempfile.TemporaryDirectory() as t:
+        r = mark(old, new, Path(t) / 'work', **how)
+        out.mkdir(parents=True, exist_ok=True)
+        for f in RESULTS:
+            if (r.tex.d / f).exists():
+                shutil.copy(r.tex.d / f, out / f)
+    return r

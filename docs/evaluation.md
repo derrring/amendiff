@@ -93,7 +93,7 @@ what is marked beyond the change itself, mostly formulas marked whole.
 ```bash
 python3 bench/download.py                      # the sources of papers.json to data/src/; download.py fresh.json for the second set
 python3 bench/evaluate.py --save NAME          # the first set; papers named on the command line run in its place
-python3 bench/evaluate.py --keep --against NAME   # after a change: the papers that got worse; --keep reuses the prepared folders
+python3 bench/evaluate.py --against NAME       # after a change: the papers that got worse
 python3 bench/visible.py                       # the marked PDFs, read back for their colours
 python3 bench/damage.py                        # damaged copies of every prepared paper
 python3 bench/errors.py PAPER                  # what fails in a paper before any repair

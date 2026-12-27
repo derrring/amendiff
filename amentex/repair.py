@@ -18,12 +18,11 @@ compiles whenever those definitions do.
 """
 from __future__ import annotations
 
-import shutil
 from collections import Counter
 from pathlib import Path
 
 from .engine import FULL, WHOLE, Edit, render
-from .tex import Error, labels, latex, overfull
+from .tex import Error, Tex, labels, overfull
 
 JOB = 'marked'
 ROUNDS = 60
@@ -64,18 +63,16 @@ def too_wide(d: Path, new: str, marks: list[Edit]) -> list[Edit]:
 
 
 class Repair:
-    """The repair of one marked file in the folder d. run() leaves marked.tex as the levels of the edits say."""
+    """The repair of one marked file in the folder of `tex`. run() leaves marked.tex as the levels of the edits say."""
 
-    def __init__(self, d: Path, new: str, marks: list[Edit], extra: str, bbl: Path | None) -> None:
-        self.d, self.new, self.marks, self.extra = d, new, marks, extra
-        self.good = labels(d / 'clean.aux')
+    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str) -> None:
+        self.tex, self.d, self.new, self.marks, self.extra = tex, tex.d, new, marks, extra
+        self.good = labels(self.d / 'clean.aux')
         self.rounds = 0
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last attempt
         self.times: Counter[str] = Counter()  # how often each error came
         self.again, self.last = 0, -9  # how often in a row an error came at the line `last`
-        if bbl:
-            shutil.copy(bbl, d / f'{JOB}.bbl')
 
     def run(self) -> None:
         for n in range(1, ROUNDS + 1):
@@ -93,13 +90,12 @@ class Repair:
         self.settle()
 
     def attempt(self) -> list[Error]:
-        """Writes the marked file and compiles it twice, from the clean .aux; the errors of the first run that has any."""
-        for e in ('toc', 'out', 'lof', 'lot'):
-            (self.d / f'{JOB}.{e}').unlink(missing_ok=True)
-        shutil.copy(self.d / 'clean.aux', self.d / f'{JOB}.aux')
+        """Writes the marked file and compiles it twice, from the auxiliary files of the clean version; the errors of the
+        first run that has any."""
+        self.tex.start(JOB)
         self.written = render(self.new, self.marks, self.extra)
         (self.d / f'{JOB}.tex').write_text(self.written, errors='surrogateescape')
-        return latex(self.d, JOB, halt=True) or latex(self.d, JOB, halt=True)
+        return self.tex.run(JOB, halt=True) or self.tex.run(JOB, halt=True)
 
     def wrong(self) -> list[str]:
         """The labels whose number is not the one of the clean version."""
@@ -129,8 +125,8 @@ class Repair:
 
     def at_errors(self, message: str = '') -> list[Edit]:
         """The edits at the errors of a run to the end of the file that attempt() wrote; with a message, at those errors."""
-        shutil.copy(self.d / 'clean.aux', self.d / f'{JOB}.aux')
-        errors = [x for x in latex(self.d, JOB, '-draftmode') if x[0].endswith(f'{JOB}.tex') and x[2].startswith(message)]
+        self.tex.start(JOB)
+        errors = [x for x in self.tex.run(JOB, '-draftmode') if x[0].endswith(f'{JOB}.tex') and x[2].startswith(message)]
         return list({id(e): e for x in errors if (e := blame(self.marks, x, self.written))}.values())
 
     def culprit(self) -> Edit | None:

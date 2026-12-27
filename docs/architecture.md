@@ -16,11 +16,13 @@ amentex is an engine of its own and not a repair of latexdiff's output.
 
 ## The way through the code
 
-`python3 -m amentex old.tex new.tex` runs these steps, in `amentex/cli.py`.
+`python3 -m amentex old.tex new.tex` runs these steps, in `amentex/pipeline.py`. The evaluation and the build tests
+call the same functions: `prepare()` is the rows down to the pairing, `build()` the last two, and `run()` both in a
+temporary folder.
 
 | step | module | runs TeX |
 |---|---|---|
-| Put the inputs of each version in place, and compile the new one clean | `tex.py` | yes |
+| Put the inputs of each version in place, in a new work folder, and compile the new one clean | `pipeline.py`, `tex.py` | yes |
 | Compile the old version for the numbers it printed | `tex.py`, `old_aux()` | yes |
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
@@ -31,6 +33,15 @@ amentex is an engine of its own and not a repair of latexdiff's output.
 
 Only `tex.py` starts a process. The comparison is a function of two strings and of what TeX answered, so it is tested
 without TeX.
+
+The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as
+pictures and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means
+what it means when the author compiles it, and writes to the work folder only (`-output-directory`). A run of the
+marked file is given three times the seconds that the new version took by itself, and 90 at least.
+
+`python3 -m amentex` ends with status 0 when the marked file compiled, 1 when an error is left in it, and 2 when the
+input could not be worked on: a file that is missing or has no `\begin{document}`, a new version that does not compile
+by itself, a Python older than 3.12. Each of these is a `reader.Failure` with a sentence for the user.
 
 ## Atoms, edits and levels
 
@@ -147,16 +158,15 @@ edit in and out, for each prepared paper and for forty made-up ones.
 A change of behaviour is run on the papers and set against the run before it, paper by paper:
 
 ```bash
-python3 bench/evaluate.py --keep --save before
-python3 bench/evaluate.py --keep --against before
+python3 bench/evaluate.py --save before
+python3 bench/evaluate.py --against before
 ```
 
 `--against` prints each paper that needs more than one further round, gives up more edits, leaves a further 0.3% of
 its change or more unshown, or no longer passes.
 
-`--keep` reuses the folder of a paper with the auxiliary files that the run before left there. Two runs give the same
-final files only from the same state: both from new folders, or both with `--keep` after a run. The fingerprints other
-than `final` do not depend on it.
+Each paper is unpacked again and marked in a new folder, as a document is on the command line, so two runs of the
+same code give the same final files.
 
 ## Lessons
 
@@ -167,11 +177,20 @@ passed, with 4.5% of its change not shown against a limit of 10%, and the total 
 2026-12-27, kept outside git as `data/engine-guard-run.txt`). The fault was found by setting the rounds of each paper
 beside those of the run before. `evaluate.py --against` does this, and `tests/test_reader.py` pins the reading.
 
-**A check that reuses its folders tests the second run.** The evaluation with `--keep` compiled in folders that held the
-table of contents of an earlier run, and gave the right pages in the list of changes. The command line works in a new
-folder, where the pages of a document with a table of contents come out too low (`docs/roadmap.md`, § *Open work on
-what exists*). It showed on 2026-12-27, when all papers were prepared again from their archives to test
-`bench/prepare.py`: 10 papers had other final files, and a second run in the same folders gave the earlier ones back.
+**A check that reuses its folders tests the second run.** The evaluation had a mode that compiled in the folders of
+the run before it. They held the table of contents of that run, and the pages in the list of changes came out right.
+The command line worked in a new folder, where the run that finds the pages had the references of the clean version
+and not its contents, set an empty table of contents, and counted every later page too low. It showed on 2026-12-27,
+when all papers were prepared again from their archives: 10 of the 11 papers with a table of contents had other final
+files, and a second run in the same folders gave the earlier ones back. The evaluation and the command line had each
+put the steps together by themselves. Now both call `pipeline.py`, the evaluation has no such mode, and every run of
+a job starts from all the auxiliary files of the clean version (`tex.Tex.start()`).
+
+**A search path does not reach a path that begins with `./`.** The first form of the work folder was an empty folder
+with the folders of the two main files on TeX's search path. `\includegraphics{./pics/a.pdf}` is looked up from the
+current folder and nowhere else, so the old version of 2603.03933 lost four pictures and two of its figures moved by
+a page; a new version written this way would not have compiled at all. One paper of the first twenty showed it, by
+two page numbers in its marked file (run of 2026-12-27). TeX now runs in the folder of the main file.
 
 **A general step can make a special case slower.** The step for an error that comes a third time takes precedence
 over the bisection. For an error whose place holds no edit, such as one in stored material that is typeset later, it
