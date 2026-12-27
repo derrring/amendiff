@@ -23,8 +23,18 @@ knows the macros of the document than before it.
   the tables of the reader, a braced group that follows `\begin{name}` directly is its argument. It is compared when it
   reads as running text, and for the titles of `beamer`. A width, a placement or a short title in a group of its own
   is left out, and a change in it does not show at all: `\begin{minipage}{0.4\textwidth}`, `\begin{figure}[ht]` and
-  `\begin{center}{\Large Old Title Here}` (tried 2026-12-27). Not decided: whether such a change goes to the list of
-  what is not marked.
+  `\begin{center}{\Large Old Title Here}` (tried 2026-12-27). The same holds for a changed overlay of `beamer` on
+  `\only` and on `\begin{frame}`. Not decided: whether such a change goes to the list of what is not marked.
+- **A percent sign in code is read as the start of a comment.** In `verbatim`, `lstlisting`, `minted` and `\verb` the
+  rest of the line after it is left out of the comparison: `printf("%d", x)` changed to `printf("%s", y)` gives no mark
+  and no entry in the list (tried 2026-12-27). `reader.plain()`.
+- **An overlay written after a blank is read as words**: `\item <3-> Text`, which `beamer` accepts. The marked slide
+  prints the specification, and the item shows on every slide. `OVERLAY` in `reader.py`.
+- **The page in the list can be too low in a document with a list of algorithms.** `CARRIED` in `tex.py` names the
+  contents and the lists of figures and tables only. With `\listofalgorithms` of 45 entries a change on p. 2 was given
+  p. 1 (tried 2026-12-27).
+- **`evaluate.py --against` leaves out a paper that crashed or was refused** in the new run, and can then print that no
+  paper is worse. Only the count of papers used shows it.
 - **Documents other than papers are not measured.** The 58 prepared sources of the evaluation all have a class for
   articles, and `tests/made.py` makes up papers only. A made-up book and a letter came out right on 2026-12-27.
 - **Names of the work files.** The work folder is searched before the folder of the document, so a picture named like

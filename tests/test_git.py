@@ -15,12 +15,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from amentex.git import fetch
+from amentex.reader import Failure
 
 
 @unittest.skipUnless(shutil.which('git'), 'needs git')
 class Revisions(unittest.TestCase):
-    def test_a_path_counts_from_the_current_folder_and_then_from_the_top(self) -> None:
-        # Two documents of one name, one at the top and one in a folder, each with an older text in the first commit.
+    def test_a_path_counts_from_the_current_folder_in_the_revision(self) -> None:
+        # Two documents of one name, one at the top and one in a folder, each with an older text in the first commit; and
+        # a link that pointed to another file then than it does now.
         def git(*command: str) -> None:
             subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.org', *command], cwd=top, check=True, capture_output=True)
 
@@ -31,13 +33,19 @@ class Revisions(unittest.TestCase):
             for age in ('old', 'new'):
                 (top / 'main.tex').write_text(f'{age} paper')
                 (top / 'talk/main.tex').write_text(f'{age} talk')
-                (top / 'only.tex').write_text(f'{age} only')
+                (top / f'{age}.tex').write_text(f'{age} target')
+                (top / 'new.tex').write_text('new target')
+                (top / 'link.tex').unlink(missing_ok=True)
+                (top / 'link.tex').symlink_to(f'{age}.tex')
                 git('add', '-A')
                 git('commit', '-q', '-m', age)
             index = (top / '.git/index').read_bytes()
             with contextlib.chdir(top / 'talk'):
-                found = [fetch(f'HEAD~1:{x}', Path(t) / str(n)).read_text() for n, x in enumerate(('main.tex', '../main.tex', 'only.tex', 'talk/main.tex'))]
-            self.assertEqual(found, ['old talk', 'old paper', 'old only', 'old talk'])
+                found = [fetch(f'HEAD~1:{x}', Path(t) / str(n)).read_text() for n, x in enumerate(('main.tex', '../main.tex', '../link.tex'))]
+                # Not looked for at the top of the repository instead: that could be another document of the same name.
+                with self.assertRaises(Failure):
+                    fetch('HEAD~1:link.tex', Path(t) / 'none')
+            self.assertEqual(found, ['old talk', 'old paper', 'old target'])
             self.assertEqual((top / '.git/index').read_bytes(), index)
             self.assertEqual((top / 'talk/main.tex').read_text(), 'new talk')
 

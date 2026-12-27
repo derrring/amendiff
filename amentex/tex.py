@@ -54,10 +54,12 @@ class Tex:
         self.d, self.home, self.engine = d, home, engine
         self.limit: float = LIMIT
         self.took = 0.0  # seconds of the last run
-        folders = os.pathsep.join(['.', *(str(x) for x in also), ''])  # the empty entry stands for the paths of the installation
-        # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT. It reads the .bib file that biblatex writes
-        # for it into the work folder.
-        self.env = dict(os.environ, max_print_line='10000', openout_any='p', TEXINPUTS=folders, BIBINPUTS=f'{d}{os.pathsep}{folders}', BSTINPUTS=folders, TEXMFOUTPUT=str(d))
+        # After these come the user's own search paths. An empty entry stands for the paths of the installation. BibTeX
+        # reads the .bib file that biblatex writes for it into the work folder.
+        folders = os.pathsep.join(['.', *(str(x) for x in also), ''])
+        paths = {name: first + os.environ.get(name, '') for name, first in (('TEXINPUTS', folders), ('BIBINPUTS', f'{d}{os.pathsep}{folders}'), ('BSTINPUTS', folders))}
+        # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT.
+        self.env = dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(d))
 
     def run(self, job: str, draft: bool = False, halt: bool = False, synctex: bool = False) -> list[Error]:
         """The errors of one run; [] when it ended without any. draft: no PDF is written. halt: the run ends at the first

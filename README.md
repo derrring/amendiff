@@ -11,8 +11,9 @@ and lists the changes, the ones it could not mark included. Not published, and w
 python3 -m amentex old.tex new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. A version can be a revision in git, written as git
-writes it: `python3 -m amentex HEAD~3:paper.tex paper.tex`.
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. A version can be a file of a revision in git, by its
+path from the current folder: `python3 -m amentex HEAD~3:paper.tex paper.tex`. Only tracked files come with it, so a new
+version given in this way does not compile when git ignores its pictures.
 
 - Added text is blue with a wavy line under it, deleted text red and struck out.
 - A formula that changed in a part has only that part marked. A deleted displayed formula is crossed by one line,
@@ -23,10 +24,10 @@ writes it: `python3 -m amentex HEAD~3:paper.tex paper.tex`.
 - `--only-new` marks what is new and leaves out what was deleted.
 
 The new version has to compile by itself. It is compiled with pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
-`% !TEX program = ...` in it names, or that wrote the `.log` file beside it, or that its packages need. `--engine`
-chooses one. A `.bbl` file beside each main file is used, and without one BibTeX or biber is run. TeX runs in the folder
-of each file and writes only to a temporary one. Needs Python 3.12 or later with no further packages, and a TeX Live
-with the engine and `latexpand`.
+`% !TEX program = ...` in it names, or that wrote the `.log` file beside it, or that its packages need. `--engine` chooses one.
+A `.bbl` file beside each main file is used, and without one BibTeX or biber is run. TeX runs in the folder of each file
+and writes only to a temporary one; Lua code in a document can write elsewhere. Needs Python 3.12 or later with no
+further packages, and a TeX Live with the engine and `latexpand`.
 
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
 worked on.

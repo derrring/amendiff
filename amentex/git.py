@@ -23,7 +23,7 @@ def git(*command: str, at: Path, index: Path | None = None) -> str:
 def fetch(version: str, to: Path) -> Path:
     """The main file of a version. A file is itself. REVISION:PATH is taken from the repository of the current folder:
     all files of that revision are written below `to`, since a document reads more than its main file. PATH counts from
-    the current folder, or else, as in git, from the top of the repository. The repository is left as it is."""
+    the current folder. The repository is left as it is."""
     revision, colon, path = version.partition(':')
     if Path(version).exists() or not colon or not revision or not path:
         return Path(version)
@@ -36,11 +36,10 @@ def fetch(version: str, to: Path) -> Path:
         commit = git('rev-parse', '--verify', '--quiet', '--end-of-options', f'{revision}^{{commit}}', at=here).strip()
     except Failure:
         raise Failure(f'{version}: no such file, and git has no revision {revision} here') from None
-    files = set(git('ls-tree', '-r', '-z', '--name-only', '--full-tree', commit, at=here).split('\0'))
-    below = os.path.relpath(Path(os.path.abspath(here / path)).resolve(), top.resolve())
-    main = next((x for x in (below, os.path.normpath(path)) if x in files), None)
-    if main is None:
-        raise Failure(f'{version}: the revision has no file {path}')
+    # A link is not followed here: in the revision it can point to another file than it does now.
+    main = os.path.relpath(os.path.abspath(here.resolve() / path), top.resolve())
+    if main not in git('ls-tree', '-r', '-z', '--name-only', '--full-tree', commit, at=here).split('\0'):
+        raise Failure(f'{version}: the revision has no file {main}')
     to.mkdir(parents=True)
     index = to.with_name(to.name + '.index')
     git('read-tree', commit, at=top, index=index)

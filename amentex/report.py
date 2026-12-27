@@ -15,7 +15,6 @@ from .reader import (
     HEADING,
     HEADINGS,
     INLINE,
-    OVERLAY,
     Atom,
     Reader,
     group_end,
@@ -172,8 +171,8 @@ def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to
         shown = ' '.join({'del': '\\TCdel{%s}', 'add': '\\TCadd{%s}', 'formula': '%s'}[kind] % q for kind, q in items)
         place = where + (f' (here p. {page})' if page else '')
         tex.append(f'\\par\\noindent {f"{place}: " if place else ""}{shown}{tail}\n')
-    # An \item is listed only when its text has no mark either.
-    lost = [(x.kind, x.text) for x in missing if not re.fullmatch(r'\\item(?:' + OVERLAY.pattern + r')?\s*', x.text)] + [(k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
+    # A bare \item is left out: its text has the mark.
+    lost = [(x.kind, x.text) for x in missing if x.text.strip() != '\\item'] + [(k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
     if lost:
         text += ['', '## Not marked in the PDF', ''] + [f'- {word[k]}: `{" ".join(s.split())[:90]}`' for k, s in lost]
         tex.append(f'\\par\\medskip\\noindent Changes that are not marked here: {len(lost)}; they are in the separate list.\n')

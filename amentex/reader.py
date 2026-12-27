@@ -428,14 +428,17 @@ class Reader:
         else:
             found, inner_flow = self.groups(j, ENV_ARGS.get(bare, 1)), flow
         title = next((g for g in found if s[g[0]] == '['), None)
-        # The argument of an environment that no table knows is read by its looks, as that of an unknown command is.
+        if title and (bare in PLAIN_OPTION or bare in CELL_ENV or '=' in s[title[0]:title[1]] or weigh(s[title[0]:title[1]]) <= 2):
+            title = None
+        # The argument of an environment that no table knows is read by its looks, as that of an unknown command is. After
+        # a title it is left to the body, where it is read as well.
         first = next((g for g in found if s[g[0]] == '{'), None)
-        if first and (bare in TITLED_ENV or bare not in ENV_ARGS and bare not in CELL_ENV and self.is_text(first)):
+        if first and (bare in TITLED_ENV or not title and bare not in ENV_ARGS and bare not in CELL_ENV and self.is_text(first)):
             self.add('struct', i, first[0] + 1, place, flow, f'\\begin{{{name}}}{{', 0)
             self.inside(first[0] + 1, first[1] - 1, 'arg')
             self.add('struct', first[1] - 1, first[1], place, flow)
             j = first[1]
-        elif title and bare not in PLAIN_OPTION and bare not in CELL_ENV and '=' not in s[title[0]:title[1]] and weigh(s[title[0]:title[1]]) > 2:
+        elif title:
             self.add('struct', i, title[0] + 1, place, flow, f'\\begin{{{name}}}[', 0)
             self.inside(title[0] + 1, title[1] - 1, 'arg')
             self.add('struct', title[1] - 1, title[1], place, flow)

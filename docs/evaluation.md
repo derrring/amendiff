@@ -80,10 +80,8 @@ with that of the engine and is not in the table.
 
 ## Made-up papers
 
-`python3 tests/made.py 40` builds forty papers and marks them: 844 of 846 planted changes are printed in the colour of
-their mark (2026-12-27). The other two are in one paper in two columns, in two displayed formulas that are wider
-than their column in the unmarked paper as well. Their words cannot be read back from the page. The script exits
-with 1 for them.
+`python3 tests/made.py 40` builds forty papers and marks them: 846 of 846 planted changes are printed in the colour of
+their mark (2026-12-27).
 
 23,206 letters are coloured in these papers, and the words in which the two versions differ have 18,053. The rest is
 what is marked beyond the change itself, mostly formulas marked whole.

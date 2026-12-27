@@ -34,8 +34,8 @@ temporary folder.
 Before the first step, `git.fetch()` writes a version that is given as a revision to a temporary folder, with all files
 of that revision. It uses an index file of its own, so the repository stays as it was.
 
-Only `tex.py` and `git.py` start processes. The comparison is a function of two strings and of what TeX answered, so it is tested
-without TeX.
+Only `tex.py` and `git.py` start processes. The comparison is a function of two strings and of what TeX answered, so it
+is tested without TeX.
 
 The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as
 pictures and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means
@@ -178,8 +178,9 @@ python3 bench/evaluate.py --save before
 python3 bench/evaluate.py --against before
 ```
 
-`--against` prints each paper that needs more than one further round, gives up more edits, leaves a further 0.3% of
-its change or more unshown, or no longer passes.
+`--against` prints each paper that needs more than one further round, gives up more edits, leaves a further 0.3% of its
+change or more unshown, or no longer passes. It compares only the papers that were marked in both runs, so the count of
+papers used has to be read beside it.
 
 Each paper is unpacked again and marked in a new folder, as a document is on the command line, so two runs of the
 same code give the same final files.
@@ -200,7 +201,7 @@ and not its contents, set an empty table of contents, and counted every later pa
 when all papers were prepared again from their archives: 10 of the 11 papers with a table of contents had other final
 files, and a second run in the same folders gave the earlier ones back. The evaluation and the command line had each
 put the steps together by themselves. Now both call `pipeline.py`, the evaluation has no such mode, and every run of
-a job starts from all the auxiliary files of the clean version (`tex.Tex.start()`).
+a job starts from the auxiliary files of the clean version (`tex.Tex.start()`; `CARRIED` names their kinds).
 
 **A search path does not reach a path that begins with `./`.** The first form of the work folder was an empty folder
 with the folders of the two main files on TeX's search path. `\includegraphics{./pics/a.pdf}` is looked up from the

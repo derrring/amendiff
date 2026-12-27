@@ -4,6 +4,7 @@ Run with: python3 -m unittest discover -s tests
 """
 from __future__ import annotations
 
+import os
 import random
 import shutil
 import subprocess
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Unpack
 from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
@@ -22,6 +24,7 @@ from amentex.check import source_kept
 from amentex.tex import ENGINES, overfull
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
+FONT = 'HaranoAjiMincho-Regular.otf'
 
 
 def poisoned(d: Path, seed: int) -> tuple[pipeline.Result, engine.Edit]:
@@ -35,6 +38,12 @@ def poisoned(d: Path, seed: int) -> tuple[pipeline.Result, engine.Edit]:
     return r, victim
 
 
+def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> pipeline.Result:
+    (d / 'old.tex').write_text(old)
+    (d / 'new.tex').write_text(new)
+    return pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', **how)
+
+
 @unittest.skipUnless(TOOLS, 'needs pdflatex, latexpand and mutool')
 class Build(unittest.TestCase):
     def test_planted_changes_are_printed_in_the_colour_of_their_mark(self) -> None:
@@ -43,10 +52,39 @@ class Build(unittest.TestCase):
             self.assertEqual((shown, wrong), (planted, []), f'seed {seed}')
 
     def test_every_engine_gives_the_same_marks(self) -> None:
+        levels = {}
         for name in ENGINES:
             if shutil.which(name):
                 planted, shown, wrong, _, _ = made.check(5, name)
                 self.assertEqual((shown, wrong), (planted, []), name)
+                # A mark that an engine cannot print is lowered to plain colour, which the colours do not show.
+                old, new = made.Paper(random.Random(5)).write()
+                with tempfile.TemporaryDirectory() as t:
+                    levels[name] = [e.level for e in marked(Path(t), old, new, engine=name).marks]
+        for name, reached in levels.items():
+            self.assertEqual(reached, levels['pdflatex'], name)
+
+    def test_a_missing_bibliography_is_built(self) -> None:
+        # Without it every citation is a question mark in the PDF, and the marked file compiles all the same.
+        old = '\\documentclass{article}\n\\begin{document}\nAn old text on balls \\cite{abel}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / 'refs.bib').write_text('@misc{abel, author = {N. Abel}, title = {On balls}, year = 2001}\n')
+            r = marked(Path(t), old, old.replace('old', 'new'))
+            self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace'))
+
+    def test_the_search_paths_of_the_user_hold(self) -> None:
+        # A class or a package that the user finds through TEXINPUTS: without it the document does not compile.
+        old = '\\documentclass{article}\n\\usepackage{fromelsewhere}\n\\begin{document}\nAn old text.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as elsewhere, mock.patch.dict(os.environ, TEXINPUTS=f'{elsewhere}:'):
+            (Path(elsewhere) / 'fromelsewhere.sty').write_text('\\ProvidesPackage{fromelsewhere}\n')
+            self.assertEqual(marked(Path(t), old, old.replace('old', 'new')).errors, [])
+
+    def test_a_changed_overlay_of_an_item_is_listed(self) -> None:
+        # No mark shows it, and the list left it out, while the command counted it (made-up slides, 2026-12-27).
+        old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{itemize}\n\\item<2-> A point.\n\\end{itemize}\n\\end{frame}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('<2->', '<4->'))
+            self.assertIn('- added: `\\item<4->`', (r.tex.d / 'changes.md').read_text())
 
     def test_without_rounds_the_edit_at_the_error_goes_out_and_the_others_stay(self) -> None:
         with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0):
@@ -68,21 +106,25 @@ class Build(unittest.TestCase):
             listed = (r.tex.d / 'changes.md').read_text().partition('## Not marked in the PDF')[2]
             self.assertGreaterEqual(listed.count('\n- '), len(r.marks))
 
-    @unittest.skipUnless(subprocess.run(['kpsewhich', 'CJKutf8.sty', 'CJKulem.sty', 'gbsnu4e.tfm'], capture_output=True, check=False).stdout.count(b'\n') == 3, 'needs CJKutf8 and its fonts')
     def test_a_marked_passage_without_blanks_stays_on_the_page(self) -> None:
         # ulem breaks lines at blanks only: a long passage of Chinese ran off the page, and what stood there was lost
-        # without an error (made-up document, 2026-12-27).
-        old = ('\\documentclass{article}\n\\usepackage{CJKutf8}\n\\begin{document}\n\\begin{CJK}{UTF8}{gbsn}\n'
-               '本文研究一类方程的数值方法我们首先回顾连续问题的基本性质然后给出一种有限差分格式这一格式保持质量守恒。\n\\end{CJK}\n\\end{document}\n')
-        new = old.replace('守恒', '守恒' + '而不需要额外的修正步骤这在以往的工作中往往是必须的' * 2)
-        with tempfile.TemporaryDirectory() as t:
-            d = Path(t)
-            (d / 'old.tex').write_text(old)
-            (d / 'new.tex').write_text(new)
-            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work')
-            self.assertEqual(r.errors, [])
-            self.assertEqual(overfull(r.tex.d / 'marked.log'), [])
-            self.assertEqual((len(r.marks), r.unmarked), (1, 0))
+        # without an error (made-up document, 2026-12-27). Each engine has its own package for these scripts. The
+        # characters are in the fonts of both languages.
+        text = '本文ではある方程式の解を研究するまた一つの方法を提案しその方法は大切な量を保つ'
+        for name, needs, preamble, begin, end in (
+            ('pdflatex', ('CJKutf8.sty', 'CJKulem.sty', 'gbsnu4e.tfm'), '\\documentclass{article}\n\\usepackage{CJKutf8}', '\\begin{CJK}{UTF8}{gbsn}\n', '\\end{CJK}\n'),
+            ('xelatex', ('xeCJKfntef.sty', FONT), f'\\documentclass{{article}}\n\\usepackage{{xeCJK}}\n\\setCJKmainfont{{{FONT}}}', '', ''),
+            ('lualatex', ('ltjsarticle.cls', 'lua-ul.sty', FONT), '\\documentclass{ltjsarticle}', '', ''),
+        ):
+            found = subprocess.run(['kpsewhich', *needs], capture_output=True, text=True, check=False).stdout.splitlines()
+            if not shutil.which(name) or len(found) < len(needs):
+                continue
+            old = f'{preamble}\n\\begin{{document}}\n{begin}{text}。\n{end}\\end{{document}}\n'
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), old, old.replace('を保つ', 'を保つ' + 'その方法はこれまでの研究では必要であった手直しを全く必要としない' * 2))
+                self.assertEqual(r.errors, [])
+                self.assertEqual(overfull(r.tex.d / 'marked.log'), [])
+                self.assertEqual((r.tex.engine, len(r.marks), r.unmarked), (name, 1, 0))
 
     def test_the_list_gives_the_page_of_a_table_in_an_argument_and_none_in_the_title(self) -> None:
         # TeX records no page for a line that a command takes as its argument, such as a table inside
@@ -94,10 +136,7 @@ class Build(unittest.TestCase):
                'The first page.\n\\newpage\nThe second page.\n\n\\resizebox{!}{3cm}{%\n\\begin{tabular}{ll}\nfirst & the old value of this cell \\\\\n' + rows + '\\end{tabular}}\n\\end{document}\n')
         new = old.replace('the old value', 'the new value').replace('An author', 'Another author')
         with tempfile.TemporaryDirectory() as t:
-            d = Path(t)
-            (d / 'old.tex').write_text(old)
-            (d / 'new.tex').write_text(new)
-            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work')
+            r = marked(Path(t), old, new)
             listed = (r.tex.d / 'changes.md').read_text().splitlines()
         self.assertEqual(r.errors, [])
         self.assertEqual(listed[2:4], ['- title: "An" changed to "Another"', '- p. 2: "old" changed to "new"'])

@@ -94,6 +94,14 @@ class Reading(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('add', '', 'Main')])
         self.assertEqual(missing, [])
 
+    def test_the_title_of_an_environment_is_compared_when_a_group_follows_it(self) -> None:
+        # The group was taken for the argument and the title before it was left out, without a mark or an entry in the
+        # list (made-up theorem, found by the review of 2026-12-27).
+        old = '\\documentclass{article}\n\\begin{document}\n\\begin{remark}[On the old bound]{\\rm We note that it is sharp.}\\end{remark}\n\\end{document}\n'
+        marks, missing, _ = engine.compare(old, old.replace('old bound', 'new bound').replace('is sharp', 'is not sharp'))
+        self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'old', ''), ('add', '', 'new'), ('add', '', 'not')])
+        self.assertEqual(missing, [])
+
     def test_chinese_and_japanese_are_compared_by_character(self) -> None:
         # They are written without blanks. Read as one word, a clause in which two characters changed was deleted and
         # added whole (made-up documents, 2026-12-27).
