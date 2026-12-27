@@ -101,6 +101,11 @@ class Reading(unittest.TestCase):
         marks, missing, _ = engine.compare(old, old.replace('old bound', 'new bound').replace('is sharp', 'is not sharp'))
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'old', ''), ('add', '', 'new'), ('add', '', 'not')])
         self.assertEqual(missing, [])
+        # The other order, which the repair of the first lost.
+        old = '\\documentclass{article}\n\\begin{document}\n\\begin{exercise}{The heat equation on a ball}[10 points] Solve it.\\end{exercise}\n\\end{document}\n'
+        marks, missing, _ = engine.compare(old, old.replace('heat', 'wave').replace('10', '20'))
+        self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'heat', ''), ('add', '', 'wave'), ('del', '10', ''), ('add', '', '20')])
+        self.assertEqual(missing, [])
 
     def test_chinese_and_japanese_are_compared_by_character(self) -> None:
         # They are written without blanks. Read as one word, a clause in which two characters changed was deleted and

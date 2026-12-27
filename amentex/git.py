@@ -44,4 +44,6 @@ def fetch(version: str, to: Path) -> Path:
     index = to.with_name(to.name + '.index')
     git('read-tree', commit, at=top, index=index)
     git('checkout-index', '--all', '--quiet', f'--prefix={to.resolve()}/', at=top, index=index)
+    if not (to / main).resolve().is_relative_to(to.resolve()):
+        raise Failure(f'{version}: in the revision this is a link to a place outside it')
     return to / main

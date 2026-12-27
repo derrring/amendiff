@@ -356,7 +356,7 @@ class Reader:
         j = past(r'\s*', s, after, end)
         found = self.groups(j, 1 if name == 'bibitem' else 0) if j < end and s[j] in '[{' else []
         if name == 'item' and found:
-            self.add('struct', i, found[0][0] + 1, place, flow, '\\item[', 0)
+            self.add('struct', i, found[0][0] + 1, place, flow, s[i:after] + '[', 0)
             self.inside(found[0][0] + 1, found[0][1] - 1, 'arg')
             self.add('struct', found[0][1] - 1, found[0][1], place, flow)
             return found[0][1]
@@ -433,7 +433,7 @@ class Reader:
         # The argument of an environment that no table knows is read by its looks, as that of an unknown command is. After
         # a title it is left to the body, where it is read as well.
         first = next((g for g in found if s[g[0]] == '{'), None)
-        if first and (bare in TITLED_ENV or not title and bare not in ENV_ARGS and bare not in CELL_ENV and self.is_text(first)):
+        if first and (bare in TITLED_ENV or (not title or first < title) and bare not in ENV_ARGS and bare not in CELL_ENV and self.is_text(first)):
             self.add('struct', i, first[0] + 1, place, flow, f'\\begin{{{name}}}{{', 0)
             self.inside(first[0] + 1, first[1] - 1, 'arg')
             self.add('struct', first[1] - 1, first[1], place, flow)

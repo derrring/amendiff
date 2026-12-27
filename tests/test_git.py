@@ -37,14 +37,18 @@ class Revisions(unittest.TestCase):
                 (top / 'new.tex').write_text('new target')
                 (top / 'link.tex').unlink(missing_ok=True)
                 (top / 'link.tex').symlink_to(f'{age}.tex')
+                (top / 'away.tex').unlink(missing_ok=True)
+                (top / 'away.tex').symlink_to(top / 'main.tex')
                 git('add', '-A')
                 git('commit', '-q', '-m', age)
             index = (top / '.git/index').read_bytes()
             with contextlib.chdir(top / 'talk'):
                 found = [fetch(f'HEAD~1:{x}', Path(t) / str(n)).read_text() for n, x in enumerate(('main.tex', '../main.tex', '../link.tex'))]
-                # Not looked for at the top of the repository instead: that could be another document of the same name.
-                with self.assertRaises(Failure):
-                    fetch('HEAD~1:link.tex', Path(t) / 'none')
+                # Not looked for at the top of the repository instead: that could be another document of the same name. And
+                # an absolute link leads to the file as it is now.
+                for n, x in enumerate(('link.tex', '../away.tex')):
+                    with self.assertRaises(Failure):
+                        fetch(f'HEAD~1:{x}', Path(t) / f'none{n}')
             self.assertEqual(found, ['old talk', 'old paper', 'old target'])
             self.assertEqual((top / '.git/index').read_bytes(), index)
             self.assertEqual((top / 'talk/main.tex').read_text(), 'new talk')

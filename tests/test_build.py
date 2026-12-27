@@ -73,18 +73,27 @@ class Build(unittest.TestCase):
             self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace'))
 
     def test_the_search_paths_of_the_user_hold(self) -> None:
-        # A class or a package that the user finds through TEXINPUTS: without it the document does not compile.
-        old = '\\documentclass{article}\n\\usepackage{fromelsewhere}\n\\begin{document}\nAn old text.\n\\end{document}\n'
-        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as elsewhere, mock.patch.dict(os.environ, TEXINPUTS=f'{elsewhere}:'):
-            (Path(elsewhere) / 'fromelsewhere.sty').write_text('\\ProvidesPackage{fromelsewhere}\n')
-            self.assertEqual(marked(Path(t), old, old.replace('old', 'new')).errors, [])
+        # Without its package the document does not compile, and without the other two files its citation is a question
+        # mark. The style is the smallest that writes a bibliography.
+        old = ('\\documentclass{article}\n\\usepackage{elsewhere}\n\\begin{document}\nAn old text \\cite{abel}.\n\\bibliographystyle{elsewhere}\n'
+               '\\bibliography{elsewhere}\n\\end{document}\n')
+        style = ('ENTRY{title}{}{} FUNCTION{misc}{"\\bibitem{" cite$ * "} " * title * write$ newline$} READ\n'
+                 'FUNCTION{all}{"\\begin{thebibliography}{9}" write$ newline$} EXECUTE{all} ITERATE{call.type$}\n'
+                 'FUNCTION{end}{"\\end{thebibliography}" write$ newline$} EXECUTE{end}\n')
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as x, mock.patch.dict(os.environ, TEXINPUTS=f'{x}:', BIBINPUTS=f'{x}:', BSTINPUTS=f'{x}:'):
+            for kind, text in (('sty', ''), ('bst', style), ('bib', '@misc{abel, title = {On balls}}\n')):
+                (Path(x) / f'elsewhere.{kind}').write_text(text)
+            r = marked(Path(t), old, old.replace('old', 'new'))
+            self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace'))
 
     def test_a_changed_overlay_of_an_item_is_listed(self) -> None:
         # No mark shows it, and the list left it out, while the command counted it (made-up slides, 2026-12-27).
-        old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{itemize}\n\\item<2-> A point.\n\\end{itemize}\n\\end{frame}\n\\end{document}\n'
+        old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{description}\n\\item<2-> A point.\n\\item<2->[Name] A point.\n\\end{description}\n\\end{frame}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('<2->', '<4->'))
-            self.assertIn('- added: `\\item<4->`', (r.tex.d / 'changes.md').read_text())
+            listed = (r.tex.d / 'changes.md').read_text()
+            self.assertIn('- added: `\\item<4->`', listed)
+            self.assertIn('- added: `\\item<4->[`', listed)
 
     def test_without_rounds_the_edit_at_the_error_goes_out_and_the_others_stay(self) -> None:
         with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0):
