@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .engine import FULL, WHOLE, Edit, Piece, definitions, render
-from .tex import Error, Tex, labels, overfull, wrong_labels
+from .tex import Error, Tex, labels, overfull
 
 JOB = 'marked'
 ROUNDS = 60
@@ -76,9 +76,8 @@ class Fault(NamedTuple):
 class Repair:
     """The repair of one marked file in the folder of `tex`. run() leaves marked.tex as the levels of the edits say."""
 
-    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str) -> None:
-        self.tex, self.d, self.new, self.marks, self.extra = tex, tex.d, new, marks, extra
-        self.good = labels(self.d / 'clean.aux')
+    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str, good: dict[str, str]) -> None:
+        self.tex, self.d, self.new, self.marks, self.extra, self.good = tex, tex.d, new, marks, extra, good
         self.rounds = 0
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
@@ -96,8 +95,9 @@ class Repair:
                     e.level = WHOLE
             else:
                 return
-        self.sift()
-        self.fault()
+        if self.fault():
+            self.sift()
+            self.fault()
 
     def fault(self, cut: int | None = None) -> Fault | None:
         """Writes the marked file and compiles it twice, from the auxiliary files of the clean version. With a position in
@@ -110,7 +110,8 @@ class Repair:
             if found := self.tex.run(JOB, draft=True, halt=True):
                 f, line, message, _ = found[0]
                 return Fault(found[0], message, line, self.place(line) if line and f.endswith(f'{JOB}.tex') else None, run == 1)
-        bad = [] if end else [(self.new.find(f'\\label{{{k}}}'), k) for k in wrong_labels(self.good, labels(self.d / f'{JOB}.aux'), self.new)]
+        now = self.good if end else labels(self.d / f'{JOB}.aux')
+        bad = [(self.new.find(f'\\label{{{k}}}'), k) for k, v in self.good.items() if now.get(k) != v]
         if not bad:
             return None
         spot, label = min(bad)

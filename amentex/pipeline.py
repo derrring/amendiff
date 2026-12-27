@@ -16,7 +16,7 @@ from . import engine
 from .reader import BODY, Failure
 from .repair import Repair, Step
 from .report import finish
-from .tex import LIMIT, Error, Tex, engine_of, flatten, old_aux, undefined
+from .tex import LIMIT, Error, Tex, engine_of, fixed_labels, flatten, old_aux, undefined
 
 RESULTS = ('marked.pdf', 'marked.tex', 'changes.md')
 CLEAN_LIMIT = 900  # seconds for one run of the new version by itself
@@ -44,6 +44,7 @@ class Result:
     marks: list[engine.Edit]
     missing: list[engine.Missing]
     extra: str
+    fixed: dict[str, str]  # the labels whose number the marked file has to keep
     compare_sec: float
     rounds: int = 0
     log: list[Step] = field(default_factory=list)
@@ -99,19 +100,20 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         left -= not tex.bibliography('clean')  # a new bibliography needs one run more
     tex.limit = old_tex.limit = max(LIMIT, SLACK * slowest)
 
+    fixed = fixed_labels(tex, text['new'])
     aux = old_aux(old_tex, how.get('old_bbl') or beside(old))
     names = undefined(tex, text['old'], text['new'])
     started = time.monotonic()
     marks, missing, extra = engine.compare(text['old'], text['new'], how.get('style', 'line'), aux, how.get('deletions', True), names)
-    return Result(tex, text['old'], text['new'], marks, missing, extra, round(time.monotonic() - started, 1))
+    return Result(tex, text['old'], text['new'], marks, missing, extra, fixed, round(time.monotonic() - started, 1))
 
 
 def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, and adds the list of changes."""
-    fix = Repair(r.tex, r.new, r.marks, r.extra)
+    fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed)
     fix.run()
     r.rounds, r.log = fix.rounds, fix.log
-    r.errors = finish(r.tex, r.new, r.marks, r.missing, r.extra)
+    r.errors = finish(r.tex, r.new, r.marks, r.missing, r.fixed)
 
 
 def mark(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:

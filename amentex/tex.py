@@ -10,7 +10,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from .reader import BODY, Failure, without_comments
+from .reader import BODY, Failure, begin_document, without_comments
 
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
 CARRIED = ('aux', 'toc', 'lof', 'lot', 'loa', 'lol', 'out', 'bbl')  # what a run reads back of the run before it
@@ -126,18 +126,21 @@ class Tex:
                 to.unlink(missing_ok=True)
 
 
-def labels(aux: Path) -> dict[str, tuple[str, str]]:
-    """The number and the page of each label, without the entries that change with the line or repeat another one."""
-    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}(?:\{([^{}]*)\})?', aux.read_text(errors='replace')) if aux.exists() else []
-    return {k: (v, page) for k, v, page in found if 'caption@xref' not in v and not k.endswith('@cref')}
+def labels(aux: Path) -> dict[str, str]:
+    """The number of each label, without the entries that change with the line or repeat another one."""
+    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', aux.read_text(errors='replace')) if aux.exists() else []
+    return {k: v for k, v in found if 'caption@xref' not in v and not k.endswith('@cref')}
 
 
-def wrong_labels(good: dict[str, tuple[str, str]], now: dict[str, tuple[str, str]], source: str) -> list[str]:
-    """The labels with another number than in the good file. One that no \\label in the source writes, and that is its
-    page in both files, counts the pages, as `totpages` does, and marks may change it."""
-    def counts_pages(k: str) -> bool:
-        return good[k][0] == good[k][1] and now[k][0] == now[k][1] and f'\\label{{{k}}}' not in source
-    return [k for k, (v, _) in good.items() if k not in now or now[k][0] != v and not counts_pages(k)]
+def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
+    """The labels of the clean version whose number the marked file has to keep. A number that changes when a page is put
+    before the document counts pages, as that of `totpages` does, and marks add pages."""
+    good, body = labels(tex.d / 'clean.aux'), begin_document(new)
+    tex.start('paged')
+    (tex.d / 'paged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage{new[body.end(1):]}', errors='surrogateescape')
+    tex.run('paged', draft=True)
+    paged = labels(tex.d / 'paged.aux')
+    return {k: v for k, v in good.items() if paged.get(k, v) == v}
 
 
 def old_aux(tex: Tex, bbl: Path | None) -> str:

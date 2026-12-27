@@ -58,7 +58,7 @@ class Build(unittest.TestCase):
             r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
             listed = (r.tex.d / 'changes.md').read_text()
             self.assertEqual((r.errors, r.unmarked), ([], 0))
-            self.assertEqual({k: n for k, (n, _) in labels(r.tex.d / 'marked.aux').items()}, {'sum': '1', 'main': '1'})
+            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
             self.assertIn('formula (1): added "$= 1 + 4 + \\dots + n^2$"', listed)
             self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
 
@@ -201,16 +201,21 @@ class Build(unittest.TestCase):
 
     def test_a_number_that_equals_its_page_is_still_compared(self) -> None:
         # One problem on each page. The deleted one is longer than a page, so with its mark every later problem has a number
-        # and a page too high by one. Taken for a count of pages, that passed without a word.
-        head = '\\documentclass{article}\n\\newcounter{problem}\n\\newcommand{\\problem}{\\refstepcounter{problem}\\textbf{Problem \\theproblem.} }\n\\begin{document}\n'
-        body = [f'\\problem\\label{{p:{k}}} Find the value of {k}.\n\n' for k in 'abcd']
+        # and a page too high by one. Taken for a count of pages, that passed without a word, however the label is written.
+        head = ('\\documentclass{article}\n\\newcounter{problem}\n\\newcommand{\\problem}{\\refstepcounter{problem}\\textbf{Problem \\theproblem.} }\n'
+                '\\newcommand{\\lab}[1]{\\label{p:#1}}\n\\begin{document}\n')
+        body = [f'\\problem{x} Find the value.\n\n' for x in ('\\label{p:a}', '\\label {p:b}', '\\lab{c}')]
         long = '\\problem ' + 'Many words of a problem that goes out. ' * 130 + '\n\n'
         new = head + '\\newpage\n'.join(body) + '\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), new.replace(body[1], long + body[1]), new)
-            clean, now = (labels(r.tex.d / f'{x}.aux') for x in ('clean', 'marked'))
-            self.assertEqual([n for n, page in clean.values() if n == page], ['1', '2', '3', '4'])
-            self.assertEqual({k: n for k, (n, _) in now.items()}, {k: n for k, (n, _) in clean.items()})
+            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'p:a': '1', 'p:b': '2', 'p:c': '3'})
+            self.assertEqual([e.shown for e in r.marks], [False])
+
+    def test_a_mark_that_compiles_stays_when_the_rounds_run_out(self) -> None:
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0):
+            r = marked(Path(t), *(f'\\documentclass{{article}}\n\\begin{{document}}\nSome {x} words.\n\\end{{document}}\n' for x in ('old', 'new')))
+            self.assertEqual([e.level for e in r.marks], [0, 0])
 
     def test_old_numbers_where_a_package_reads_five_entries(self) -> None:
         # kotex has a reading of labels of its own, which wants the five entries that LaTeX writes (2603.01381).

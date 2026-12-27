@@ -20,7 +20,7 @@ from .reader import (
     group_end,
     read,
 )
-from .tex import Error, Tex, labels, pages, wrong_labels
+from .tex import Error, Tex, labels, pages
 
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -181,7 +181,7 @@ def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to
     return ''.join(tex) + '\\par}\n'
 
 
-def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra: str) -> list[Error]:
+def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str]) -> list[Error]:
     """The last runs: the page numbers, the list, and the marked file with the list at its end."""
     d = tex.d
     # The pages of the new version come from one run of it. That run needs the contents of the clean version as well as
@@ -192,14 +192,15 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := tex.run('marked', synctex=True):
         return found
-    listed, good = entries(new, marks, d), labels(d / 'marked.aux')
+    listed, before = entries(new, marks, d), labels(d / 'marked.aux')
     end = marked.rfind('\\end{document}')
     if m := re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', marked[:end]):  # after it there are no Chinese characters
         end = m.start()
     for plain in (False, True):
         tail = write_list(listed, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
-        if not tex.run('marked') and not wrong_labels(good, labels(d / 'marked.aux'), new):
+        found, now = tex.run('marked'), labels(d / 'marked.aux')
+        if not found and all(now.get(k) == before.get(k) for k in fixed):
             return tex.run('marked') if (d / 'marked.out').exists() else []  # a bookmark shows in the run after its own
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')

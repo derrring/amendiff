@@ -104,7 +104,7 @@ def one(paper: str) -> dict[str, Any]:
 
     pipeline.build(r)
     final = r.errors
-    wrong_numbers = tex.wrong_labels(tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux'), new)
+    good, now = tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux')
     changes = d / 'changes.md'
     res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
     res['list in the PDF'] = 'bfseries Changes}' in (d / 'marked.tex').read_text(errors='replace')
@@ -112,7 +112,7 @@ def one(paper: str) -> dict[str, Any]:
     unmarked = sum(x.weight for x in missing)
     total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.shown)
     res |= {
-        'errors': len(final), 'first': final[:1], 'wrong': len(wrong_numbers),
+        'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items() if k in r.fixed), 'pages counted': sorted(good.keys() - r.fixed),
         'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
         'lowered': sum(engine.FULL < e.level < e.out for e in marks), 'given up': sum(not e.shown for e in marks),
         'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,
@@ -128,7 +128,7 @@ def line(r: dict[str, Any]) -> str:
         return f"{r['id']} left out: {r['excluded']}"
     return (f"{r['id']} {'pass' if r['pass'] else 'FAIL'} errors {r['errors']} wrong {r['wrong']} not shown {r['not shown']:.1%} (never tried {r['never tried']:.1%})"
             f" rounds {r['rounds']} edits {r['edits']} lowered {r['lowered']} given up {r['given up']} formulas in parts {r['formulas']} ({r['formulas off']} off)"
-            f" list {r['list']}{'' if r['list in the PDF'] else ' (own file)'} words off {r['words off']}/{r['words']} source kept {r['new source kept']}"
+            f" list {r['list']}{'' if r['list in the PDF'] else ' (own file)'}{f" pages counted by {r['pages counted']}" if r['pages counted'] else ''} words off {r['words off']}/{r['words']} source kept {r['new source kept']}"
             f" {r['engine sec']}+{r['sec']} s {r['first'] or ''}")
 
 
