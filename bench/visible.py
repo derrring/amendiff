@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from amentex.reader import group_end  # noqa: E402
+from amentex.reader import group_end
 
 DATA = HERE.parent / 'data'
 COLOUR = {'TCadd': (38, 96, 164), 'TCdel': (176, 58, 72)}
@@ -32,7 +32,7 @@ def letters(s: str) -> str:
 def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]]]:
     """For each mark: passages looked for, found in its colour, found in another colour; and the first ones not found."""
     pdf = next((DATA / 'w' / paper).rglob('marked.pdf'))
-    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', '-o', '-', pdf], capture_output=True, text=True, errors='replace').stdout
+    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', '-o', '-', pdf], capture_output=True, text=True, errors='replace', check=False).stdout
     seen, other = {k: '' for k in COLOUR}, ''
     for m in CHAR.finditer(page):
         char, colour = html.unescape(m[1] if m[1] is not None else m[4]), m[2] or m[3]

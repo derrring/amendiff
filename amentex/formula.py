@@ -10,9 +10,9 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from .reader import without_comments
+from .reader import past, without_comments
 
-NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.S)
+NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 BLANK = re.compile(r'(?:\s|~|%[^\n]*(?:\n|$))+')
 SPACING = re.compile(r'\\(?:[,;:!> ]|(?:quad|qquad|enspace|thinspace|medspace|thickspace|displaystyle|textstyle|scriptstyle|allowbreak|nobreak|relax)(?![A-Za-z])|(?:hspace|vspace|mspace|hskip|mskip|kern|mkern)\*?\s*(?:\{[^{}]*\}|-?[\d.]+\s*[a-z]{2}))')
 # What a mark must not enclose, with & and the braces of a group: these stay where they are and are not compared.
@@ -36,7 +36,7 @@ class Unit:
     end: int
     kind: str                   # 'unit'; 'sep' for \\\\; 'tag' for what cannot be marked in the line
     shape: str                  # two units of the same shape are compared part by part
-    parts: tuple['Part', ...] = ()
+    parts: tuple[Part, ...] = ()
     size: int = 1
 
 
@@ -104,7 +104,7 @@ def bracket(s: str, i: int, end: int) -> int:
 
 
 def tokens(s: str) -> str:
-    return ' '.join(re.findall(r'\\[A-Za-z@]+\*?|\\.|\d+|\S', without_comments(s), re.S))
+    return ' '.join(re.findall(r'\\[A-Za-z@]+\*?|\\.|\d+|\S', without_comments(s), re.DOTALL))
 
 
 @lru_cache(4096)
@@ -118,7 +118,7 @@ def parse(s: str, i: int, end: int) -> tuple[Unit, ...]:
             i += 1
             continue
         if s.startswith('\\\\', i):
-            j = re.compile(r'\\\\\*?(?:\s*\[[^\]\n]*\])?').match(s, i, end).end()
+            j = past(r'\\\\\*?(?:\s*\[[^\]\n]*\])?', s, i, end)
             out.append(Unit('\\\\', i, j, 'sep', '\\\\', size=0))
             i = j
             continue
@@ -143,7 +143,7 @@ def nucleus(s: str, i: int, end: int) -> Unit:
     if s[i] == '(' and (j := bracket(s, i, end)) > 0:
         return build('()', i, j, [Part(i + 1, j - 1, False, parse(s, i + 1, j - 1))])
     if s[i] != '\\':
-        j = re.compile(r'\d+|[\s\S]').match(s, i, end).end()
+        j = past(r'\d+|[\s\S]', s, i, end)
         return Unit(s[i:j], i, j, 'unit', s[i:j])
     m = NAME.match(s, i, end)
     if not m:
@@ -167,8 +167,8 @@ def nucleus(s: str, i: int, end: int) -> Unit:
             if depth == 0:
                 if g[1] in WHOLE:
                     return whole(s, i, x.end(), 'tag')
-                a = re.compile(r'(?:\[[^\]]*\])?' + (r'\s*\{(?:[^{}]|\{[^{}]*\})*\}' if g[1].rstrip('*') in ('array', 'alignedat', 'tabular', 'subarray') else '')).match(s, g.end(), end)
-                a = a.end() if a else g.end()
+                head = re.compile(r'(?:\[[^\]]*\])?' + (r'\s*\{(?:[^{}]|\{[^{}]*\})*\}' if g[1].rstrip('*') in ('array', 'alignedat', 'tabular', 'subarray') else '')).match(s, g.end(), end)
+                a = head.end() if head else g.end()
                 return build(tokens(s[i:a]), i, x.end(), [Part(a, x.start(), False, parse(s, a, x.start()))], 0)
     if name in ('tag', 'intertext', 'shortintertext', 'raisetag') or name.startswith('end'):
         g = re.compile(r'\s*(?=\{)').match(s, j, end)
@@ -177,7 +177,7 @@ def nucleus(s: str, i: int, end: int) -> Unit:
     groups: list[tuple[int, int]] = []
     k = j
     while True:
-        gap = re.compile(r'\s*').match(s, k, end).end()
+        gap = past(r'\s*', s, k, end)
         if gap >= end or s[gap] not in '[{' or s[gap] == '[' and not (name in ('sqrt', 'xrightarrow', 'xleftarrow') or (e := closing(s, gap, end)) > 0 and s[e:e + 1] == '{' and name not in ('in', 'to', 'cdot', 'times', 'colon')):
             break
         if name in OPEN and s[gap] == '{' and sum(s[a] == '{' for a, _ in groups) == OPEN[name]:
@@ -190,7 +190,7 @@ def nucleus(s: str, i: int, end: int) -> Unit:
     if name in OPEN:
         parts = [Part(a + 1, b - 1, False, parse(s, a + 1, b - 1)) for a, b in groups]
         while sum(s[a] == '{' for a, _ in groups) + sum(p.bare for p in parts) < OPEN[name]:
-            gap = re.compile(r'\s*').match(s, k, end).end()
+            gap = past(r'\s*', s, k, end)
             if gap >= end:
                 break
             u = argument(s, gap, end)
@@ -215,11 +215,11 @@ def scripts(s: str, unit: Unit, end: int) -> Unit:
     found: dict[str, Part] = {}
     primes, i = 0, unit.end
     while True:
-        j = re.compile(r'(?:\s|\\(?:no)?limits(?![A-Za-z]))*').match(s, i, end).end()
+        j = past(r'(?:\s|\\(?:no)?limits(?![A-Za-z]))*', s, i, end)
         if j < end and s[j] == "'":
             primes, i = primes + 1, j + 1
         elif j + 1 < end and s[j] in '^_' and s[j] not in found:
-            k = re.compile(r'\s*').match(s, j + 1, end).end()
+            k = past(r'\s*', s, j + 1, end)
             if k >= end:
                 break
             if s[k] == '{' and (e := closing(s, k, end)) > 0:
@@ -282,9 +282,9 @@ def pairs(P: tuple[Unit, ...], Q: tuple[Unit, ...]) -> list[Step]:
     between two changes count as changed."""
     ops = SequenceMatcher(None, [u.key for u in P], [u.key for u in Q], autojunk=False).get_opcodes()
     fine: list[Step] = []
-    for tag, a, b, c, d in ops:
-        if tag != 'replace':
-            fine.append((tag, a, b, c, d))
+    for op, a, b, c, d in ops:
+        if op != 'replace':
+            fine.append((op, a, b, c, d))
             continue
         x, y = a, c
         for m in SequenceMatcher(None, [u.shape for u in P[a:b]], [u.shape for u in Q[c:d]], autojunk=False).get_matching_blocks():
@@ -422,7 +422,7 @@ def sequence(old: str, new: str, P: tuple[Unit, ...], Q: tuple[Unit, ...], start
             row = sum(u.key == '\\\\' for u in Q[:c])
             for x, y in segments(old, gone):
                 if out.cuts:
-                    out.put(at, '\\TCcut{%s}' % old[x:y].strip())
+                    out.put(at, f'\\TCcut{{{old[x:y].strip()}}}')
                     out.gone.append(old[x:y])
                     extra[row] = extra.get(row, 0) + size([u for u in gone if x <= u.start < y])
         for x, y in segments(new, come, inline):
@@ -486,7 +486,7 @@ def cell(old: str, units: tuple[Unit, ...], start: int, end: int, out: Change) -
     last = start
     for x, y in segments(old, tuple(u for u in units if start <= u.start and u.end <= end and u.kind == 'unit')):
         text += ['&'] * len(re.findall(r'(?<!\\)&', without_comments(old[last:x])))
-        text.append('\\TCcut{%s}' % old[x:y].strip())
+        text.append(f'\\TCcut{{{old[x:y].strip()}}}')
         out.gone.append(old[x:y])
         last = y
     return ''.join(text)

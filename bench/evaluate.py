@@ -19,13 +19,15 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from amentex import engine, pipeline, reader, tex  # noqa: E402
-from amentex.check import as_written, source_kept, undone  # noqa: E402
-from prepare import DATA, bbl_of, sources  # noqa: E402
+from prepare import DATA, bbl_of, sources
+
+from amentex import engine, pipeline, reader, tex
+from amentex.check import as_written, source_kept, undone
 
 WORKERS = 6
 CAP = 0.10  # the largest part of the change that may go unshown in a paper that passes
@@ -48,7 +50,7 @@ def crude_list(s: str) -> list[str]:
 def compared(s: str) -> str:
     """What the comparison covers: the title commands and the body. The title may stand before \\begin{document} in one
     version and after it in the other."""
-    begin = reader.BODY.search(s)
+    begin = reader.begin_document(s)
     body = s[begin.end():]
     body = body[:body.rfind('\\end{document}')] if '\\end{document}' in body else body
     return ' '.join(s[a:b] for a, b in reader.title_commands(s, begin.start(1))) + body
@@ -77,7 +79,7 @@ def weigh_changed_blocks(marks: list[engine.Edit], missing: list[engine.Missing]
             y.weight = sum(len(''.join(b[q[3]:q[4]])) for q in ops)
 
 
-def one(paper: str) -> dict:
+def one(paper: str) -> dict[str, Any]:
     started = time.time()
     work = DATA / 'w' / paper
     try:
@@ -89,7 +91,7 @@ def one(paper: str) -> dict:
     except pipeline.DoesNotCompile:
         return {'id': paper, 'excluded': 'new version does not compile cleanly here'}
     old, new, marks, missing, extra, d = r.old, r.new, r.marks, r.missing, r.extra, r.tex.d
-    res: dict = {'id': paper, 'engine sec': r.compare_sec, 'new source kept': source_kept(new, marks, extra)}
+    res: dict[str, Any] = {'id': paper, 'engine sec': r.compare_sec, 'new source kept': source_kept(new, marks, extra)}
 
     words, off = words_off(old, new, marks, missing)
     res |= {'words': words, 'words off': sum(map(abs, off.values())), 'off': dict(sorted(off.items(), key=lambda x: -abs(x[1]))[:12])}
@@ -107,13 +109,13 @@ def one(paper: str) -> dict:
     res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
     res['list in the PDF'] = 'bfseries Changes}' in (d / 'marked.tex').read_text(errors='replace')
 
-    size = lambda items: sum(x.weight for x in items)
-    total, lost = size(marks) + size(missing), size(missing) + size([e for e in marks if not e.shown])
+    unmarked = sum(x.weight for x in missing)
+    total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.shown)
     res |= {
         'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items()),
         'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
         'lowered': sum(engine.FULL < e.level < e.out for e in marks), 'given up': sum(not e.shown for e in marks),
-        'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(size(missing) / total, 4) if total else 0,
+        'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,
         'missing': [(x.kind, x.weight, x.text[:160]) for x in sorted(missing, key=lambda x: -x.weight)[:40]] + [('given up ' + e.kind, e.weight, (e.gone or e.come)[:160]) for e in marks if not e.shown][:40],
     }
     res['pass'] = not final and not res['wrong'] and res['not shown'] <= CAP
@@ -121,7 +123,7 @@ def one(paper: str) -> dict:
     return res
 
 
-def line(r: dict) -> str:
+def line(r: dict[str, Any]) -> str:
     if 'excluded' in r:
         return f"{r['id']} left out: {r['excluded']}"
     return (f"{r['id']} {'pass' if r['pass'] else 'FAIL'} errors {r['errors']} wrong {r['wrong']} not shown {r['not shown']:.1%} (never tried {r['never tried']:.1%})"
@@ -130,11 +132,14 @@ def line(r: dict) -> str:
             f" {r['engine sec']}+{r['sec']} s {r['first'] or ''}")
 
 
-def table(results: list[dict]) -> None:
+def table(results: list[dict[str, Any]]) -> None:
     used = [r for r in results if 'excluded' not in r]
     ok = [r for r in used if 'crash' not in r]
     shares = sorted(r['not shown'] for r in ok)
-    total = lambda key: sum(r[key] for r in ok)
+
+    def total(key: str) -> int:
+        return sum(r[key] for r in ok)
+
     print(f"\n{len(results)} papers, {len(used)} used, {len(used) - len(ok)} crashed; compiles {sum(not r['errors'] for r in ok)}, "
           f"numbers right too {sum(not r['errors'] and not r['wrong'] for r in ok)}, PASS {total('pass')} of {len(used)}")
     print(f"not shown: median {shares[len(shares) // 2]:.1%}, largest {shares[-1]:.1%}; all papers together {sum(r['not shown'] * r['change'] for r in ok) / max(1, total('change')):.1%}; "
@@ -143,7 +148,7 @@ def table(results: list[dict]) -> None:
     print(f"repair: {total('rounds')} rounds, {total('lowered')} edits lowered, {total('given up')} given up of {total('edits')}; most rounds {max(r['rounds'] for r in ok)}")
 
 
-def against(results: list[dict], name: str) -> None:
+def against(results: list[dict[str, Any]], name: str) -> None:
     """Prints the papers that are worse than in a saved table, and the totals of both."""
     before = json.loads((DATA / 'runs' / f'{name}.json').read_text())
     both = [(before[r['id']], r) for r in results if r['id'] in before and 'rounds' in r and 'rounds' in before[r['id']]]
@@ -173,7 +178,7 @@ def main(args: list[str]) -> None:
         return
 
     def go(paper: str) -> None:
-        run = subprocess.run([sys.executable, __file__, paper], capture_output=True, text=True)
+        run = subprocess.run([sys.executable, __file__, paper], capture_output=True, text=True, check=False)
         print((run.stdout or f'{paper} CRASH ' + run.stderr[-300:]).strip(), flush=True)
         if run.returncode:
             (out / f'{paper}.json').write_text(json.dumps({'id': paper, 'crash': run.stderr[-600:]}))

@@ -12,10 +12,11 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
-from amentex import engine  # noqa: E402
-from amentex.check import source_kept, undone  # noqa: E402
-from amentex.reader import BODY  # noqa: E402
-from made import Paper  # noqa: E402
+from made import Paper
+
+from amentex import engine
+from amentex.check import source_kept, undone
+from amentex.reader import begin_document
 
 SEEDS = range(1, 13)
 DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
@@ -28,7 +29,7 @@ def versions(seed: int) -> tuple[str, str]:
 def damaged(source: str, rng: random.Random, times: int = 12) -> Iterator[str]:
     """Copies of a source, each cut at a random place of its body, with a brace, a dollar sign or half an environment
     left there."""
-    body = BODY.search(source).end()
+    body = begin_document(source).end()
     for _ in range(times):
         a = rng.randrange(body, len(source))
         b = min(len(source), a + rng.choice((1, 2, 7, 60, 900, 6000)))

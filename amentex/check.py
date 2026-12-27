@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from itertools import pairwise
 
 from .engine import Edit, render
 from .marks import MARKS
@@ -35,7 +36,7 @@ def undone(e: Edit, new: str) -> bool:
     The symbols are compared, as a bag: both sides are read by the same few patterns and not by the formula parser.
     """
     cuts = [p.at for p in e.pieces]
-    between = ['', *(new[a:b] for a, b in zip(cuts, cuts[1:])), '']
+    between = ['', *(new[a:b] for a, b in pairwise(cuts)), '']
     s = ''.join(x for pair in zip(between, [p.levels[0] for p in e.pieces] + ['']) for x in pair)
     for name, keep in (('TCnew', False), ('TCcut', True)):
         while m := re.search(r'\\' + name + r'\{', s):

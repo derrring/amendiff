@@ -14,8 +14,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from amentex import engine, pipeline  # noqa: E402
-from prepare import DATA, bbl_of, main_file  # noqa: E402
+from prepare import DATA, bbl_of, main_file
+
+from amentex import engine, pipeline
 
 
 def main(paper: str, most: int = 12) -> None:

@@ -53,7 +53,7 @@ class Tex:
                 mark = f'l.{m[2]} '
                 before = next((x[len(mark):] for x in lines[k + 1:k + 40] if x.startswith(mark)), '')
                 found.append((m[1], int(m[2]), m[3], before.removeprefix('...')))
-        found = found or [('?', 0, x, '') for x in re.findall(r'^! (.*)', log, re.M)]
+        found = found or [('?', 0, x, '') for x in re.findall(r'^! (.*)', log, re.MULTILINE)]
         return found or ([] if halt or '-draftmode' in options or 'Output written' in log else [('?', 0, 'no PDF', '')])
 
     def start(self, job: str, like: str = 'clean') -> None:

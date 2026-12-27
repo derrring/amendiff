@@ -1,0 +1,17 @@
+# The settings of the tools that check the code: ruff check, and mypy.
+# There is no [project] table yet: docs/roadmap.md, § Packaging.
+
+[tool.ruff]
+target-version = "py312"
+# The two scripts that fetched the papers stay as they were run.
+extend-exclude = ["bench/download.py", "bench/select_papers.py"]
+
+[tool.ruff.lint]
+# A table of words is written as one string and split.
+ignore = ["SIM905"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["amentex", "bench", "tests"]
+exclude = ["bench/download\\.py$", "bench/select_papers\\.py$"]

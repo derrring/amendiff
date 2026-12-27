@@ -113,8 +113,8 @@ class Paper:
             s = ['', '', '', '']
             s[where] = x
             return [(f'-\\partial_t u-\\nu\\Delta u+H(x,\\nabla u{s[0] and "," + s[0]})', f'f(x,m)+\\int_{{\\R^d}} \\phi_{{k{s[1]}}}\\,dm,'),
-                    (f'\\partial_t m-\\nu\\Delta m-\\dvg(m\\,\\partial_p H)', f'\\left(\\frac{{\\alpha{s[2]}}}{{1+t}}\\right)^2,'),
-                    (f'\\norm{{u-v_h}}_{{L^2}}', f'\\sum_{{i=1}}^{{N}} a_i^2{s[3]}.')]
+                    ('\\partial_t m-\\nu\\Delta m-\\dvg(m\\,\\partial_p H)', f'\\left(\\frac{{\\alpha{s[2]}}}{{1+t}}\\right)^2,'),
+                    ('\\norm{u-v_h}_{L^2}', f'\\sum_{{i=1}}^{{N}} a_i^2{s[3]}.')]
 
         both = [rows(a), rows(b)]
         lines = shape in ('align', 'empheq', 'split', 'gather', 'multline', 'cases', 'eqnarray')
@@ -140,7 +140,6 @@ class Paper:
             if shape == 'eqnarray':
                 return '\\begin{eqnarray}\n' + ' \\\\\n'.join(f'  {x} &=& {y}{tag if n == 0 else ""}' for n, (x, y) in enumerate(r)) + '\n\\end{eqnarray}'
             head = '\\begin{empheq}[left=\\empheqlbrace]{align}' if shape == 'empheq' else '\\begin{align}'
-            keep = '\\mathrm' if change.startswith('row') else ''
             return f'{head}\n' + ' \\\\\n'.join(f'  {x} &= {y}{tag if x.startswith("-") else ""}' for x, y in r) + f'\n\\end{{{"empheq" if shape == "empheq" else "align"}}}'
 
         self.put(write(both[0]) + '\n', write(both[1]) + '\n')
@@ -224,7 +223,7 @@ class Paper:
             if rng.random() < .3:
                 self.lost_section()
         # The last formula ties the numbers to everything before it.
-        self.put(f'\\section{{End}}\\label{{s:end}} As in \\ref{{s:end}}.\n\\begin{{equation}}\\label{{eq:end}} 1=1 \\end{{equation}}\n\\begin{{thebibliography}}{{9}}\n')
+        self.put('\\section{End}\\label{s:end} As in \\ref{s:end}.\n\\begin{equation}\\label{eq:end} 1=1 \\end{equation}\n\\begin{thebibliography}{9}\n')
         lost = rng.random() < .5
         x = self.plant('a work deleted', added=False)[0] if lost else ''
         for k in range(1, 7):
@@ -240,7 +239,7 @@ ADD, DEL = '#2660a4', '#b03a48'
 
 def coloured(pdf: Path) -> list[tuple[str, str]]:
     """The printed text as (colour, text without blanks)."""
-    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', str(pdf)], capture_output=True, text=True, errors='replace').stdout
+    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', str(pdf)], capture_output=True, text=True, errors='replace', check=False).stdout
     out: list[list[str]] = []
     for c, color in re.findall(r'<char [^>]*?c="([^"]*)"[^>]*?color="(#[0-9a-f]{6})', page):
         if not out or out[-1][0] != color:
@@ -251,8 +250,7 @@ def coloured(pdf: Path) -> list[tuple[str, str]]:
 
 def differing(old: str, new: str) -> int:
     """The letters of the words that a comparison word by word finds deleted or added."""
-    clean = lambda s: re.findall(r'[A-Za-z]+', re.sub(r'\\(?:label|begin|end|ref|eqref|cite)\{[^}]*\}|\\[A-Za-z]+', ' ', s[s.index('\\begin{document}'):]))
-    a, b = clean(old), clean(new)
+    a, b = (re.findall(r'[A-Za-z]+', re.sub(r'\\(?:label|begin|end|ref|eqref|cite)\{[^}]*\}|\\[A-Za-z]+', ' ', s[s.index('\\begin{document}'):])) for s in (old, new))
     return sum(len(''.join(a[i:j])) + len(''.join(b[k:m])) for tag, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if tag != 'equal')
 
 
@@ -264,15 +262,13 @@ def check(seed: int) -> tuple[int, int, list[str], int, int]:
         for name, s in (('old', old), ('new', new)):
             (d / name).mkdir()
             (d / name / f'{name}.tex').write_text(s)
-        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out')], cwd=ROOT, capture_output=True, text=True)
+        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out')], cwd=ROOT, capture_output=True, text=True, check=False)
         if run.returncode or 'error' in run.stdout:
             keep = Path(tempfile.gettempdir()) / f'made-{seed}'
             keep.mkdir(exist_ok=True)
             (keep / 'old.tex').write_text(old)
             (keep / 'new.tex').write_text(new)
             return len(paper.planted), 0, [f'{seed}: {(run.stderr or run.stdout).strip()[-300:]} (sources in {keep})'], 0, 0
-        source = (d / 'out/marked.tex').read_text()
-        body = source[:source.rfind('\\clearpage\\par\\noindent{\\large')]
         text = coloured(d / 'out/marked.pdf')
         end = next((n for n, (c, s) in enumerate(text) if 'Changesp.' in s or s.endswith('Changes')), len(text))
         text = text[:end]

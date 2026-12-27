@@ -52,7 +52,10 @@ def blame(marks: list[Edit], error: Error, text: str = '') -> Edit | None:
 def too_wide(d: Path, new: str, marks: list[Edit]) -> list[Edit]:
     """The displayed formulas that the parts put into them make wider than the line, when they are not so without marks."""
     clean, marked = overfull(d / 'clean.log'), overfull(d / 'marked.log')
-    most = lambda table, a, b: max((x for p, q, x in table if p <= b and q >= a), default=0)
+
+    def most(table: list[tuple[int, int, float]], a: int, b: int) -> float:
+        return max((x for p, q, x in table if p <= b and q >= a), default=0)
+
     out = []
     for e in marks:
         if e.kind == 'change' and e.level == FULL and not e.before.startswith(('\\(',)) and (e.before[0] != '$' or e.before.startswith('$$')):
@@ -108,8 +111,8 @@ class Repair:
         self.log.append((f, line, message[:90]))
         self.times[message[:40]] += 1
         if self.times[message[:40]] >= 3 and (hit := self.at_errors(message[:40])):
-            for e in hit:
-                e.lower()
+            for edit in hit:
+                edit.lower()
             return True
         here = f.endswith(f'{JOB}.tex')
         self.again = self.again + 1 if here and abs(line - self.last) < 4 else 0

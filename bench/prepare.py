@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from amentex.reader import Failure, without_comments  # noqa: E402
-from amentex.tex import flatten  # noqa: E402
+from amentex.reader import Failure, without_comments
+from amentex.tex import flatten
 
 DATA = ROOT / 'data'
 
@@ -30,7 +30,8 @@ def unpack(archive: Path, to: Path) -> None:
     if data[:4] == b'%PDF':
         raise ValueError('no source, PDF only')
     try:
-        tarfile.open(fileobj=io.BytesIO(data)).extractall(to, filter='data')
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            tar.extractall(to, filter='data')
     except tarfile.ReadError:
         (to / 'main.tex').write_bytes(gzip.decompress(data) if data[:2] == b'\x1f\x8b' else data)
 

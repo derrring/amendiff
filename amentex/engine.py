@@ -18,8 +18,21 @@ from typing import NamedTuple
 
 from . import formula
 from .marks import MARKS, for_formulas
-from .reader import BODY, HEADING, INLINE, LIST_ENV, NAME, Atom, group_end, read, title_commands, weigh, without_comments
-
+from .reader import (
+    BODY,
+    HEADING,
+    INLINE,
+    LIST_ENV,
+    NAME,
+    Atom,
+    begin_document,
+    group_end,
+    past,
+    read,
+    title_commands,
+    weigh,
+    without_comments,
+)
 
 Block = list[int]
 
@@ -80,8 +93,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
     bags = [[Counter(words_of(atoms, b)) for b in part] for part, atoms in ((P, old), (Q, new))]
     size = [[sum(c.values()) for c in bag] for bag in bags]
     if len(P) * len(Q) > 1_500_000:
-        half = lambda n, m: [(P[x] if x < n else [], Q[x] if x < m else []) for x in range(max(n, m))]
-        return half(len(P), len(Q))
+        return [(P[x] if x < len(P) else [], Q[x] if x < len(Q) else []) for x in range(max(len(P), len(Q)))]
 
     def share(x: int, y: int) -> float:
         a, b = P[x], Q[y]
@@ -159,13 +171,13 @@ def versions(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: l
         come.clear()
 
     for i, j in [*pairs, (0, 0)]:
-        if i is None:
-            come.append(j)
-        elif j is None:
-            gone.append(i)
-        else:
+        if i is not None and j is not None:
             close()
             out.append((i, j))
+        elif i is not None:
+            gone.append(i)
+        elif j is not None:
+            come.append(j)
     return out[:-1]
 
 
@@ -245,7 +257,7 @@ def split_top(s: str, at: str) -> list[str]:
             m = NAME.match(s, j)
             depth += {'begin': 1, 'end': -1}.get(m[1], 0) if m else 0
             if at == '\\\\' and depth == 0 and m and m[2] == '\\':
-                j = re.compile(r'\*?(?:\[[^\]]*\])?').match(s, m.end()).end()
+                j = past(r'\*?(?:\[[^\]]*\])?', s, m.end())
                 out.append(s[last:j])
                 last = j
             else:
@@ -293,7 +305,7 @@ def one_box(shown: str) -> str | None:
     body = re.sub(r'\\shove(?:left|right)\s*(?:\[[^\]]*\])?(?=\{)', '', body)
     name = m[3]
     if name == 'empheq':
-        k = re.compile(r'\s*').match(body).end()
+        k = past(r'\s*', body)
         e = group_end(body, k, ']') if body[k:k + 1] == '[' else k
         env = re.compile(r'\s*\{(\w+)\*?(=\d+)?\}').match(body, max(e, k))
         if e < 0 or not env:
@@ -308,13 +320,13 @@ def one_box(shown: str) -> str | None:
             inside = f'\\left{delimiter(a) if a else "."}{inside}\\right{delimiter(b) if b else "."}'
         return BRACE.sub('', left) + inside + BRACE.sub('', right)
     if name in ('numcases', 'subnumcases'):
-        k = re.compile(r'\s*').match(body).end()
+        k = past(r'\s*', body)
         e = group_end(body, k)
         if e < 0:
             return None
         rows = [split_top(row, '&') for row in split_top(body[e:], '\\\\')]
-        text = lambda c: re.sub(r'^([\s\S]*?)(\s*(?:\\\\(?:\[[^\]]*\])?)?\s*)$', r'\\quad\\text{\1}\2', c, count=1)
-        return f'{body[k + 1:e - 1]}\\left\\{{\\begin{{aligned}}{"".join(c if n == 0 else text(c) for row in rows for n, c in enumerate(row))}\\end{{aligned}}\\right.'
+        cells = ''.join(c if n == 0 else re.sub(r'^([\s\S]*?)(\s*(?:\\\\(?:\[[^\]]*\])?)?\s*)$', r'\\quad\\text{\1}\2', c, count=1) for row in rows for n, c in enumerate(row))
+        return f'{body[k + 1:e - 1]}\\left\\{{\\begin{{aligned}}{cells}\\end{{aligned}}\\right.'
     if name in INNER:
         head = ''
         if name in ('alignat', 'xalignat', 'xxalignat', 'IEEEeqnarray') and (g := re.match(r'\s*(?:\[[^\]]*\])?\s*(\{[^}]*\})', body)):
@@ -352,7 +364,7 @@ class Names:
         # What the old preamble defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
         body = BODY.search(old_text)
         unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text[:body.start(1)] if body else '')}
-        self.unknown = re.compile(r'\\(%s)(?![A-Za-z])' % '|'.join(sorted(unknown, key=len, reverse=True))) if unknown else None
+        self.unknown = re.compile(rf'\\({"|".join(sorted(unknown, key=len, reverse=True))})(?![A-Za-z])') if unknown else None
         self.quiet = bool(REFERENCED_ONLY.search(new_text))
         self.commands = set(re.findall(r'\\([A-Za-z]+)', new_text))  # what the new version uses, and so defines
         self.known: dict[str, str] = {}
@@ -411,8 +423,7 @@ def inside(s: str) -> tuple[int, int, str, str] | None:
     if m := EMPHEQ.match(s):
         return m.end(), s.rfind('\\end'), m[2], m[1] or ''
     m = DISPLAY_HEAD.match(s)
-    name = m and (m[1] or m[2])
-    if not name or name in ('empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'):
+    if not m or not (name := m[1] or m[2]) or name in ('empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'):
         return None
     return m.end(), s.rfind('\\end'), name, ''
 
@@ -426,7 +437,7 @@ class Marker:
         self.out: list[Edit] = []
         self.missing: list[Missing] = []
         self.allowed = places_for_text(new)
-        self.front = next((i for i in range(len(old) - 1, -1, -1) if old[i].key == '\\maketitle' or old[i].start < BODY.search(old_text).start(1)), -1)
+        self.front = next((i for i in range(len(old) - 1, -1, -1) if old[i].key == '\\maketitle' or old[i].start < begin_document(old_text).start(1)), -1)
         self.behind = next((j for j, a in enumerate(new) if a.key == '\\maketitle'), -1)
 
     def run(self, pairs: list[tuple[int | None, int | None]]) -> None:
@@ -456,7 +467,7 @@ class Marker:
                     if come and starts_block(self.old, i):
                         break
                     gone.append(i)
-                else:
+                elif j is not None:
                     come.append(j)
                 k += 1
             if gone and self.deletions:
@@ -485,8 +496,8 @@ class Marker:
             if self.deletions:
                 whole = f'\\mbox{{{old}}}' if old.startswith('\\(') else old
                 cut = [f'\\TCdel{{{whole}}} ', f'{{\\color{{tcdel}}{whole}}} ']
-            box = ('\\mbox{', '}') if new.startswith('\\(') else ('', '')
-            first, last = ('', cut[0] + '\\TCadd{' + box[0], cut[1] + '{\\color{tcadd}'), ('', box[1] + '}', '}')
+            mbox = ('\\mbox{', '}') if new.startswith('\\(') else ('', '')
+            first, last = ('', cut[0] + '\\TCadd{' + mbox[0], cut[1] + '{\\color{tcadd}'), ('', mbox[1] + '}', '}')
         else:
             cut = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup ' for x in deleted_display(old)] if self.deletions else ['', '']
             wrap = '\\begingroup\\color{tcadd}'
@@ -575,7 +586,7 @@ class Marker:
             return
         after = new[seen] if seen >= 0 else None
         before = new[seen + 1] if seen + 1 < len(new) else None
-        if 0 in items and before and re.match(r'\\(?:item|bibitem)(?![A-Za-z])|\\end\{(?:%s)\}' % '|'.join(LIST_ENV), before.key):
+        if 0 in items and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
             for n, (kind, body, weight, _) in enumerate(parts):
                 lead = '\\item[] ' if n in items else '\\par '
                 texts = deleted_display(body) if kind == 'display' else (f'\\TCdel{{{body}}}', body)
@@ -596,12 +607,12 @@ class Marker:
             shut = '\\par ' if n + 1 == len(parts) or parts[n + 1][3] or kind == 'heading' else ' '
             if kind == 'display':
                 shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
-                texts = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
+                levels = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
             elif kind == 'heading':
-                texts = [f'\\par\\noindent{{\\bfseries {x}{{{body}}}}}{shut}' for x in ('\\TCdel', '\\color{tcdel}')]
+                levels = [f'\\par\\noindent{{\\bfseries {x}{{{body}}}}}{shut}' for x in ('\\TCdel', '\\color{tcdel}')]
             else:
-                texts = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (f'\\TCdel{{{body}}}', f'{{\\color{{tcdel}}{body}}}')]
-            out.append(Edit('del', [Piece(at, tuple(texts))], weight, gone=body))
+                levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (f'\\TCdel{{{body}}}', f'{{\\color{{tcdel}}{body}}}')]
+            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=body))
 
 
 def deleted_display(source: str) -> tuple[str, str]:
@@ -631,7 +642,7 @@ def places_for_text(new: list[Atom]) -> list[bool]:
 
 def lost_macros(old_text: str, new_text: str, used: str) -> str:
     """The definitions that the deleted text needs and the new preamble no longer has."""
-    head, now = old_text[:BODY.search(old_text).start(1)], new_text[:BODY.search(new_text).start(1)]
+    head, now = old_text[:begin_document(old_text).start(1)], new_text[:begin_document(new_text).start(1)]
     out = []
     for m in DEFINITION.finditer(head):
         name = re.compile(re.escape(m[2]) + ('(?![A-Za-z])' if m[2][-1].isalpha() else ''))
@@ -646,7 +657,7 @@ def lost_macros(old_text: str, new_text: str, used: str) -> str:
 
 def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
     """The marked source; records in each edit the lines it takes there. With every edit out only the definitions are added."""
-    begin = BODY.search(new_text).start(1)
+    begin = begin_document(new_text).start(1)
     first = min((e.at for e in marks), default=begin)
     at = next((a for a, b in title_commands(new_text, begin) if first <= b), begin)
     todo = sorted(((p.at, n, k) for n, e in enumerate(marks) if e.shown for k, p in enumerate(e.pieces)), key=lambda t: (t[0], t[0] == marks[t[1]].at, t[1], t[2]))  # what closes comes before what opens

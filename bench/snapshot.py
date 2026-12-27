@@ -12,14 +12,17 @@ No TeX is run: the commands that TeX reported as undefined come from the probe.l
 """
 from __future__ import annotations
 
-import hashlib, json, re, sys
+import hashlib
+import json
+import re
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
 
-from amentex import engine, reader  # noqa: E402
+from amentex import engine, reader
 
 read_atoms = reader.read
 
@@ -59,6 +62,7 @@ def paper(folder: str) -> tuple[str, dict[str, str]]:
 
 def made(seed: int) -> tuple[str, dict[str, str]]:
     import random
+
     import made as generator
     p = generator.Paper(random.Random(seed))
     old, new = p.write()

@@ -48,7 +48,7 @@ COMMENT = r'(?<!\\)(?:\\\\)*%[^\n]*'
 HEADINGS = ('part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph')
 HEADING = re.compile(r'\\(' + '|'.join(HEADINGS) + r')(\*?)(?![A-Za-z])')
 SPACE = re.compile(r'(?:[^\S\n]|\n|~|\\ |%[^\n]*(?:\n|$))+')
-NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.S)
+NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -119,6 +119,13 @@ def dollar_end(s: str, i: int, mark: str) -> int:
     return -1
 
 
+def past(pattern: str, s: str, i: int = 0, end: int | None = None) -> int:
+    """Where what the pattern matches at i ends. The pattern has to match there, if only the empty string."""
+    m = re.compile(pattern).match(s, i, len(s) if end is None else end)
+    assert m, (pattern, s[i:i + 20])
+    return m.end()
+
+
 def without_comments(s: str, join: bool = False) -> str:
     """The source without its comments. join: without the line end after each comment too, as TeX reads it."""
     return re.sub(COMMENT + (r'\n?' if join else ''), lambda m: m[0][:m[0].index('%')], s)
@@ -147,11 +154,12 @@ class Reader:
     """Reads a source into atoms. What it does not understand becomes a single character, never an error."""
 
     def __init__(self, text: str) -> None:
-        self.s, self.atoms, self.places, self.par = text, [], 0, True
+        self.s, self.places, self.par = text, 0, True
+        self.atoms: list[Atom] = []
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
         # Environments written as \\proof ... \\endproof.
-        self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(r'\\%s(?![A-Za-z])' % x, text)} - NOT_PLAIN
+        self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(rf'\\{x}(?![A-Za-z])', text)} - NOT_PLAIN
 
     def add(self, kind: str, start: int, end: int, place: int, flow: str, key: str | None = None, weight: int | None = None) -> None:
         raw = self.s[start:end]
@@ -240,9 +248,9 @@ class Reader:
                 self.add('math' if name == '(' else 'display', i, j + 2, place, flow, plain(s[after:j]))
                 return j + 2
         if name == '\\':
-            option = re.compile(r'\*?(?:\[[^\]]*\])?').match(s, after, end)
-            self.add('struct', i, option.end(), place, flow, '\\\\', 0)
-            return option.end()
+            j = past(r'\*?(?:\[[^\]]*\])?', s, after, end)
+            self.add('struct', i, j, place, flow, '\\\\', 0)
+            return j
         self.add('word' if name in '%&$#_{}' else 'struct', i, after, place, flow, s[i:after], 0)
         return after
 
@@ -273,7 +281,7 @@ class Reader:
         if name not in self.plain:
             return 0
         s = self.s
-        j = re.compile(r'[^\S\n]*').match(s, after, end).end()
+        j = past(r'[^\S\n]*', s, after, end)
         k = group_end(s, j) if j < end and s[j] == '{' else -1
         if not 0 < k <= end:
             self.add('struct', i, after, place, flow, f'\\begin{{{name}}}', 0)
@@ -298,7 +306,7 @@ class Reader:
         s = self.s
         j = conditional_end(s, after, end)
         if j < 0 or name != 'iffalse' and '\n' in s[i:j]:
-            j = re.compile(r'(?:\s*\\[A-Za-z@]+){0,2}').match(s, after, end).end()
+            j = past(r'(?:\s*\\[A-Za-z@]+){0,2}', s, after, end)
         self.add('struct', i, j, place, flow, None, 0)
         return j
 
@@ -307,7 +315,7 @@ class Reader:
         if not DEFINE.fullmatch(name):
             return 0
         s = self.s
-        j = re.compile(r'\s*(?:\{?\\[A-Za-z@]+\}?|\{\w+\})?(?:\s*\[[^\]]*\])*[^{\n]*').match(s, after, end).end()
+        j = past(r'\s*(?:\{?\\[A-Za-z@]+\}?|\{\w+\})?(?:\s*\[[^\]]*\])*[^{\n]*', s, after, end)
         while j < end and s[j] == '{' and (k := group_end(s, j)) > 0:
             j = k
         self.add('struct', i, j, place, flow, None, 0)
@@ -341,7 +349,7 @@ class Reader:
         if name not in ('item', 'bibitem'):
             return 0
         s = self.s
-        j = re.compile(r'\s*').match(s, after, end).end()
+        j = past(r'\s*', s, after, end)
         found = self.groups(j, 1 if name == 'bibitem' else 0) if j < end and s[j] in '[{' else []
         if name == 'item' and found:
             self.add('struct', i, found[0][0] + 1, place, flow, '\\item[', 0)
@@ -367,10 +375,10 @@ class Reader:
         s = self.s
         found = self.groups(after, 9)
         if REFERENCE.fullmatch(name):
-            j = re.compile(r'\s*(?=[\[{])|').match(s, after, end).end()
+            j = past(r'\s*(?=[\[{])|', s, after, end)
             found = self.groups(j, KEYS.get(name, 1), name in ADDRESS)
         elif name in TEXT:
-            j = re.compile(r'\s*').match(s, after, end).end()
+            j = past(r'\s*', s, after, end)
             found = self.groups(j, TEXT[name] + 1)
         braces = [g for g in found if s[g[0]] == '{']
         if not found:
@@ -468,11 +476,17 @@ class Failure(Exception):
     itself is one of these."""
 
 
-def read(text: str) -> tuple[list[Atom], int]:
-    """The atoms of the title commands of the preamble and of the body, and the position of \\begin{document}."""
+def begin_document(text: str) -> re.Match[str]:
+    """The \\begin{document} of a source: the command is at start(1), and the body begins at end()."""
     m = BODY.search(text)
     if not m:
         raise Failure('no \\begin{document}')
+    return m
+
+
+def read(text: str) -> tuple[list[Atom], int]:
+    """The atoms of the title commands of the preamble and of the body, and the position of \\begin{document}."""
+    m = begin_document(text)
     reader, stop = Reader(text), text.rfind('\\end{document}')
     for a, b in title_commands(text, m.start(1)):
         reader.par = True

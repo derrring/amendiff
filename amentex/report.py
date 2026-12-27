@@ -10,8 +10,19 @@ from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 from .engine import CALL, Edit, Missing, Names, blocks
-from .reader import COMMENT, HEADING, HEADINGS, INLINE, OVERLAY, Atom, Reader, group_end, read
+from .reader import (
+    COMMENT,
+    HEADING,
+    HEADINGS,
+    INLINE,
+    OVERLAY,
+    Atom,
+    Reader,
+    group_end,
+    read,
+)
 from .tex import Error, Tex, labels, pages
+
 
 def own_lines(text: str, at: list[int]) -> str:
     """The source with a line end in place of the blank before each position, where that prints the same."""
@@ -46,8 +57,7 @@ class Quotes:
     """Short extracts of deleted and added text, with the numbers that references had or have."""
 
     def __init__(self, d: Path, new_text: str) -> None:
-        read = lambda name: Names((d / name).read_text(errors='replace') if (d / name).exists() else '', '').known
-        self.known = {'del': read('before.aux'), 'add': read('clean.aux')}
+        self.known = {kind: Names((d / name).read_text(errors='replace') if (d / name).exists() else '', '').known for kind, name in (('del', 'before.aux'), ('add', 'clean.aux'))}
 
     def number(self, kind: str, key: str, cite: bool = False) -> str:
         value = self.known[kind].get(f'{"b" if cite else "n"}:{key.strip()}', '')
@@ -182,9 +192,9 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := tex.run('marked', '-synctex=1'):
         return found
-    found, end, good = entries(new, marks, d), marked.rfind('\\end{document}'), labels(d / 'marked.aux')
+    listed, end, good = entries(new, marks, d), marked.rfind('\\end{document}'), labels(d / 'marked.aux')
     for plain in (False, True):
-        tail = write_list(found, marks, missing, d / 'changes.md', plain)
+        tail = write_list(listed, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
         if not tex.run('marked') and labels(d / 'marked.aux') == good:
             return []

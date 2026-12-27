@@ -14,9 +14,10 @@ from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
-import made  # noqa: E402
-from amentex import engine, pipeline, repair  # noqa: E402
-from amentex.check import source_kept  # noqa: E402
+import made
+
+from amentex import engine, pipeline, repair
+from amentex.check import source_kept
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
 

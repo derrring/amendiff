@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent / 'tests')]
 
-from test_laws import damaged, survives  # noqa: E402
+from test_laws import damaged, survives
 
 
 def one(folder: str) -> tuple[str, int, list[str]]:
@@ -25,7 +25,7 @@ def one(folder: str) -> tuple[str, int, list[str]]:
             try:
                 if not survives(old, now):
                     failures.append(f'copy {k}: the new source does not come back')
-            except Exception as e:  # the point of the run is to see every kind of failure
+            except Exception as e:  # noqa: BLE001 -- the point of the run is to see every kind of failure
                 failures.append(f'copy {k}: {type(e).__name__}: {e}')
     return folder, pairs, failures
 
