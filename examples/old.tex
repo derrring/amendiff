@@ -1,0 +1,32 @@
+\documentclass{article}
+\usepackage{amsmath,amsthm}
+\newtheorem{theorem}{Theorem}
+\title{A note on counting squares}
+\author{A. Nobody}
+\date{}
+\begin{document}
+\maketitle
+
+\section{The sum}
+
+We count the squares in a square of side $n$. There are $k^2$ positions for a square of side $n-k+1$, so that the
+number of all squares is
+\begin{equation}\label{sum}
+  S(n) = \sum_{k=1}^{n} k^2 .
+\end{equation}
+Comparing the sum with an integral gives the rough bound
+\begin{equation}\label{rough}
+  \int_0^{n} x^2 \, dx \le S(n) .
+\end{equation}
+
+\begin{theorem}\label{main}
+For every $n \ge 1$ the number in \eqref{sum} is $n(n+1)(2n+1)/6$.
+\end{theorem}
+
+\begin{proof}
+The bound \eqref{rough} suggests a polynomial of degree three. It is determined by four values, and the values at
+$n = 0, 1, 2, 3$ are $0$, $1$, $5$ and $14$.
+\end{proof}
+
+A board of chess has 204 squares by Theorem~\ref{main}.
+\end{document}

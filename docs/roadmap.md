@@ -48,7 +48,7 @@ knows the macros of the document than before it.
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
   environment, graphics file, `algorithmic` block or TikZ picture is listed or coloured whole.
-- **Not decided**: the licence, and for the release on CTAN the layout of the modules (§ *Packaging*).
+- **Not decided**: for the release on CTAN, the layout of the modules (§ *Packaging*).
 
 ## By part of the design
 
@@ -125,10 +125,10 @@ What CTAN and TeX Live ask of a package with a script was read on 2026-12-27 fro
 
 | asked | where amentex stands |
 |---|---|
-| A free licence, stated in the README. CTAN's list has the LPPL, the MIT and BSD licences, Apache 2.0 and the GPL family | not decided |
+| A free licence, stated in the README. CTAN's list has the LPPL, the MIT and BSD licences, Apache 2.0 and the GPL family | met: MIT |
 | One archive with every file in a directory named after the package, a `README.md` in English, and no file that can be generated from another | to do at a release |
 | Documentation beyond the README as a PDF, with its source | `docs/` is Markdown; a manual in LaTeX is to write |
-| A Unix man page, and `--help` and `--version` that do something reasonable | `--help` exists; there is no version and no man page |
+| A Unix man page, and `--help` and `--version` that do something reasonable | both exist; there is no man page |
 | The runnable script itself in the upload, with no step such as `setup.py`, and `#!/usr/bin/env` in its first line | to do: a script `amentex` |
 | A script that finds its own files from where it is installed, which is `texmf-dist/scripts/amentex/` behind a link in `bin/` | to do in that script |
 | Auxiliary files with the name of the package as a prefix | the modules are `reader.py`, `engine.py` and so on |

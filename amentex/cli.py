@@ -1,7 +1,7 @@
 """Mark the changes between two versions of a LaTeX document in a PDF, and list them.
 
-    python3 -m amentex old.tex new.tex [-o DIR] [--only-new] [--shade]
-    python3 -m amentex HEAD~3:paper.tex paper.tex
+    amentex old.tex new.tex [-o DIR] [--only-new] [--shade]
+    amentex HEAD~3:paper.tex paper.tex
 
 A version is a file, or a revision in git and a file in it, written REVISION:PATH.
 
@@ -17,6 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import __version__
 from .git import fetch
 from .pipeline import run
 from .reader import Failure
@@ -25,6 +26,7 @@ from .tex import ENGINES
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog='amentex', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--version', action='version', version=f'amentex {__version__}')
     parser.add_argument('old')
     parser.add_argument('new')
     parser.add_argument('-o', '--output', type=Path, default=Path('.'), metavar='DIR')

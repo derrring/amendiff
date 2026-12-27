@@ -21,7 +21,7 @@ import made
 
 from amentex import engine, pipeline, repair
 from amentex.check import source_kept
-from amentex.tex import ENGINES, overfull
+from amentex.tex import ENGINES, labels, overfull
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
@@ -50,6 +50,16 @@ class Build(unittest.TestCase):
         for seed in (1, 2, 3):
             planted, shown, wrong, _, _ = made.check(seed)
             self.assertEqual((shown, wrong), (planted, []), f'seed {seed}')
+
+    def test_the_example_of_the_readme(self) -> None:
+        examples = Path(__file__).resolve().parents[1] / 'examples'
+        with tempfile.TemporaryDirectory() as t:
+            r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
+            listed = (r.tex.d / 'changes.md').read_text()
+            self.assertEqual((r.errors, r.unmarked), ([], 0))
+            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
+            self.assertIn('formula (1): added "$= 1 + 4 + \\dots + n^2$"', listed)
+            self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
 
     def test_every_engine_gives_the_same_marks(self) -> None:
         levels = {}

@@ -1,0 +1,30 @@
+\documentclass{article}
+\usepackage{amsmath,amsthm}
+\newtheorem{theorem}{Theorem}
+\title{A note on counting squares}
+\author{A. Nobody}
+\date{}
+\begin{document}
+\maketitle
+
+\section{The sum}
+
+We count the squares of all sizes in a square grid of side $n$. There are $k^2$ positions for a square of side $n-k+1$, so that the
+number of all squares is
+\begin{equation}\label{sum}
+  S(n) = \sum_{k=1}^{n} k^2 = 1 + 4 + \dots + n^2 .
+\end{equation}
+
+\begin{theorem}\label{main}
+For every $n \ge 0$ the number in \eqref{sum} is $n(n+1)(2n+1)/6$.
+\end{theorem}
+
+\begin{proof}
+Both sides vanish for $n = 0$. If the formula holds for $n - 1$, then adding $n^2$ gives
+\[
+  \frac{(n-1)n(2n-1)}{6} + n^2 = \frac{n(n+1)(2n+1)}{6} . \qedhere
+\]
+\end{proof}
+
+A chessboard has 204 squares by Theorem~\ref{main}.
+\end{document}

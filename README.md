@@ -2,48 +2,98 @@
 
 *A modern LaTeX diff tool to amend your manuscripts—and pray Reviewer #2 says Amen.*
 
-Compare two versions of a LaTeX document and get a marked PDF that compiles, keeps the numbers of the new version,
-and lists the changes, the ones it could not mark included. Not published, and without a remote.
+amentex compares two versions of a LaTeX document and writes a PDF of the new one with the changes marked in it. The
+marked document compiles, its equations, theorems and references keep the numbers of the new version, and a list of the
+changes stands at its end, with the ones that could not be marked.
+
+![A marked page: added text in blue with a wavy line, deleted text in red and struck out](examples/marked.png)
+
+This is version 0.1, the first one. It does much and has been used by few: read [Known limits](#known-limits) before you
+send a marked PDF to somebody.
+
+## Install
+
+```bash
+uv tool install git+https://github.com/derrring/amentex    # or: pipx install git+https://github.com/derrring/amentex
+```
+
+It needs Python 3.12 or later, no further Python packages, and a TeX Live with `latexpand` and the engine that the
+document is written for. Without installing, `python3 -m amentex` does the same from a copy of this repository.
 
 ## Use
 
 ```bash
-python3 -m amentex old.tex new.tex -o out
+amentex examples/old.tex examples/new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. A version can be a file of a revision in git, by its
-path from the current folder: `python3 -m amentex HEAD~3:paper.tex paper.tex`. Only tracked files come with it, so a new
-version given in this way does not compile when git ignores its pictures.
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. The picture above is from these two files.
 
-- Added text is blue with a wavy line under it, deleted text red and struck out.
-- A formula that changed in a part has only that part marked. A deleted displayed formula is crossed by one line,
-  and an added one has a bar at its left. `--shade` puts both on a pale background as well.
-- Deleted text keeps the numbers it had: a reference to a label of the old version prints the old number.
-- The list of changes stands at the end of the PDF and in `changes.md`, by section and page. A change that could not be
-  marked is listed under *Not marked in the PDF*.
-- `--only-new` marks what is new and leaves out what was deleted.
+A version can be a file of a revision in git, by its path from the current folder:
 
-The new version has to compile by itself. It is compiled with pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
-`% !TEX program = ...` in it names, or that wrote the `.log` file beside it, or that its packages need. `--engine` chooses one.
-A `.bbl` file beside each main file is used, and without one BibTeX or biber is run. TeX runs in the folder of each file
-and writes only to a temporary one; Lua code in a document can write elsewhere. Needs Python 3.12 or later with no
-further packages, and a TeX Live with the engine and `latexpand`.
+```bash
+amentex HEAD~3:paper.tex paper.tex -o out
+```
+
+- **Text.** What was added is blue with a wavy line under it, what was deleted is red and struck out.
+- **Formulas.** Where a part of a formula changed, that part is marked. A deleted displayed formula is crossed by one
+  line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
+- **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
+  number.
+- **The list** gives the page and the section of each change. What the page does not show is under *Not marked in the
+  PDF*, in `changes.md`.
+- **`--only-new`** marks what is new and leaves out what was deleted.
+
+The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
+`% !TEX program = ...` names, or that wrote the `.log` file beside the document, or that its packages need. `--engine`
+chooses one. A `.bbl` file beside each version is used, and without one BibTeX or biber is run.
+
+Your files are not changed. TeX runs in the folder of the document and writes to a temporary one, and it may call two
+programs only: `repstopdf` for `.eps` pictures and `latexminted` for the package `minted`. Lua code in a document can
+still write where it likes, as it can when you compile the document yourself.
 
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
 worked on.
 
+## Known limits
+
+Wrong without a message:
+
+- In an environment for code that a package or class of your own defines, the marks are printed as if they were code.
+  Environments that the document itself defines are recognised, and those of `listings`, `minted`, `fancyvrb` and
+  `alltt`.
+- A changed picture whose file kept its name is not noticed, and neither is a change in the preamble other than the
+  title, the authors and the date, or a change of spacing.
+
+Shown less well than one would like:
+
+- A TikZ picture, an algorithm or a listing that changed is coloured whole, and its old form is only listed.
+- A table is compared cell by cell in reading order, so that a new column gives many marks.
+- Text that moved is deleted in one place and added in another.
+- With `biblatex` a deleted citation prints its key and not its old number.
+
+Tried little or not at all:
+
+- It was developed on macOS with TeX Live 2026. Linux and Windows were not tried.
+- The evaluation is on papers in English, in mathematics, for pdfLaTeX. XeLaTeX, LuaLaTeX, `beamer`, books, and
+  documents in Chinese or Japanese were tried on made-up examples only. Documents that go through `dvips` or upLaTeX are
+  not supported.
+- From git, only tracked files come with a revision: a new version given in this way does not compile when its pictures
+  are not tracked.
+
+The full list, with what is planned, is in [`docs/roadmap.md`](docs/roadmap.md).
+
+## How well it does
+
+EVALUATION
+
 ## What is here
 
-- `amentex/`: the tool. `docs/architecture.md` says how it works and how a change to it is checked.
-- `tests/`: tests on made-up papers, `python3 -m unittest discover -s tests`. `tests/made.py` makes the papers up and
-  needs `mutool` to read the PDFs back.
-- `bench/`: the evaluation on arXiv papers. `docs/evaluation.md` has its rules and results.
-- `docs/roadmap.md`: what is not built, and the known faults.
-- `data/`: not tracked. The downloaded sources belong to their authors.
+- `amentex/`: the tool. [`docs/architecture.md`](docs/architecture.md) says how it works and how a change to it is
+  checked.
+- `tests/`: `python3 -m unittest discover -s tests`. They make papers up, and need `mutool` to read the PDFs back.
+- `bench/`: the evaluation on arXiv papers, whose sources are not here since they belong to their authors.
+  [`docs/evaluation.md`](docs/evaluation.md) has its rules and results.
 
-## State on 2026-12-27
+## Licence
 
-All 51 papers of the evaluation pass: the marked file compiles, every labelled number is right, and under a tenth of
-the change is not shown (0.9% and 0.7% over the two sets). The tool was improved on these papers. On the 18 of them
-that it had not seen before their first run, 16 passed. All of these are written for pdfLaTeX. XeLaTeX and LuaLaTeX were
-tried on made-up papers only.
+MIT, see [`LICENSE`](LICENSE). amentex shares no code with latexdiff, which gave the idea.
