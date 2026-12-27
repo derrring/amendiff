@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import cached_property
+from typing import NamedTuple
 
 from . import formula
 from .marks import MARKS, for_formulas
@@ -172,15 +173,21 @@ FULL = 0   # the level of the full mark
 WHOLE = 1  # of a formula marked in parts: the level at which it is marked as a whole instead
 
 
+class Piece(NamedTuple):
+    """A position in the new source, and what is inserted there at each level but the last."""
+    at: int
+    levels: tuple[str, ...]
+
+
 @dataclass
 class Edit:
     """One mark: 'add', 'del', or 'change' for a formula marked in parts.
 
-    A piece is a position in the new source and what is inserted there at each level. Level 0 is the full mark, every
-    further one is simpler, and at the last level nothing is inserted.
+    Level 0 is the full mark, every further one is simpler, and at the last level nothing is inserted. The pieces of
+    an edit all have the same levels.
     """
     kind: str
-    pieces: list[tuple[int, *tuple[str, ...]]]
+    pieces: list[Piece]
     weight: int
     come: str = ''
     gone: str = ''
@@ -190,9 +197,18 @@ class Edit:
     lines: list[tuple[int, int]] = field(default_factory=list)  # of each piece in the marked source, as render() left it
     spans: list[tuple[int, int]] = field(default_factory=list)  # and its characters there
 
+    def __post_init__(self) -> None:
+        assert len({len(p.levels) for p in self.pieces}) == 1, self.pieces
+
+    @property
+    def at(self) -> int:
+        """Where the edit begins in the new source."""
+        return self.pieces[0].at
+
     @cached_property
     def out(self) -> int:
-        return len(self.pieces[0]) - 1
+        """The level at which the edit is out of the marked file."""
+        return len(self.pieces[0].levels)
 
     @property
     def shown(self) -> bool:
@@ -477,7 +493,7 @@ class Marker:
             box = allowed and rows(new) <= TALL
             first, last = ('', cut[0] + ('\\TCopen ' if box else wrap), cut[1] + wrap), ('', '\\TCclose ' if box else '\\endgroup ', '\\endgroup ')
         rename = self.names.rename
-        pieces = [(b.start, *map(rename, first)), *((b.start + at, rename(text), '', '') for at, text in sorted(found.pieces.items())), (b.end, *last)]
+        pieces = [Piece(b.start, tuple(map(rename, first))), *(Piece(b.start + at, (rename(text), '', '')) for at, text in sorted(found.pieces.items())), Piece(b.end, last)]
         come, gone = ' '.join(found.come), ' '.join(found.gone)
         return Edit('change', pieces, a.weight + b.weight, come, gone, old, found.steps)
 
@@ -488,11 +504,11 @@ class Marker:
         def close() -> None:
             if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
                 a, b = new[run[0]].start, new[run[-1]].end
-                pieces = [(a, '\\TCadd{', '{\\color{tcadd}')]
+                pieces = [Piece(a, ('\\TCadd{', '{\\color{tcadd}'))]
                 for j in run:
                     if new[j].kind == 'call' or text.startswith('\\(', new[j].start):
-                        pieces += [(new[j].start, '\\mbox{', ''), (new[j].end, '}', '')]
-                out.append(Edit('add', [*pieces, (b, '}', '}')], sum(new[j].weight for j in run), come=text[a:b]))
+                        pieces += [Piece(new[j].start, ('\\mbox{', '')), Piece(new[j].end, ('}', ''))]
+                out.append(Edit('add', [*pieces, Piece(b, ('}', '}'))], sum(new[j].weight for j in run), come=text[a:b]))
             run.clear()
 
         for j in come:
@@ -504,7 +520,7 @@ class Marker:
             elif a.kind in ('display', 'block'):
                 wrap = '\\begingroup\\color{tcadd}'
                 box = a.kind == 'display' and a.flow == 'text' and rows(text[a.start:a.end]) <= TALL
-                out.append(Edit('add', [(a.start, '\\TCopen ' if box else wrap, wrap), (a.end, '\\TCclose ' if box else '\\endgroup ', '\\endgroup ')], a.weight, come=text[a.start:a.end]))
+                out.append(Edit('add', [Piece(a.start, ('\\TCopen ' if box else wrap, wrap)), Piece(a.end, ('\\TCclose ' if box else '\\endgroup ', '\\endgroup '))], a.weight, come=text[a.start:a.end]))
             elif a.weight or a.key.startswith(('\\begin', '\\item')):
                 missing.append(Missing('add', text[a.start:a.end], a.weight or weigh(a.key.split('{')[-1]), a.start))
         if run:
@@ -563,14 +579,14 @@ class Marker:
             for n, (kind, body, weight, _) in enumerate(parts):
                 lead = '\\item[] ' if n in items else '\\par '
                 texts = deleted_display(body) if kind == 'display' else (f'\\TCdel{{{body}}}', body)
-                out.append(Edit('del', [(before.start, *(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=body))
+                out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=body))
             return
         if len(parts) == 1 and parts[0][0] == 'text' and not (parts[0][3] and gone[0] > 0 and old[gone[0]].par):
             spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
             if spot:
                 body, weight = parts[0][1], parts[0][2]
                 lead, trail = (' ', '') if spot is after else ('', ' ')
-                out.append(Edit('del', [(spot.end if spot is after else spot.start, f'{lead}\\TCdel{{{body}}}{trail}', f'{lead}{{\\color{{tcdel}}{body}}}{trail}')], weight, gone=body))
+                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}\\TCdel{{{body}}}{trail}', f'{lead}{{\\color{{tcdel}}{body}}}{trail}'))], weight, gone=body))
                 return
         # What stood in the title goes below it.
         title = gone[0] <= self.front and old[gone[0]].flow == 'arg'
@@ -585,7 +601,7 @@ class Marker:
                 texts = [f'\\par\\noindent{{\\bfseries {x}{{{body}}}}}{shut}' for x in ('\\TCdel', '\\color{tcdel}')]
             else:
                 texts = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (f'\\TCdel{{{body}}}', f'{{\\color{{tcdel}}{body}}}')]
-            out.append(Edit('del', [(at, *texts)], weight, gone=body))
+            out.append(Edit('del', [Piece(at, tuple(texts))], weight, gone=body))
 
 
 def deleted_display(source: str) -> tuple[str, str]:
@@ -631,16 +647,16 @@ def lost_macros(old_text: str, new_text: str, used: str) -> str:
 def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
     """The marked source; records in each edit the lines it takes there. With every edit out only the definitions are added."""
     begin = BODY.search(new_text).start(1)
-    first = min((e.pieces[0][0] for e in marks), default=begin)
+    first = min((e.at for e in marks), default=begin)
     at = next((a for a, b in title_commands(new_text, begin) if first <= b), begin)
-    todo = sorted(((pos, n, k) for n, e in enumerate(marks) if e.shown for k, (pos, *_) in enumerate(e.pieces)), key=lambda t: (t[0], t[0] == marks[t[1]].pieces[0][0], t[1], t[2]))  # what closes comes before what opens
+    todo = sorted(((p.at, n, k) for n, e in enumerate(marks) if e.shown for k, p in enumerate(e.pieces)), key=lambda t: (t[0], t[0] == marks[t[1]].at, t[1], t[2]))  # what closes comes before what opens
     todo.insert(next((x for x, t in enumerate(todo) if t[0] >= at), len(todo)), (at, -1, 0))
     out: list[str] = []
     last, line, at = 0, 1, 0
     for e in marks:
         e.lines, e.spans = [], []
     for pos, n, k in todo:
-        piece = '\n' + MARKS + extra if n < 0 else marks[n].pieces[k][1 + marks[n].level]
+        piece = '\n' + MARKS + extra if n < 0 else marks[n].pieces[k].levels[marks[n].level]
         out += [new_text[last:pos], piece]
         line += new_text.count('\n', last, pos)
         at += pos - last
@@ -658,5 +674,5 @@ def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = ''
     (old, _), (new, _) = read(old_text), read(new_text)
     marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions)
     marker.run(align(old, new))
-    macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for _, *texts in e.pieces for text in texts if e.gone))
+    macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
     return marker.out, [x for x in marker.missing if deletions or x.kind == 'add'], for_formulas(style, new_text) + macros + marker.names.definitions()

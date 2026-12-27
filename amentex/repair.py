@@ -56,7 +56,7 @@ def too_wide(d: Path, new: str, marks: list[Edit]) -> list[Edit]:
     out = []
     for e in marks:
         if e.kind == 'change' and e.level == FULL and not e.before.startswith(('\\(',)) and (e.before[0] != '$' or e.before.startswith('$$')):
-            a, b = (new.count('\n', 0, e.pieces[k][0]) + 1 for k in (0, -1))
+            a, b = (new.count('\n', 0, e.pieces[k].at) + 1 for k in (0, -1))
             if most(marked, e.lines[0][0], e.lines[-1][1]) > most(clean, a, b) + 3:
                 out.append(e)
     return out
@@ -131,7 +131,7 @@ class Repair:
 
     def culprit(self) -> Edit | None:
         """The edit that breaks the file: the last of the shortest run of edits from the beginning that fails."""
-        live = sorted((e for e in self.marks if e.shown), key=lambda e: e.pieces[0][0])
+        live = sorted((e for e in self.marks if e.shown), key=lambda e: e.at)
         level = [e.level for e in live]
         low, high = 0, len(live)
         while high - low > 1:
@@ -147,7 +147,7 @@ class Repair:
         """Step 4. False when no deletion stands before the first wrong number."""
         spot = min((self.new.find(f'\\label{{{k}}}') for k in bad), default=-1)
         self.log.append(('numbers', spot, bad[0]))
-        hit = [e for e in self.marks if e.shown and e.gone and e.pieces[0][0] <= spot][-1:]
+        hit = [e for e in self.marks if e.shown and e.gone and e.at <= spot][-1:]
         for e in hit:
             e.drop()
         return bool(hit)
@@ -170,7 +170,7 @@ class Repair:
             found = self.attempt()
         if not found and (bad := self.wrong()):
             spot = max(self.new.find(f'\\label{{{k}}}') for k in bad)
-            self.take_out([e for e in self.marks if e.shown and e.gone and e.pieces[0][0] <= spot], 'deletions before a wrong number taken out')
+            self.take_out([e for e in self.marks if e.shown and e.gone and e.at <= spot], 'deletions before a wrong number taken out')
             found = self.attempt()
         if found or self.wrong():
             self.take_out([e for e in self.marks if e.shown], 'every edit taken out')

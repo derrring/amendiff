@@ -32,7 +32,7 @@ def fingerprint(old: str, new: str, undefined: frozenset[str]) -> dict[str, str]
     out = {'atoms old': sha(read_atoms(old)), 'atoms new': sha(read_atoms(new))}
     for style in ('line', 'shade'):
         marks, missing, extra = engine.compare(old, new, style, undefined=undefined)
-        out[f'edits {style}'] = sha([(e.kind, e.pieces, e.weight, e.come, e.gone, e.before, e.steps) for e in marks])
+        out[f'edits {style}'] = sha([(e.kind, [(p.at, *p.levels) for p in e.pieces], e.weight, e.come, e.gone, e.before, e.steps) for e in marks])
         out[f'missing {style}'] = sha([(m.kind, m.text, m.weight, m.at) for m in missing])
         out[f'extra {style}'] = sha(extra)
         out[f'full {style}'] = sha(engine.render(new, marks, extra))

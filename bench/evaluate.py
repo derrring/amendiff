@@ -98,7 +98,7 @@ def one(paper: str) -> dict:
     weigh_changed_blocks(marks, missing)
     parts = [e for e in marks if e.kind == 'change']
     wrong = [e for e in parts if not undone(e, new)]
-    res |= {'formulas': len(parts), 'formulas off': len(wrong), 'formula off': [(e.before[:300], new[e.pieces[0][0]:e.pieces[-1][0]][:300]) for e in wrong[:5]]}
+    res |= {'formulas': len(parts), 'formulas off': len(wrong), 'formula off': [(e.before[:300], new[e.at:e.pieces[-1].at][:300]) for e in wrong[:5]]}
 
     pipeline.build(r)
     final = r.errors

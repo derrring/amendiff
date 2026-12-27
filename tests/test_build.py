@@ -27,8 +27,8 @@ def poisoned(d: Path, seed: int) -> tuple[pipeline.Result, engine.Edit]:
         (d / name).write_text(source)
     r = pipeline.prepare(d / 'old.tex', d / 'new.tex', d / 'work')
     victim = next(e for e in r.marks if e.kind == 'add')
-    at, *levels = victim.pieces[0]
-    victim.pieces[0] = (at, *('\\TCcannotcompile ' + x for x in levels))
+    at, levels = victim.pieces[0]
+    victim.pieces[0] = engine.Piece(at, tuple('\\TCcannotcompile ' + x for x in levels))
     return r, victim
 
 

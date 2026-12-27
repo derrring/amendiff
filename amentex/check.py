@@ -34,9 +34,9 @@ def undone(e: Edit, new: str) -> bool:
 
     The symbols are compared, as a bag: both sides are read by the same few patterns and not by the formula parser.
     """
-    cuts = [piece[0] for piece in e.pieces]
+    cuts = [p.at for p in e.pieces]
     between = ['', *(new[a:b] for a, b in zip(cuts, cuts[1:])), '']
-    s = ''.join(x for pair in zip(between, [piece[1] for piece in e.pieces] + ['']) for x in pair)
+    s = ''.join(x for pair in zip(between, [p.levels[0] for p in e.pieces] + ['']) for x in pair)
     for name, keep in (('TCnew', False), ('TCcut', True)):
         while m := re.search(r'\\' + name + r'\{', s):
             j = group_end(s, m.end() - 1)

@@ -100,7 +100,7 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
     tables = {job: pages(d, job) for job in ('numbered', 'marked')}
     order = {job: sorted(table) for job, table in tables.items()}
     front = next((a.start for a in new if a.key == '\\maketitle'), begin)  # the title block ends here
-    numbered = own_lines(new_text, [e.pieces[0][0] for e in marks])
+    numbered = own_lines(new_text, [e.at for e in marks])
     parts = headings(new, new_text, (d / 'clean.aux').read_text(errors='replace'))
     quotes = Quotes(d, new_text)
 
@@ -118,21 +118,21 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
 
     # What was deleted before a paragraph is an entry of its own.
     groups: dict[tuple[int, bool], list[Edit]] = {}
-    for e in sorted((e for e in marks if e.shown), key=lambda e: e.pieces[0][0]):
-        at = e.pieces[0][0]
+    for e in sorted((e for e in marks if e.shown), key=lambda e: e.at):
+        at = e.at
         k = bisect_left(starts, at)
         alone = e.kind == 'del' and k < len(starts) and starts[k] == at
         groups.setdefault((k if alone else bisect_right(starts, at), not alone), []).append(e)
     out: list[Entry] = []
     for group in groups.values():
-        at = group[0].pieces[0][0]
+        at = group[0].at
         k = bisect_left([p for p, _ in parts], at) - 1
         here = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
         where = ', '.join(x for x in (f'p. {here}' if here else 'title' if at < front else '', parts[k][1] if k >= 0 else '') if x)
         items: list[tuple[str, str]] = []
         for e in group:
             if e.kind == 'change':
-                items.append(('formula', quotes.formula('add', new_text[e.pieces[0][0]:e.pieces[-1][0]])))
+                items.append(('formula', quotes.formula('add', new_text[e.at:e.pieces[-1].at])))
                 for step in dict.fromkeys(e.steps):
                     items += [(kind, f'${" ".join(s.split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
             elif q := quotes.text(e.kind, e.gone or e.come):
@@ -177,7 +177,7 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     # The pages of the new version come from one run of it. That run needs the contents of the clean version as well as
     # its references: without them the table of contents is empty, and every page after it has too low a number.
     tex.start('numbered')
-    (d / 'numbered.tex').write_text(own_lines(new, [e.pieces[0][0] for e in marks]), errors='surrogateescape')
+    (d / 'numbered.tex').write_text(own_lines(new, [e.at for e in marks]), errors='surrogateescape')
     tex.run('numbered', '-synctex=1')
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := tex.run('marked', '-synctex=1'):
