@@ -10,7 +10,8 @@ import re
 from dataclasses import dataclass
 
 MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
-CLOSED_ENV = {'verbatim', 'Verbatim', 'lstlisting', 'minted', 'tikzpicture', 'picture', 'algorithmic', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
+CODE_ENV = {'verbatim', 'Verbatim', 'BVerbatim', 'LVerbatim', 'alltt', 'lstlisting', 'minted'}  # printed as it stands
+CLOSED_ENV = CODE_ENV | {'tikzpicture', 'picture', 'algorithmic', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
 CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array': 1, 'tblr': 1, 'supertabular': 1, 'tabu': 1, 'tabbing': 0}
 ENV_ARGS = {'CJK': 2, 'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
 LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum'}
@@ -24,7 +25,9 @@ TEXT |= {'textcolor': 1, 'parbox': 1, 'multicolumn': 2, 'multirow': 2, 'colorbox
 HIDDEN = dict.fromkeys('noindent indent par newpage clearpage cleardoublepage pagebreak nopagebreak linebreak nolinebreak newline smallskip medskip bigskip vfill hfill centering raggedright raggedleft maketitle tableofcontents appendix qed qedhere bf it em rm sf tt sc sl bfseries itshape rmfamily sffamily ttfamily scshape upshape mdseries normalfont normalsize small footnotesize scriptsize tiny large Large LARGE huge Huge hline toprule midrule bottomrule endhead endfirsthead endfoot endlastfoot nonumber notag allowdisplaybreaks sloppy fussy protect relax bgroup egroup begingroup endgroup frontmatter mainmatter backmatter newblock and AND And makeatletter makeatother onecolumn twocolumn doublespacing singlespacing onehalfspacing printbibliography phantomsection selectfont strut leavevmode ignorespaces unskip displaystyle fi else undefined balance flushbottom raggedbottom startpage'.split(), 0)
 HIDDEN |= dict.fromkeys('label vspace hspace input include bibliography bibliographystyle pagestyle thispagestyle pagenumbering markboth addcontentsline setcounter addtocounter setlength addtolength color cline cmidrule rowcolor cellcolor columncolor addlinespace specialrule graphicspath hypersetup captionsetup setlist usepackage theoremstyle linespread fontsize enlargethispage phantom hphantom vphantom stepcounter refstepcounter counterwithin numberwithin arraystretch crefname Crefname hypertarget subjclass nocite newtheorem pdfbookmark'.split(), 1)
 HIDDEN |= {'markboth': 2, 'addcontentsline': 3, 'setcounter': 2, 'addtocounter': 2, 'setlength': 2, 'addtolength': 2, 'specialrule': 3, 'fontsize': 2, 'counterwithin': 2, 'numberwithin': 2, 'crefname': 3, 'Crefname': 3, 'newtheorem': 2, 'pdfbookmark': 2, 'addlinespace': 0}
-VERBATIM = {'verb', 'lstinline'}  # the argument stands between two equal characters
+# Environments for code that a document defines. \\newminted{c}{...} defines ccode, unless a name in brackets comes first.
+CODE_DEFINED = re.compile(r'\\(?:lstnewenvironment|(?:Define|Custom)VerbatimEnvironment|(?:re)?newtcblisting|(?:New|Declare)TCBListing)\s*(?:\[[^\]]*\])?\s*\{(\w+)\}|\\newminted\s*(?:\[(\w+)\]|\{(\w+)\})')
+VERBATIM = {'verb', 'lstinline', 'mintinline'}  # code in a line, between two equal characters or in braces
 LENGTHS = {'vskip', 'hskip', 'kern', 'lower', 'raise'}  # a length follows, without braces
 GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
 OPTION_ONLY = {'addlinespace'}  # HIDDEN commands without an argument whose option belongs to them
@@ -162,6 +165,7 @@ class Reader:
         self.atoms: list[Atom] = []
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
+        self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)}
         # Environments written as \\proof ... \\endproof.
         self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(rf'\\{x}(?![A-Za-z])', text)} - NOT_PLAIN
 
@@ -296,12 +300,21 @@ class Reader:
         return k
 
     def verbatim(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
-        r"""\verb|...|; \lstinline{...} with braces is read as a command with an argument."""
-        s = self.s
-        if name in VERBATIM and after < end and s[after] not in '{[' and (j := s.find(s[after], after + 1, end)) > 0:
-            self.add('call', i, j + 1, place, flow)
-            return j + 1
-        return 0
+        r"""\verb|...|, \lstinline[...]{...}, \mintinline{language}|...|. A percent sign in it is a character."""
+        if name not in VERBATIM:
+            return 0
+        s, j = self.s, after
+        if name != 'verb':
+            j = past(r'(?:\[[^\]]*\])?', s, j, end)
+        if name == 'mintinline' and s.startswith('{', j):
+            j = group_end(s, j)
+        if not 0 < j < end:
+            return 0
+        stop = group_end(s, j, comments=False) if s[j] == '{' else s.find(s[j], j + 1, end) + 1
+        if not j < stop <= end:
+            return 0
+        self.add('call', i, stop, place, flow, s[i:stop])
+        return stop
 
     def conditional(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
         r"""\ifx and its like. A short conditional is left alone; of a long one, only its test."""
@@ -412,12 +425,14 @@ class Reader:
             return after
         name = s[after + 1:j - 1]
         bare = name.rstrip('*')
-        if bare in MATH_ENV or bare in CLOSED_ENV or bare == 'comment':
-            stop = self.closing(name, j, end)
+        if bare in MATH_ENV or bare in CLOSED_ENV or bare in self.code or bare == 'comment':
+            stop = s.find(f'\\end{{{name}}}', j, end) if bare in self.code else self.closing(name, j, end)
             if stop > 0:
                 stop += len(name) + 6
                 if bare == 'comment':
                     self.add('struct', i, stop, place, flow, 'comment', 0)
+                elif bare in self.code:
+                    self.add('block', i, stop, place, flow, re.sub(r'[^\S\n]+(?=\n)', '', s[j:stop]))
                 else:
                     inner = plain(re.sub(r'^\{\d+\}', '', s[j:stop - len(name) - 6]))
                     self.add('display' if bare in MATH_ENV else 'block', i, stop, place, flow, inner)

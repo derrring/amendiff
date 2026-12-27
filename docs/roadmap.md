@@ -30,9 +30,11 @@ knows the macros of the document than before it.
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
-- **A percent sign in code is read as the start of a comment.** In `verbatim`, `lstlisting`, `minted` and `\verb` the
-  rest of the line after it is left out of the comparison: `printf("%d", x)` changed to `printf("%s", y)` gives no mark
-  and no entry in the list (tried 2026-12-27). `reader.plain()`.
+- **A code environment that a package of the author defines is read as text.** The marks then go between the words of the
+  code and are printed as code (seen on 2026-12-27 with `\lstnewenvironment`, which is read when it stands in the
+  document itself). `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
+- **An added block has no place in the list.** A code listing or a TikZ picture that changed is coloured whole, and its
+  old form is listed as deleted, but no entry says on which page it stands (`report.Quotes.text()`).
 - **An overlay written after a blank is read as words**: `\item <3-> Text`, which `beamer` accepts. The marked slide
   prints the specification, and the item shows on every slide. `OVERLAY` in `reader.py`.
 - **The page in the list can be too low in a document with a list of algorithms.** `CARRIED` in `tex.py` names the

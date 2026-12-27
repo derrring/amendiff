@@ -107,6 +107,22 @@ class Reading(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'heat', ''), ('add', '', 'wave'), ('del', '10', ''), ('add', '', '20')])
         self.assertEqual(missing, [])
 
+    def test_a_percent_sign_in_code_is_a_character(self) -> None:
+        # It was read as the start of a comment, so a change after it in its line was neither marked nor listed (made-up
+        # listings, found by the review of 2026-12-27).
+        for old, new in (('\\begin{lstlisting}\nprintf("%d", x)\n\\end{lstlisting}', '\\begin{lstlisting}\nprintf("%s", y)\n\\end{lstlisting}'),
+                         ('\\begin{verbatim}\n7 % 2\n\\end{verbatim}', '\\begin{verbatim}\n7 % 3\n\\end{verbatim}'),
+                         ('\\begin{BVerbatim}\nif x:\n    y\n\\end{BVerbatim}', '\\begin{BVerbatim}\nif x:\n  y\n\\end{BVerbatim}'),
+                         ('\\begin{python}\nx = 1 % 2\n\\end{python}', '\\begin{python}\nx = 1 % 3\n\\end{python}'),
+                         ('\\begin{ccode}\nx = old\n\\end{ccode}', '\\begin{ccode}\nx = new\n\\end{ccode}'),
+                         ('\\verb|%d|', '\\verb|%s|'), ('\\lstinline{%d}', '\\lstinline{%s}'),
+                         ('\\lstinline[language=C]|%d|', '\\lstinline[language=C]|%s|'), ('\\mintinline{c}{%d}', '\\mintinline{c}{%s}')):
+            page = f'\\documentclass{{article}}\n\\lstnewenvironment{{python}}{{}}{{}}\n\\newminted{{c}}{{}}\n\\begin{{document}}\nCode: {old} and more.\n\\end{{document}}\n'
+            marks, missing, _ = engine.compare(page, page.replace(old, new))
+            # The code is marked or listed whole: a mark inside it would be printed as code.
+            self.assertEqual([e.come for e in marks if e.come], [new])
+            self.assertEqual([e.gone.removeprefix('\\mbox{').removesuffix('}') if e.gone.startswith('\\mbox') else e.gone for e in marks if e.gone] + [x.text for x in missing], [old])
+
     def test_chinese_and_japanese_are_compared_by_character(self) -> None:
         # They are written without blanks. Read as one word, a clause in which two characters changed was deleted and
         # added whole (made-up documents, 2026-12-27).
