@@ -132,10 +132,12 @@ def labels(aux: Path) -> dict[str, tuple[str, str]]:
     return {k: (v, page) for k, v, page in found if 'caption@xref' not in v and not k.endswith('@cref')}
 
 
-def wrong_labels(good: dict[str, tuple[str, str]], now: dict[str, tuple[str, str]]) -> list[str]:
-    """The labels with another number than in the good file. One that is its page in both files counts the pages, as
-    `totpages` does, and marks may change it."""
-    return [k for k, (v, page) in good.items() if k not in now or now[k][0] != v and not (v == page and now[k][0] == now[k][1])]
+def wrong_labels(good: dict[str, tuple[str, str]], now: dict[str, tuple[str, str]], source: str) -> list[str]:
+    """The labels with another number than in the good file. One that no \\label in the source writes, and that is its
+    page in both files, counts the pages, as `totpages` does, and marks may change it."""
+    def counts_pages(k: str) -> bool:
+        return good[k][0] == good[k][1] and now[k][0] == now[k][1] and f'\\label{{{k}}}' not in source
+    return [k for k, (v, _) in good.items() if k not in now or now[k][0] != v and not counts_pages(k)]
 
 
 def old_aux(tex: Tex, bbl: Path | None) -> str:

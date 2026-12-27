@@ -7,14 +7,13 @@ these steps:
 1. For an error, the file is run to its end, and every edit that stands around an error goes one level down, together
    with the edit at the first error. Many edits can fail at once, be it for one cause or for several.
 2. For a wrong number, the last deletion before the label goes out.
-3. A fault that stays at its place is traced by bisection over the edits, and the first edit that brings it goes out. Each
-   time that it stays, four times as many go out, the next ones up to the place. So is an error in another file, such as
-   the table of contents, but its edit goes one level down at a time.
+3. For a fault that stays at its place, and for an error in another file, such as the table of contents, the edits are
+   sifted: those next before the place go out, more and more of them until the fault is gone, and come back by
+   halves. One that brings the fault comes back at the first level that does not.
 4. A displayed formula that its marked parts make wider than the line is marked as a whole.
 
-When the rounds are used up, or a step finds no edit to act on, settle() takes out the stretches of edits that still
-fail, at the worst every edit. With every edit out the file is the new source and the definitions of the marks, so what
-Repair leaves compiles whenever those definitions do.
+When the rounds are used up, all edits are sifted against any fault. With every edit out the file is the new source and
+the definitions of the marks, so what Repair leaves compiles whenever those definitions do.
 """
 from __future__ import annotations
 
@@ -84,20 +83,21 @@ class Repair:
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
         self.last: Fault | None = None
-        self.again = 0  # how often in a row a fault stayed at its place
 
     def run(self) -> None:
         for n in range(1, ROUNDS + 1):
             self.rounds = n
-            if fault := self.fault():
-                moved = self.act(fault)
-            elif wide := too_wide(self.d, self.new, self.marks):
-                moved = self.mark_whole(wide)
+            fault = self.fault()
+            if fault and self.live():
+                self.act(fault)
+            elif not fault and (wide := too_wide(self.d, self.new, self.marks)):
+                self.log.append(('width', len(wide), 'formulas marked as a whole'))
+                for e in wide:
+                    e.level = WHOLE
             else:
                 return
-            if not moved:
-                break
-        self.settle()
+        self.sift()
+        self.fault()
 
     def fault(self, cut: int | None = None) -> Fault | None:
         """Writes the marked file and compiles it twice, from the auxiliary files of the clean version. With a position in
@@ -110,7 +110,7 @@ class Repair:
             if found := self.tex.run(JOB, draft=True, halt=True):
                 f, line, message, _ = found[0]
                 return Fault(found[0], message, line, self.place(line) if line and f.endswith(f'{JOB}.tex') else None, run == 1)
-        bad = [] if end else [(self.new.find(f'\\label{{{k}}}'), k) for k in wrong_labels(self.good, labels(self.d / f'{JOB}.aux'))]
+        bad = [] if end else [(self.new.find(f'\\label{{{k}}}'), k) for k in wrong_labels(self.good, labels(self.d / f'{JOB}.aux'), self.new)]
         if not bad:
             return None
         spot, label = min(bad)
@@ -123,24 +123,19 @@ class Repair:
         end = self.new.find('\n', max(0, here - put))
         return end if end >= 0 else len(self.new)
 
-    def act(self, fault: Fault) -> bool:
-        """Steps 1 to 3. False when no edit can be blamed."""
+    def act(self, fault: Fault) -> None:
+        """Steps 1 to 3."""
         self.log.append((fault.error[0] if fault.error else 'numbers', fault.line, fault.text[:90]))
         last, self.last = self.last, fault
-        near = last and None not in (last.place, fault.place) and (last.error is None) == (fault.error is None) and abs(fault.line - last.line) < 4
-        self.again = self.again + 1 if near or last and last[1:] == fault[1:] else 0
-        if fault.error and fault.place is None:
-            if found := self.culprit(fault):
-                found.lower()
-            return found is not None
-        if fault.error and self.again < 2 and (first := blame(self.marks, fault.error, self.written)):
+        stays = last and None not in (last.place, fault.place) and (last.error is None) == (fault.error is None) and abs(fault.line - last.line) < 4
+        before = [e for e in self.live() if fault.place is not None and e.at <= fault.place and e.gone]
+        if fault.error and fault.place is not None and not stays and (first := blame(self.marks, fault.error, self.written)):
             for e in [first, *(e for e in self.at_errors() if e is not first)]:
                 e.lower()
-            return True
-        if not fault.error and not self.again and (before := [e for e in self.live() if e.gone and fault.place is not None and e.at <= fault.place]):
+        elif not fault.error and not stays and before:
             before[-1].drop()
-            return True
-        return self.take_out(fault, 4 ** max(0, self.again - 2))
+        else:
+            self.sift(fault)
 
     def at_errors(self) -> list[Edit]:
         """The edits around the errors of a run to the end of the file that fault() wrote."""
@@ -151,61 +146,59 @@ class Repair:
     def live(self) -> list[Edit]:
         return sorted((e for e in self.marks if e.shown), key=lambda e: e.at)
 
-    def take_out(self, fault: Fault, size: int) -> bool:
-        """Takes out the first edit that brings the fault, and with it the next ones up to its place, `size` in all. The
-        edits before it are not the cause. False when there is no edit left."""
-        if not (found := self.culprit(fault)):
-            return False
-        live = self.live()
-        first = next(k for k, e in enumerate(live) if e is found)
-        out = [found, *(e for e in live[first + 1:first + size] if fault.place is None or e.at < fault.place)]
-        self.log.append(('stretch', len(out), 'edits taken out'))
-        for e in out:
-            e.drop()
-        return True
+    def sift(self, fault: Fault | None = None) -> None:
+        """Lowers the edits that bring a fault, without one any fault, and leaves the others as they are. The edits next
+        before its place go out, four times as many each time, until the fault is gone. They come back by halves: a half
+        that brings the fault is halved again, and a single edit comes back at the first level that does not. A fault
+        further down is another one. Where the file can be cut at the end of the paragraph, each trial ends there."""
+        place = fault.place if fault else None
+        group = [e for e in self.live() if place is None or e.at <= place]
+        level = {id(e): e.level for e in group}
+        cuts: list[int | None] = [None]
+        if fault and fault.early and place is not None and (at := self.new.find('\n\n', place)) >= 0:
+            cuts = [at, None]
 
-    def culprit(self, fault: Fault) -> Edit | None:
-        """The first edit that brings the fault: the last of the shortest run of edits from the beginning that does. A fault
-        further down is another one. Where the file without edits can be cut at the end of the paragraph, each trial
-        ends there."""
-        live = self.live()
-        level = [e.level for e in live]
-        cut: int | None = None
+        def put(edits: list[Edit], back: bool) -> None:
+            for e in edits:
+                e.level = level[id(e)] if back else e.out
 
-        def fails(count: int) -> bool:
-            for x, e in enumerate(live):
-                e.level = level[x] if x < count else e.out
+        def fails() -> bool:
             now = self.fault(cut)
-            if now is None or fault.error and not now.error:
+            if now is None or fault and fault.error and not now.error:
                 return False
-            return fault.place is None or now.place is None or now.place <= fault.place
+            return place is None or now.place is None or now.place <= place
 
-        if fault.early and fault.place is not None and (at := self.new.find('\n\n', fault.place)) >= 0:
-            cut = at
-            if fails(0) or not fails(len(live)):
-                cut = None
-        low, high = 0, len(live)
-        while high - low > 1:
-            mid = (low + high) // 2
-            low, high = (low, mid) if fails(mid) else (mid, high)
-        for x, e in enumerate(live):
-            e.level = level[x]
-        return live[high - 1] if live else None
-
-    def mark_whole(self, wide: list[Edit]) -> bool:
-        """Step 4."""
-        self.log.append(('width', len(wide), 'formulas marked as a whole'))
-        for e in wide:
-            e.level = WHOLE
-        return True
-
-    def settle(self) -> None:
-        """Takes out what still fails, each time four times as many edits, and at the end every edit."""
-        size = 1
-        while fault := self.fault():
-            if size > 4 * len(self.marks) or not self.take_out(fault, size):
-                for e in self.marks:
-                    e.drop()
-                self.fault()
+        def split(edits: list[Edit]) -> None:  # they are out, and fail when all are in
+            if len(edits) < 2:
+                put(edits, True)
+                for e in edits:
+                    e.lower()
+                    while e.shown and fails():
+                        e.lower()
                 return
-            size *= 4
+            a, b = edits[:len(edits) // 2], edits[len(edits) // 2:]
+            put(a, True)
+            if fails():
+                put(a, False)
+                split(a)
+                put(b, True)
+                if not fails():
+                    return
+                put(b, False)
+            split(b)
+
+        for cut in cuts:
+            put(group, True)
+            if cut is not None and not fails():
+                continue
+            for size in (4 ** k for k in range(20)):
+                put(group[-size:], False)
+                if not fails():
+                    split(group[-size:])
+                    self.log.append(('sifted', sum(e.level != level[id(e)] for e in group), 'edits lowered'))
+                    return
+                if size >= len(group):
+                    break
+        if place is not None:  # what brings it stands further down
+            put(group, True)
+            self.sift()

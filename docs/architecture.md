@@ -112,29 +112,32 @@ for it, under a key with the prefix `TCold:`.
 `repair.Repair.run()` compiles the marked file in each round and takes one step. The docstring of `repair.py` lists
 the steps in their order. Three observations are behind them.
 
-- An error names a line, and many edits can fail at once. Each round runs the file to its end and lowers every edit
-  around an error, not the first one only.
+- An error names a line, and many edits can fail at once. At a new place the round runs the file to its end and lowers
+  every edit around an error, not the first one only.
 - An error can show far from its edit: in the table of contents, or in material that TeX stores and typesets later,
-  as the authors are at `\maketitle`. Then no line helps, and the edits are halved until the first one that fails is
-  found. A trial stops at the end of the paragraph with the error, which makes it cheap, and an error further down does
-  not count in it.
-- Such edits come in groups. What stands before the first one that fails is not the cause, and what stands after the
-  error is not either. When the error stays, the next ones between the two go out, four times as many each time.
+  as the authors are at `\maketitle`. Then no line helps, and `sift()` looks for the edits by trial. It takes out the ones
+  next before the place, four times as many each time, until the error is gone, and puts them back by halves. What does
+  not bring the error comes back as it was, and what does comes back at the first level that compiles.
+- A trial stops at the end of the paragraph with the error, which makes it cheap, and an error further down does not count
+  in it.
 
-A wrong number is a fault like an error, with the place of its label. For the first one at a place the last deletion
-before the label goes out, and then the same search follows. A number that is its own page in both files, as `totpages`
-writes one, counts the pages and may change (`tex.wrong_labels()`). The loop also marks a formula as a whole when its
-marked parts make it wider than the line.
+A wrong number is a fault like an error, with the place of its label. At a new place the last deletion before the label
+goes out, and one that stays is sifted. A number that no `\label` in the source writes and that is its own page in both
+files, as `totpages` has one, counts the pages and may change (`tex.wrong_labels()`). A label that a macro of the author
+writes is excused with it when both conditions hold. The loop also marks a formula as a whole when its marked parts make it
+wider than the line.
 
-`settle()` runs when the rounds are used up or a step finds nothing to act on. It takes out such stretches wherever the
-file fails, and every edit when that does not end. `tests/test_build.py` runs the repair with zero rounds and without
-places, where only the edit that fails goes out, and with no way to find an edit at all, where every change is in the
-list.
+When the rounds are used up, all edits are sifted against any fault at once. So only edits that fail go out, for one cause
+or for many, and in the worst case every edit, when the file is the new source with the definitions and the list has every
+change. `tests/test_build.py` runs the repair without rounds, without places, and with marks of which none compiles.
+
+A first form of this took out a growing stretch of edits instead. It counted separate faults as one that stayed: on slides
+with new columns in 28 frames all 353 marks went, where version 0.1.0 had kept 195 (review of 2026-12-27).
 
 No step knows a class or a package. This form of the repair came from a paper with new front matter for `acmart`
 (2603.01463). The other way was a table entry for each command of each class.
 
-Since `settle()` ends the repair for any input, a round costs time and nothing else. Each cause of an error that is
+Since the sifting ends the repair for any input, a round costs time and nothing else. Each cause of an error that is
 removed where it arises (in a table of the reader, in the definitions of the marks, by a fact asked of TeX) saves the
 rounds for every paper that has it. `bench/errors.py PAPER` shows the errors of the file with every mark at its full
 level, each with the text around it, and is where such a cause is looked for.

@@ -199,7 +199,7 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     for plain in (False, True):
         tail = write_list(listed, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
-        if not tex.run('marked') and not wrong_labels(good, labels(d / 'marked.aux')):
+        if not tex.run('marked') and not wrong_labels(good, labels(d / 'marked.aux'), new):
             return tex.run('marked') if (d / 'marked.out').exists() else []  # a bookmark shows in the run after its own
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')

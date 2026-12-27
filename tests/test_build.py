@@ -27,15 +27,16 @@ TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
 
 
-def poisoned(d: Path, seed: int) -> tuple[pipeline.Result, engine.Edit]:
-    """A made-up paper compared in d/work, with one added passage whose mark cannot compile at any level."""
+def poisoned(d: Path, seed: int, step: int) -> tuple[pipeline.Result, list[engine.Edit]]:
+    """A made-up paper compared in d/work, with every step-th mark one that cannot compile at any level."""
     for name, source in zip(('old.tex', 'new.tex'), made.Paper(random.Random(seed)).write()):
         (d / name).write_text(source)
     r = pipeline.prepare(d / 'old.tex', d / 'new.tex', d / 'work')
-    victim = next(e for e in r.marks if e.kind == 'add')
-    at, levels = victim.pieces[0]
-    victim.pieces[0] = engine.Piece(at, tuple('\\TCcannotcompile ' + x for x in levels))
-    return r, victim
+    victims = r.marks[::step]
+    for e in victims:
+        at, levels = e.pieces[0]
+        e.pieces[0] = engine.Piece(at, tuple('\\TCcannotcompile ' + x for x in levels))
+    return r, victims
 
 
 def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> pipeline.Result:
@@ -155,13 +156,15 @@ class Build(unittest.TestCase):
             self.assertIn('- added: `\\item<4->`', listed)
             self.assertIn('- added: `\\item<4->[`', listed)
 
-    def test_without_rounds_or_places_only_the_edit_that_fails_goes_out(self) -> None:
+    def test_without_rounds_or_places_only_the_edits_that_fail_go_out(self) -> None:
+        # Eight separate faults: a stretch that grew with each of them took every mark of a set of slides out.
         for name, value in (('ROUNDS', 0), ('blame', lambda *a, **k: None)):
             with self.subTest(name), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, name, value):
-                r, victim = poisoned(Path(t), 4)
+                r, victims = poisoned(Path(t), 4, 4)
                 pipeline.build(r)
                 self.assertEqual(r.errors, [])
-                self.assertEqual([e for e in r.marks if not e.shown], [victim])
+                self.assertGreater(len(victims), 7)
+                self.assertEqual([e for e in r.marks if not e.shown], victims)
 
     def test_errors_in_a_title_that_is_typeset_later_do_not_cost_the_marks_of_the_text(self) -> None:
         # TeX reports them at \\maketitle, where no edit stands. One edit was looked for at a time, and a paper with many
@@ -174,10 +177,10 @@ class Build(unittest.TestCase):
             title = r.new.index('\\maketitle')
             self.assertEqual([e for e in r.marks if e.at > title and not e.shown], [])
 
-    def test_when_nothing_helps_every_edit_goes_out_and_is_listed(self) -> None:
+    def test_when_no_mark_compiles_every_edit_goes_out_and_is_listed(self) -> None:
         # The worst case: the file that is left is the new source, the definitions of the marks, and the list.
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0), mock.patch.object(repair.Repair, 'culprit', lambda *a: None):
-            r, _ = poisoned(Path(t), 4)
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0):
+            r, _ = poisoned(Path(t), 4, 1)
             pipeline.build(r)
             self.assertEqual(r.errors, [])
             self.assertTrue((r.tex.d / 'marked.pdf').exists())
@@ -195,6 +198,19 @@ class Build(unittest.TestCase):
             self.assertNotEqual(*pages)
             self.assertEqual((r.errors, r.rounds, [e for e in r.marks if not e.shown]), ([], 1, []))
             self.assertIn('Changes', (r.tex.d / 'marked.tex').read_text().partition('The end.')[2])
+
+    def test_a_number_that_equals_its_page_is_still_compared(self) -> None:
+        # One problem on each page. The deleted one is longer than a page, so with its mark every later problem has a number
+        # and a page too high by one. Taken for a count of pages, that passed without a word.
+        head = '\\documentclass{article}\n\\newcounter{problem}\n\\newcommand{\\problem}{\\refstepcounter{problem}\\textbf{Problem \\theproblem.} }\n\\begin{document}\n'
+        body = [f'\\problem\\label{{p:{k}}} Find the value of {k}.\n\n' for k in 'abcd']
+        long = '\\problem ' + 'Many words of a problem that goes out. ' * 130 + '\n\n'
+        new = head + '\\newpage\n'.join(body) + '\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), new.replace(body[1], long + body[1]), new)
+            clean, now = (labels(r.tex.d / f'{x}.aux') for x in ('clean', 'marked'))
+            self.assertEqual([n for n, page in clean.values() if n == page], ['1', '2', '3', '4'])
+            self.assertEqual({k: n for k, (n, _) in now.items()}, {k: n for k, (n, _) in clean.items()})
 
     def test_old_numbers_where_a_package_reads_five_entries(self) -> None:
         # kotex has a reading of labels of its own, which wants the five entries that LaTeX writes (2603.01381).

@@ -27,8 +27,9 @@ does on papers it was improved on. So is the third set since that run: version 0
 - TeX may call three programs on a source, to convert `.eps` pictures, to colour code and to find files (`tex.PROGRAMS`).
   Until 2026-12-27 it might call none, and a paper with such a picture was left out. One paper of the first set, 2603.03498, came in with
   this change.
-- A label whose number is its own page in both files counts the pages, and is not compared, since 2026-12-27. Of the 71
-  papers one has such a label, 2603.01463.
+- A label that no `\label` in the source writes, and whose number is its own page in both files, counts the pages and is
+  not compared, since 2026-12-27. Compared without this exception, the 71 papers have one label with another number: the
+  `TotPages` of 2603.01463.
 - A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of
   27 of the 51 papers were printed as question marks. No count changed with it.
 
@@ -66,16 +67,15 @@ paper.
   |---|---|---|---|
   | first | 0.4% | 13.0% | 1.3% |
   | second | 0.3% | 3.6% | 0.7% |
-  | third | 0.8% | 32.6% | 5.3% |
+  | third | 0.8% | 30.8% | 5.0% |
 
   Two papers do not pass. Most of what 2603.03498 does not show is the old form of TikZ pictures and algorithms, and most
-  of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 125 rounds for the
-  52 papers of the first two sets and gives up 25 of 27,994 edits. For the 19 of the third set it takes 118 in place of
-  265, and gives up 77 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. One paper of the 71 shows
-  less than before: in 2603.04190 one more deleted formula is only listed. 1727 formulas are marked in parts, and each
-  gives its old formula back. The new source comes back from all 71. The words differ by 705 of 457,418. The list of
-  changes is at the end of 69 of the 71 PDFs. 2603.02459 and 2603.04190 have it only in `changes.md`, although the
-  line "lists in the PDF" of their run counts it: that line looks at the marked source.
+  of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 109 rounds for the
+  52 papers of the first two sets, 140 before, and gives up 23 of 27,994 edits. For the 19 of the third set it takes 101 in
+  place of 265, and gives up 63 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
+  worse than with version 0.1.0. 1727 formulas are marked in parts, and each gives its old formula back. The new source
+  comes back from all 71. The words differ by 705 of 457,418. The list of changes is at the end of 69 of the 71 PDFs:
+  2603.02459 and 2603.04190 have it only in `changes.md`.
 - **A pass does not look at the page.** 2603.02474 passes, and five columns of a table that its marks made wider are off
   the page. 2603.01367 passes, and its references print "Section A" for "Appendix A". Both were found on 2026-12-27 by a
   comparison of the printed words, which is not part of the evaluation yet (`docs/roadmap.md`, § *Checks in every run*).
@@ -84,8 +84,8 @@ Two more checks on these papers, both of 2026-12-27, with their output kept outs
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:
 
 - `bench/visible.py` reads the marked PDFs of the three sets back. Of 6,299 marked passages of plain words with 12 letters
-  or more, 6,190 are printed in the colour of their mark. 23 are printed in another colour, most of them addresses that
-  the class sets from its own store. The other 86 were not found on the page and were not looked at one by one. An
+  or more, 6,188 are printed in the colour of their mark. 23 are printed in another colour, most of them addresses that
+  the class sets from its own store. The other 88 were not found on the page and were not looked at one by one. An
   earlier count, 12,061 of 12,138, took in the list at the end, which repeats the changes in their colours.
 - `bench/damage.py` cuts each of the 59 prepared sources at random places, 12 times, and compares the damaged copy with
   the source both ways. The 1416 pairs give no exception, and the new source comes back from every one.

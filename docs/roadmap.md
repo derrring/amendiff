@@ -51,6 +51,9 @@ sample on which the checks are tried.
   `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
 - **An added block has no place in the list.** A code listing or a TikZ picture that changed is coloured whole, and its
   old form is listed as deleted, but no entry says on which page it stands (`report.Quotes.text()`).
+- **Slides with many faults take long.** TeX reports an error in a frame at its end, where no edit stands, so each frame is
+  sifted by itself. A made-up deck of 40 slides, with new columns in 28 of them, took ten minutes where version 0.1.0 took
+  one, and it keeps 316 of 353 marks where that kept 195 (2026-12-27).
 - **Documents other than papers are not measured.** The 58 prepared sources of the evaluation all have a class for
   articles, and `tests/made.py` makes up papers only. A made-up book and a letter came out right on 2026-12-27.
 - **Names of the work files.** The work folder is searched before the folder of the document, so a picture named like

@@ -104,7 +104,7 @@ def one(paper: str) -> dict[str, Any]:
 
     pipeline.build(r)
     final = r.errors
-    wrong_numbers = tex.wrong_labels(tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux'))
+    wrong_numbers = tex.wrong_labels(tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux'), new)
     changes = d / 'changes.md'
     res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
     res['list in the PDF'] = 'bfseries Changes}' in (d / 'marked.tex').read_text(errors='replace')
