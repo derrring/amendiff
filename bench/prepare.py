@@ -1,7 +1,7 @@
 """Unpack a downloaded paper and find the main file of each version.
 
 sources() raises ValueError for a paper that the rules of docs/evaluation.md leave out. The sources are other people's
-files: they are unpacked with the 'data' filter of tarfile, and amentex compiles them with -no-shell-escape.
+files: they are unpacked with the 'data' filter of tarfile, and TeX may call only the two programs of tex.PROGRAMS on them.
 """
 from __future__ import annotations
 

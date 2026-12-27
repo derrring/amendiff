@@ -72,6 +72,25 @@ class Build(unittest.TestCase):
             r = marked(Path(t), old, old.replace('old', 'new'))
             self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace'))
 
+    @unittest.skipUnless(shutil.which('gs'), 'needs Ghostscript')
+    def test_eps_pictures_are_converted_in_the_work_folder(self) -> None:
+        # pdfTeX calls a program for them, which writes beside the picture by default. Two pictures of one name must not
+        # become one, and a setting in the document must not lead the program back.
+        eps = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 {0} {0}\n0 0 moveto {0} {0} lineto stroke\nshowpage\n%%EOF\n'
+        for name in ('pdflatex', 'lualatex'):
+            if not shutil.which(name):
+                continue
+            old = ('\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage[outdir=./]{epstopdf}\n\\begin{document}\nAn old text. \\includegraphics{a/line}\n'
+                   '\\includegraphics{b/line.eps}\n\\end{document}\n')
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                for folder, size in (('a', '30'), ('b', '60')):
+                    (Path(t) / folder).mkdir()
+                    (Path(t) / folder / 'line.eps').write_text(eps.replace('{0}', size))
+                r = marked(Path(t), old, old.replace('old', 'new'), engine=name)
+                self.assertEqual(r.errors, [])
+                self.assertEqual(sorted(str(p.relative_to(t)) for p in Path(t).rglob('*') if 'work' not in p.parts), ['a', 'a/line.eps', 'b', 'b/line.eps', 'new.tex', 'old.tex'])
+                self.assertEqual(len(list(r.tex.d.glob('line-*.pdf'))), 2)
+
     def test_the_search_paths_of_the_user_hold(self) -> None:
         # Without its package the document does not compile, and without the other two files its citation is a question
         # mark. The style is the smallest that writes a bibliography.

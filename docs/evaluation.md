@@ -22,7 +22,8 @@ before is the first run on the second set, where 16 of 18 passed.
 - The work was to go on only if at least 30 of the first 33 passed.
 - A set that the engine has been improved on is development data. A decision to publish rests on papers not looked at
   before.
-- Sources are compiled with `-no-shell-escape`.
+- TeX may call two programs on a source, to convert `.eps` pictures and to colour code (`tex.PROGRAMS`). Until 2026-12-27
+  it might call none, and a paper with such a picture was left out.
 - A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of
   27 of the 51 papers were printed as question marks. No count changed with it.
 

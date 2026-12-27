@@ -15,6 +15,14 @@ from .reader import BODY, Failure, without_comments
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
 CARRIED = ('aux', 'toc', 'lof', 'lot', 'out', 'bbl')  # what a run reads back of the run before it
 LIMIT = 90  # seconds for one run, unless the document is known to need more
+# The programs that TeX may call. They convert an .eps picture and colour the code of minted, and are among those that TeX
+# Live allows by default. Neither writes outside the work folder: minted asks TeX for it, and EPS says so to the other.
+PROGRAMS = 'repstopdf,latexminted'
+# Read by the package that calls repstopdf. A converted picture goes to the work folder, under a name made from its path,
+# and what a document says about either is not heard.
+EPS = r'''\epstopdfsetup{outdir=%s/,suffix=-\pdf@mdfivesum{\SourceFile}}
+\define@key{ETE}{outdir}{}\define@key{ETE}{suffix}{}
+'''
 ENGINES = {'pdflatex': 'pdfTeX', 'xelatex': 'XeTeX', 'lualatex': 'Lua(?:HB)?TeX'}  # and what each calls itself in a log
 # What a preamble loads that pdfLaTeX does not have, or, with ctex, has only on some systems. XeLaTeX is taken for what
 # works with both other engines.
@@ -59,12 +67,13 @@ class Tex:
         folders = os.pathsep.join(['.', *(str(x) for x in also), ''])
         paths = {name: first + os.environ.get(name, '') for name, first in (('TEXINPUTS', folders), ('BIBINPUTS', f'{d}{os.pathsep}{folders}'), ('BSTINPUTS', folders))}
         # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT.
-        self.env = dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(d))
+        self.env = dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(d), shell_escape_commands=PROGRAMS)
+        (d / 'epstopdf.cfg').write_text(EPS % d)
 
     def run(self, job: str, draft: bool = False, halt: bool = False, synctex: bool = False) -> list[Error]:
         """The errors of one run; [] when it ended without any. draft: no PDF is written. halt: the run ends at the first
         error. synctex: the places of the lines are written too, for pages()."""
-        how = ['-no-shell-escape', '-file-line-error', '-interaction=nonstopmode', f'-output-directory={self.d}']
+        how = ['-shell-restricted', '-file-line-error', '-interaction=nonstopmode', f'-output-directory={self.d}']
         how += ['-no-pdf' if self.engine == 'xelatex' else '-draftmode'] * draft + ['-halt-on-error'] * halt + ['-synctex=1'] * synctex
         command = [self.engine, *how, str(self.d / f'{job}.tex')]
         started = time.monotonic()

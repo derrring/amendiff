@@ -48,10 +48,6 @@ knows the macros of the document than before it.
 - **An option after a command that takes no argument.** `\pagebreak[3]` and `\linebreak[4]` are read as the command
   and the three words `[`, `3`, `]`, so a changed option would get a mark where TeX wants a number (checked on
   2026-12-27). Such commands need an entry in `OPTION_ONLY` of `reader.py`.
-- **Pictures in `.eps` under pdfLaTeX.** pdfTeX converts them by a program that it calls, and amentex forbids it to call
-  any (`-no-shell-escape`), so a document with such a picture is refused as one that does not compile. 2603.03498 is left
-  out of the evaluation for this. TeX Live allows this program by default (`-shell-restricted`). Not decided: whether
-  amentex does too, or converts the picture itself.
 - **A deleted citation under `biblatex` prints its key.** The old number is read from `\bibcite` in the `.aux` file, which
   `biblatex` does not write; its label is in the `.bbl` file. In the list such a citation is `[?]`. In 2603.04365 this
   concerns 17 citations.
