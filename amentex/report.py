@@ -100,6 +100,8 @@ class Quotes:
 
 
 Entry = tuple[str, str, list[tuple[str, str]], int]
+# A bookmark of the list, for hyperref, beside those of the highest headings. The printed contents stay those of the document.
+BOOKMARK = '\\ifdefined\\pdfbookmark\\pdfbookmark[-1]{Changes}{TCchanges}\\fi'
 
 
 def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
@@ -155,7 +157,7 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
 def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to: Path, plain: bool = False) -> str:
     """Writes the list as Markdown, and returns it as LaTeX for the end of the marked file; plain: with words only."""
     word = {'del': 'deleted', 'add': 'added'}
-    text, tex = ['# Changes', ''], ['\n\\clearpage\\par\\noindent{\\large\\bfseries Changes}\\par\\medskip\n{\\small\\raggedright\n']
+    text, tex = ['# Changes', ''], ['\n\\clearpage' + BOOKMARK + '\\par\\noindent{\\large\\bfseries Changes}\\par\\medskip\n{\\small\\raggedright\n']
     for where, page, items, more in found:
         tail = f' (and {more} more)' if more else ''
         said: list[str] = []
@@ -198,7 +200,7 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
         tail = write_list(listed, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
         if not tex.run('marked') and labels(d / 'marked.aux') == good:
-            return []
+            return tex.run('marked') if (d / 'marked.out').exists() else []  # a bookmark shows in the run after its own
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')
     return tex.run('marked')

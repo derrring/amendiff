@@ -61,6 +61,15 @@ class Build(unittest.TestCase):
             self.assertIn('formula (1): added "$= 1 + 4 + \\dots + n^2$"', listed)
             self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
 
+    def test_the_list_has_a_bookmark_and_no_line_in_the_contents(self) -> None:
+        old = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\tableofcontents\n\\part{One}\n\\section{First}\nThe old text.\n'
+               '\\subsection{Second}\nMore text.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('old', 'new'))
+            shown = subprocess.run(['mutool', 'show', r.tex.d / 'marked.pdf', 'outline'], capture_output=True, text=True, check=True).stdout.splitlines()
+            self.assertEqual([(x.count('\t'), x.split('"')[1]) for x in shown], [(2, 'I One'), (3, 'First'), (4, 'Second'), (2, 'Changes')])
+            self.assertNotIn('Changes', (r.tex.d / 'marked.toc').read_text())
+
     def test_every_engine_gives_the_same_marks(self) -> None:
         levels = {}
         for name in ENGINES:
