@@ -74,7 +74,11 @@ the scanners, and `\chapter` began a block for the list of changes and not for t
 A command at `\` is read by the first of thirteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
 definition, a conditional, a command with arguments, and so on. Each form is a method that returns the position after
 what it read, or 0 when the command is not of its kind. A command that is in no table is read by its looks: its
-argument is running text when it holds several words with blanks between them, and one atom otherwise.
+argument is running text when it holds several words with blanks between them, and one atom otherwise. The first
+braced argument of an environment that is in no table is read the same way.
+
+In a `beamer` document, and only there, an overlay specification such as `<3->` belongs to the command or the
+`\begin{...}` before it, and the titles of frames and blocks are text.
 
 What the reader does not understand becomes a single character and never an error. A wrong reading therefore does not
 fail. It gives a mark at a place where TeX does not accept one, the repair takes the mark out, and the paper still

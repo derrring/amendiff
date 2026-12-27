@@ -18,6 +18,7 @@ PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfig
 
 # Commands whose last argument is running text, with the number of arguments before it.
 TEXT = dict.fromkeys('part chapter section subsection subsubsection paragraph subparagraph caption footnote footnotetext emph textbf textit textsl textsc textrm textsf texttt textup textmd textnormal underline uline title author date thanks address email institute abstract keywords subtitle mbox centerline text uppercase MakeUppercase captionof'.split(), 0)
+TEXT |= dict.fromkeys('frametitle framesubtitle only uncover visible invisible onslide alert structure'.split(), 0)  # of beamer
 TEXT |= {'textcolor': 1, 'parbox': 1, 'multicolumn': 2, 'multirow': 2, 'colorbox': 1, 'fcolorbox': 2, 'captionof': 1, 'scalebox': 1, 'raisebox': 1, 'rotatebox': 1, 'resizebox': 2, 'hyperref': 0}
 # Commands that print nothing themselves, with the number of arguments that belong to them.
 HIDDEN = dict.fromkeys('noindent indent par newpage clearpage cleardoublepage pagebreak nopagebreak linebreak nolinebreak newline smallskip medskip bigskip vfill hfill centering raggedright raggedleft maketitle tableofcontents appendix qed qedhere bf it em rm sf tt sc sl bfseries itshape rmfamily sffamily ttfamily scshape upshape mdseries normalfont normalsize small footnotesize scriptsize tiny large Large LARGE huge Huge hline toprule midrule bottomrule endhead endfirsthead endfoot endlastfoot nonumber notag allowdisplaybreaks sloppy fussy protect relax bgroup egroup begingroup endgroup frontmatter mainmatter backmatter newblock and AND And makeatletter makeatother onecolumn twocolumn doublespacing singlespacing onehalfspacing printbibliography phantomsection selectfont strut leavevmode ignorespaces unskip displaystyle fi else undefined balance flushbottom raggedbottom startpage'.split(), 0)
@@ -29,6 +30,10 @@ GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
 OPTION_ONLY = {'addlinespace'}  # HIDDEN commands without an argument whose option belongs to them
 KEYS = {'href': 2, 'crefrange': 2, 'Crefrange': 2}  # REFERENCE commands with more than one argument
 ADDRESS = {'url', 'href'}  # their first argument is an address, in which a percent sign is a character
+TITLED_ENV = {'frame', 'block', 'alertblock', 'exampleblock'}  # their first argument is a title, which is text
+# What beamer writes after a command, \\item or \\begin{...} to say on which slides it shows: <2->, <1,3>, <alert@2>.
+OVERLAY = re.compile(r'<[\w\s@:|,+.*()-]*>')
+BEAMER = re.compile(r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{beamer\}|\\usepackage\s*(?:\[[^\]]*\])?\s*\{beamerarticle\}')
 NOT_PLAIN = {'csname', 'input', 'item', 'bibitem', 'document'}  # \\x ... \\endx is no environment for these
 LENGTH = re.compile(r'\s*=?\s*-?[\d.]*\s*(?:\\[A-Za-z]+|[a-z]{2})(?:\s*(?:plus|minus)\s*-?[\d.]+\s*[a-z]{2,5})*')
 DEFINE = re.compile(r'(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand|DeclarePairedDelimiter\w*|[egx]?def|let|newenvironment|renewenvironment|newcounter|newlength|newif')
@@ -143,6 +148,8 @@ class Reader:
 
     def __init__(self, text: str) -> None:
         self.s, self.atoms, self.places, self.par = text, [], 0, True
+        body = BODY.search(text)
+        self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
         # Environments written as \\proof ... \\endproof.
         self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(r'\\%s(?![A-Za-z])' % x, text)} - NOT_PLAIN
 
@@ -216,7 +223,13 @@ class Reader:
         name, after = m[1] or m[2], m.end()
         if m[2]:
             return self.symbol(name, i, after, end, place, flow)
+        after = self.overlay(after, end)
         return next(j for form in FORMS if (j := form(self, name, i, after, end, place, flow)))
+
+    def overlay(self, i: int, end: int) -> int:
+        """The position after an overlay specification at i, or i."""
+        m = OVERLAY.match(self.s, i, end) if self.overlays else None
+        return m.end() if m else i
 
     def symbol(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
         r"""A backslash before a character that is no letter: \( and \[ open a formula, \\ ends a line, \% is a character."""
@@ -394,12 +407,20 @@ class Reader:
                     inner = plain(re.sub(r'^\{\d+\}', '', s[j:stop - len(name) - 6]))
                     self.add('display' if bare in MATH_ENV else 'block', i, stop, place, flow, inner)
                 return stop
+        j = self.overlay(j, end)
         if bare in CELL_ENV:
             found, inner_flow = self.groups(j, CELL_ENV[bare]), 'cell'
         else:
             found, inner_flow = self.groups(j, ENV_ARGS.get(bare, 1)), flow
         title = next((g for g in found if s[g[0]] == '['), None)
-        if title and bare not in PLAIN_OPTION and bare not in CELL_ENV and '=' not in s[title[0]:title[1]] and weigh(s[title[0]:title[1]]) > 2:
+        # The argument of an environment that no table knows is read by its looks, as that of an unknown command is.
+        first = next((g for g in found if s[g[0]] == '{'), None)
+        if first and (bare in TITLED_ENV or bare not in ENV_ARGS and bare not in CELL_ENV and self.is_text(first)):
+            self.add('struct', i, first[0] + 1, place, flow, f'\\begin{{{name}}}{{', 0)
+            self.inside(first[0] + 1, first[1] - 1, 'arg')
+            self.add('struct', first[1] - 1, first[1], place, flow)
+            j = first[1]
+        elif title and bare not in PLAIN_OPTION and bare not in CELL_ENV and '=' not in s[title[0]:title[1]] and weigh(s[title[0]:title[1]]) > 2:
             self.add('struct', i, title[0] + 1, place, flow, f'\\begin{{{name}}}[', 0)
             self.inside(title[0] + 1, title[1] - 1, 'arg')
             self.add('struct', title[1] - 1, title[1], place, flow)

@@ -10,7 +10,7 @@ from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 from .engine import CALL, Edit, Missing, Names, blocks
-from .reader import COMMENT, HEADING, HEADINGS, INLINE, Atom, Reader, group_end, read
+from .reader import COMMENT, HEADING, HEADINGS, INLINE, OVERLAY, Atom, Reader, group_end, read
 from .tex import Error, Tex, labels, pages
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -151,7 +151,7 @@ def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to
         shown = ' '.join({'del': '\\TCdel{%s}', 'add': '\\TCadd{%s}', 'formula': '%s'}[kind] % q for kind, q in items)
         tex.append(f'\\par\\noindent {where}{f" (here p. {page})" if page else ""}: {shown}{tail}\n')
     # An \item is listed only when its text has no mark either.
-    lost = [(x.kind, x.text) for x in missing if not re.fullmatch(r'\\item\s*', x.text)] + [(k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
+    lost = [(x.kind, x.text) for x in missing if not re.fullmatch(r'\\item(?:' + OVERLAY.pattern + r')?\s*', x.text)] + [(k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
     if lost:
         text += ['', '## Not marked in the PDF', ''] + [f'- {word[k]}: `{" ".join(s.split())[:90]}`' for k, s in lost]
         tex.append(f'\\par\\medskip\\noindent Changes that are not marked here: {len(lost)}; they are in the separate list.\n')

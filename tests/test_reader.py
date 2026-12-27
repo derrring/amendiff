@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from amentex import engine  # noqa: E402
-from amentex.reader import Atom, Reader, plain  # noqa: E402
+from amentex.reader import Atom, Reader, plain, read  # noqa: E402
 
 
 def atoms(source: str) -> list[Atom]:
@@ -72,6 +72,27 @@ class Reading(unittest.TestCase):
         new = old.replace('first', 'second').replace('\\begin{figure}\\caption{A box.}\\end{figure}\n', '')
         marks, _, _ = engine.compare(old, new)
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'first', ''), ('add', '', 'second'), ('del', 'A box.', '')])
+
+    def test_an_overlay_specification_belongs_to_its_command(self) -> None:
+        # beamer writes \\item<3-> for an item that shows from the third slide on. Read as words, the specification of an
+        # added item went inside the mark: it was printed, and the item showed on every slide (made-up slides, 2026-12-27).
+        slides = ('\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}<1-2>{A title}\n\\begin{itemize}\n\\item<3-> A point.\n'
+                  '\\end{itemize}\n\\end{frame}\n\\end{document}\n')
+        got = [slides[a.start:a.end] for a in read(slides)[0]]
+        self.assertIn('\\item<3->', got)
+        self.assertIn('\\begin{frame}<1-2>{', got)
+        self.assertNotIn('<', got)
+        # Only beamer has them: in another class the same characters are text.
+        article = slides.replace('{beamer}', '{article}')
+        self.assertIn('<', [article[a.start:a.end] for a in read(article)[0]])
+
+    def test_the_title_of_a_frame_is_compared(self) -> None:
+        # The braced group after \\begin{frame} was taken as an argument and left out of the comparison, so a changed
+        # title was neither marked nor listed (made-up slides, 2026-12-27).
+        old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Results}\nSome text.\n\\end{frame}\n\\end{document}\n'
+        marks, missing, _ = engine.compare(old, old.replace('{Results}', '{Main Results}'))
+        self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('add', '', 'Main')])
+        self.assertEqual(missing, [])
 
 
 if __name__ == '__main__':

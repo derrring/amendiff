@@ -20,15 +20,12 @@ are easier to build on a reader that knows the macros of the document than befor
 
 ## Open work on what exists
 
-- **A changed argument of `\begin{...}` is neither marked nor listed.** For an environment outside the tables of the
-  reader, a braced group that follows `\begin{name}` directly is taken as its argument and left out of the comparison.
-  When it is text, as the title in `\begin{frame}{...}` and `\begin{block}{...}` of `beamer` or in
-  `\begin{proof}{Proof of ...}`, a change in it does not show at all (tried 2026-12-27). A group after a blank or a
-  line end is read as text and compared. Such a group has to be read by its looks, as the argument of an unknown
-  command is, and the titles of `beamer` need entries.
-- **Overlay specifications of `beamer`.** `<3->` after `\item`, a command or `\begin{...}` is read as words. An added
-  `\item<3->` has the specification inside the mark, so the item shows on every slide and prints `<3->` (made-up
-  slides, 2026-12-27).
+- **A changed argument of `\begin{...}` that is not text is neither marked nor listed.** For an environment outside
+  the tables of the reader, a braced group that follows `\begin{name}` directly is its argument. It is compared when it
+  reads as running text, and for the titles of `beamer`. A width, a placement or a short title in a group of its own
+  is left out, and a change in it does not show at all: `\begin{minipage}{0.4\textwidth}`, `\begin{figure}[ht]` and
+  `\begin{center}{\Large Old Title Here}` (tried 2026-12-27). Not decided: whether such a change goes to the list of
+  what is not marked.
 - **Documents other than papers are not measured.** The 58 prepared sources of the evaluation all have a class for
   articles, and `tests/made.py` makes up papers only. A made-up book and a letter came out right on 2026-12-27.
 - **Names of the work files.** The work folder is searched before the folder of the document, so a picture named like
