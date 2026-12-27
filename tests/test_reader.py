@@ -145,12 +145,17 @@ class Reading(unittest.TestCase):
                          ('\\begin{ccode}\nx = old\n\\end{ccode}', '\\begin{ccode}\nx = new\n\\end{ccode}'),
                          ('\\verb|%d|', '\\verb|%s|'), ('\\lstinline{%d}', '\\lstinline{%s}'),
                          ('\\lstinline[language=C]|%d|', '\\lstinline[language=C]|%s|'), ('\\mintinline{c}{%d}', '\\mintinline{c}{%s}'),
-                         ('\\Verb|%d|', '\\Verb|%s|'), ('\\mint[linenos]{c}|%d|', '\\mint[linenos]{c}|%s|')):
+                         ('\\Verb|%d|', '\\Verb|%s|')):
             page = f'\\documentclass{{article}}\n\\lstnewenvironment{{python}}{{}}{{}}\n\\newminted{{c}}{{}}\n\\begin{{document}}\nCode: {old} and more.\n\\end{{document}}\n'
             marks, missing, _ = engine.compare(page, page.replace(old, new))
             # The code is marked or listed whole: a mark inside it would be printed as code.
             self.assertEqual([e.come for e in marks if e.come], [new])
             self.assertEqual([e.gone.removeprefix('\\mbox{').removesuffix('}') if e.gone.startswith('\\mbox') else e.gone for e in marks if e.gone] + [x.text for x in missing], [old])
+
+    def test_the_name_of_a_method_is_no_code(self) -> None:
+        # \\mint of minted was read as code, and a paper had it as the name of its method: all up to the next comma was
+        # one piece (review of 2026-12-27).
+        self.assertEqual(texts('We present \\mint, which learns, and more')[2:6], ['\\mint', ',', 'which', 'learns'])
 
     def test_chinese_and_japanese_are_compared_by_character(self) -> None:
         # They are written without blanks. Read as one word, a clause in which two characters changed was deleted and

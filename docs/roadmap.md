@@ -26,6 +26,9 @@ knows the macros of the document than before it.
 - **A command around text that stayed is not compared.** With `\section` that became `\subsection`, `\textbf` that became
   `\emph`, or `equation` that became `equation*`, amentex says that there are no changes. Headings of 2603.03943 and
   2603.04104 are such cases (found by the review of 2026-12-27). `struct` atoms in `Marker.addition()` and `deletion()`.
+- **Text in `<...>` right after a command is lost on slides.** In a `beamer` document `\hfill<name@example.org>` is read as an
+  overlay, and a change in it is neither marked nor listed. After a blank it is text, also in `\only <2>{...}` and
+  `\begin{block} <2>{...}`, where `beamer` takes an overlay (review of 2026-12-27).
 - **Some environments for code are read as text**, and the marks are printed as code: those that a package of the author
   defines, and those that a document defines with `\newenvironment` around `Verbatim` or `verbatim` (seen on 2026-12-27).
   `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
@@ -130,12 +133,22 @@ What CTAN and TeX Live ask of a package with a script was read on 2026-12-27 fro
 |---|---|
 | A free licence, stated in the README. CTAN's list has the LPPL, the MIT and BSD licences, Apache 2.0 and the GPL family | met: MIT |
 | One archive with every file in a directory named after the package, a `README.md` in English, and no file that can be generated from another | to do at a release |
-| Documentation beyond the README as a PDF, with its source | `docs/` is Markdown; a manual in LaTeX is to write |
+| Documentation beyond the README as a PDF, with its source | `docs/` is Markdown; a manual in LaTeX is to write, see below |
 | A Unix man page, and `--help` and `--version` that do something reasonable | both exist; there is no man page |
 | The runnable script itself in the upload, with no step such as `setup.py`, and `#!/usr/bin/env` in its first line | to do: a script `amentex` |
 | A script that finds its own files from where it is installed, which is `texmf-dist/scripts/amentex/` behind a link in `bin/` | to do in that script |
 | Auxiliary files with the name of the package as a prefix | the modules are `reader.py`, `engine.py` and so on |
 | As few modules beyond the language's own as possible | met: the standard library only |
+
+**The manual** (planned 2026-12-27, for the release on CTAN and not for 0.1). The class is `ltxdoc`, which puts the name
+of a command in the margin beside its description, as the manuals of most packages have it. It works for a plain `.tex`
+file: the `.dtx` format, which joins the code of a package with its description, is for LaTeX code and does not concern a
+Python tool. `\NewDocElement` of the package `doc` makes a `\DescribeOption` for the options of the command line; `--` in
+the margin has to be kept from becoming a dash. The examples use `tcolorbox`: the old source, the new one, and the marked
+result.
+
+The examples are our own, since the papers of the evaluation belong to their authors. Beside `examples/` there are to be
+one of slides, one with code and one in Chinese. Each runs as a test, so that the manual shows what the tool does.
 
 TeX Live provides Perl and texlua, on Windows too. For Python its page says that it is up to the users to install
 what is needed, so on Windows amentex needs a Python that the user installed. `latexpand`, which amentex calls, is a

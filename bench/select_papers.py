@@ -1,12 +1,14 @@
-"""Take papers with a second version from each of four arXiv categories, in listing order.
+"""Take papers with a second version from each of some arXiv categories, in listing order.
 
-select_papers.py wrote papers.json, the first ten of each. select_papers.py 10 5 fresh.json wrote the five after those.
+select_papers.py wrote papers.json, the first ten of each of four categories. select_papers.py 10 5 fresh.json wrote the
+five after those. release.json has the first two of each of ten others:
+select_papers.py 0 2 release.json cs.LG cs.CL cs.LO astro-ph.GA hep-th physics.flu-dyn quant-ph stat.ME econ.TH math.CO
 """
 import urllib.request,urllib.parse,re,sys,time,json
 from pathlib import Path
 SKIP,COUNT,FILE=(int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]) if len(sys.argv)>1 else (0,10,'papers.json')
 out=[]
-for cat in ('math.NA','math.AP','math.OC','math.PR'):
+for cat in sys.argv[4:] or ('math.NA','math.AP','math.OC','math.PR'):
     q=urllib.parse.urlencode({'search_query':f'cat:{cat} AND submittedDate:[202603020000 TO 202603130000]','max_results':200,'sortBy':'submittedDate','sortOrder':'ascending'})
     for t in range(3):
         try: x=urllib.request.urlopen(urllib.request.Request('https://export.arxiv.org/api/query?'+q,headers={'User-Agent':'python-urllib'}),timeout=40).read().decode(); break

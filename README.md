@@ -60,14 +60,15 @@ worked on.
 
 Wrong without a message:
 
-- **The bibliography is not compared.** An entry that changed in the `.bib` file is not noticed.
+- **The bibliography is not compared** when it comes from a `.bib` file. One that is written in the document is.
 - **Commands around text that stayed** are not compared: a `\section` that became a `\subsection`, `\textbf` that became
   `\emph`, an `equation` that lost its number, a changed colour or space.
 - A changed picture whose file kept its name is not noticed, and neither is a change in the preamble other than the
   title, the authors and the date.
 - In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of
   `listings`, `minted`, `fancyvrb`, `alltt`, `tcolorbox` and `showexpl`, and those that the document defines with a
-  command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own.
+  command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own,
+  and in a line of text neither `\mint` nor the characters of `\MakeShortVerb`.
 
 Shown less well than one would like:
 

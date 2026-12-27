@@ -28,7 +28,7 @@ HIDDEN |= dict.fromkeys('label vspace hspace input include bibliography bibliogr
 HIDDEN |= {'markboth': 2, 'addcontentsline': 3, 'setcounter': 2, 'addtocounter': 2, 'setlength': 2, 'addtolength': 2, 'specialrule': 3, 'fontsize': 2, 'counterwithin': 2, 'numberwithin': 2, 'crefname': 3, 'Crefname': 3, 'newtheorem': 2, 'pdfbookmark': 2, 'addlinespace': 0}
 # Environments for code that a document defines. \\newminted{c}{...} defines ccode, unless a name in brackets comes first.
 CODE_DEFINED = re.compile(r'\\(?:lstnewenvironment|(?:Define|Custom)VerbatimEnvironment|(?:re)?newtcblisting|(?:New|Declare)TCBListing)\s*(?:\[[^\]]*\])?\s*\{([^{}*]+)\*?\}|\\newminted\s*(?:\[([^][]+)\]|\{([^{}]+)\})')
-VERBATIM = {'verb', 'Verb', 'lstinline', 'mintinline', 'mint'}  # code in a line, between two equal characters or in braces
+VERBATIM = {'verb', 'Verb', 'lstinline', 'mintinline'}  # code in a line, between two equal characters or in braces
 LENGTHS = {'vskip', 'hskip', 'kern', 'lower', 'raise'}  # a length follows, without braces
 GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
 OPTION_ONLY = {'addlinespace'}  # HIDDEN commands without an argument whose option belongs to them
@@ -311,7 +311,7 @@ class Reader:
         s, j = self.s, after
         if name != 'verb':
             j = past(r'(?:\[[^\]]*\])?', s, j, end)
-        if name.startswith('mint') and s.startswith('{', j):
+        if name == 'mintinline' and s.startswith('{', j):
             j = group_end(s, j)
         if not 0 < j < end:
             return 0
