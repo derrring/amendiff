@@ -21,9 +21,11 @@ writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`.
   marked is listed under *Not marked in the PDF*.
 - `--only-new` marks what is new and leaves out what was deleted.
 
-The new version has to compile by itself, with pdfLaTeX. A `.bbl` file beside each main file is used. TeX runs in
-the folder of each file and writes only to a temporary one. Needs Python 3.12 or later with no further packages, and a
-TeX Live with `pdflatex` and `latexpand`.
+The new version has to compile by itself. It is compiled with pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
+`% !TEX program = ...` in it names, or that wrote the `.log` file beside it, or that its packages need. `--engine`
+chooses one. A `.bbl` file beside each main file is used, and without one BibTeX or biber is run. TeX runs in the folder
+of each file and writes only to a temporary one. Needs Python 3.12 or later with no further packages, and a TeX Live
+with the engine and `latexpand`.
 
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
 worked on.
@@ -41,4 +43,5 @@ worked on.
 
 All 51 papers of the evaluation pass: the marked file compiles, every labelled number is right, and under a tenth of
 the change is not shown (0.9% and 0.7% over the two sets). The tool was improved on these papers. On the 18 of them
-that it had not seen before their first run, 16 passed. Only pdfLaTeX with BibTeX is supported.
+that it had not seen before their first run, 16 passed. All of these are written for pdfLaTeX. XeLaTeX and LuaLaTeX were
+tried on made-up papers only.

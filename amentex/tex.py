@@ -10,11 +10,33 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from .reader import BODY, Failure
+from .reader import BODY, Failure, without_comments
 
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
 CARRIED = ('aux', 'toc', 'lof', 'lot', 'out', 'bbl')  # what a run reads back of the run before it
 LIMIT = 90  # seconds for one run, unless the document is known to need more
+ENGINES = {'pdflatex': 'pdfTeX', 'xelatex': 'XeTeX', 'lualatex': 'Lua(?:HB)?TeX'}  # and what each calls itself in a log
+# What a preamble loads that pdfLaTeX does not have, or, with ctex, has only on some systems. XeLaTeX is taken for what
+# works with both other engines.
+ONLY_LUA = re.compile(r'\\directlua(?![A-Za-z])|\\documentclass\s*(?:\[[^\]]*\])?\s*\{ltj\w+\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:luacode|luatexja[\w-]*|lua-ul|luamplib)\b')
+NOT_PDF = re.compile(r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{ctex\w+\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:fontspec|unicode-math|polyglossia|mathspec|xeCJK|xltxtra|ctex)\b')
+
+
+def engine_of(source: str, main: Path) -> str:
+    """The engine that a document is written for: what its author names in a line such as % !TEX program = xelatex, else
+    what wrote the .log file beside its main file, else what its packages need, else pdfLaTeX."""
+    if m := re.search(r'(?im)^\s*%\s*!\s*TeX\s+(?:TS-)?program\s*=\s*(pdf|xe|lua)latex', source):
+        return m[1].lower() + 'latex'
+    log = main.with_suffix('.log')
+    if log.exists():
+        with log.open(errors='replace') as lines:
+            first = lines.readline()
+        for engine, name in ENGINES.items():
+            if re.match(f'This is {name}[, ]', first):
+                return engine
+    body = BODY.search(source)
+    head = without_comments(source[:body.start(1)] if body else source)
+    return 'lualatex' if ONLY_LUA.search(head) else 'xelatex' if NOT_PDF.search(head) else 'pdflatex'
 
 
 class Tex:
@@ -25,24 +47,28 @@ class Tex:
     `d`, and every file that a run writes goes there. `also` are further folders to find a file in.
     """
 
-    def __init__(self, d: Path, home: Path, also: Sequence[Path] = ()) -> None:
-        self.d, self.home = d, home
+    def __init__(self, d: Path, home: Path, also: Sequence[Path] = (), engine: str = 'pdflatex') -> None:
+        self.d, self.home, self.engine = d, home, engine
         self.limit: float = LIMIT
         self.took = 0.0  # seconds of the last run
         folders = os.pathsep.join(['.', *(str(x) for x in also), ''])  # the empty entry stands for the paths of the installation
-        self.env = dict(os.environ, max_print_line='10000', openout_any='p', TEXINPUTS=folders)
+        # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT. It reads the .bib file that biblatex writes
+        # for it into the work folder.
+        self.env = dict(os.environ, max_print_line='10000', openout_any='p', TEXINPUTS=folders, BIBINPUTS=f'{d}{os.pathsep}{folders}', BSTINPUTS=folders, TEXMFOUTPUT=str(d))
 
-    def run(self, job: str, *options: str, halt: bool = False) -> list[Error]:
-        """The errors of one run; [] when it ended without any."""
-        how = ['-no-shell-escape', '-file-line-error', '-interaction=nonstopmode', f'-output-directory={self.d}', *(['-halt-on-error', '-draftmode'] if halt else [])]
-        command = ['pdflatex', *how, *options, str(self.d / f'{job}.tex')]
+    def run(self, job: str, draft: bool = False, halt: bool = False, synctex: bool = False) -> list[Error]:
+        """The errors of one run; [] when it ended without any. draft: no PDF is written. halt: the run ends at the first
+        error. synctex: the places of the lines are written too, for pages()."""
+        how = ['-no-shell-escape', '-file-line-error', '-interaction=nonstopmode', f'-output-directory={self.d}']
+        how += ['-no-pdf' if self.engine == 'xelatex' else '-draftmode'] * draft + ['-halt-on-error'] * halt + ['-synctex=1'] * synctex
+        command = [self.engine, *how, str(self.d / f'{job}.tex')]
         started = time.monotonic()
         try:
             subprocess.run(command, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.limit, check=False)
         except subprocess.TimeoutExpired:
             return [('timeout', 0, 'timeout', '')]
         except FileNotFoundError:
-            raise Failure('pdflatex was not found; amentex needs a TeX installation') from None
+            raise Failure(f'{self.engine} was not found; amentex needs a TeX installation') from None
         self.took = time.monotonic() - started
         log = (self.d / f'{job}.log').read_text(errors='replace')
         lines = log.split('\n')
@@ -54,7 +80,25 @@ class Tex:
                 before = next((x[len(mark):] for x in lines[k + 1:k + 40] if x.startswith(mark)), '')
                 found.append((m[1], int(m[2]), m[3], before.removeprefix('...')))
         found = found or [('?', 0, x, '') for x in re.findall(r'^! (.*)', log, re.MULTILINE)]
-        return found or ([] if halt or '-draftmode' in options or 'Output written' in log else [('?', 0, 'no PDF', '')])
+        return found or ([] if draft or 'Output written' in log else [('?', 0, 'no PDF', '')])
+
+    def bibliography(self, job: str) -> bool:
+        """Runs biber or BibTeX when the first run of a job asked for one and the job has no .bbl file. Whether there is
+        a new .bbl file, which the next run reads."""
+        aux, bbl = self.d / f'{job}.aux', self.d / f'{job}.bbl'
+        if bbl.exists():
+            return False
+        if (self.d / f'{job}.bcf').exists():
+            command = ['biber', '--quiet', f'--output-directory={self.d}', str(self.d / job)]
+        elif aux.exists() and '\\bibdata{' in aux.read_text(errors='replace'):
+            command = ['bibtex', '-terse', str(self.d / job)]
+        else:
+            return False
+        try:
+            subprocess.run(command, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.limit, check=False)
+        except (subprocess.TimeoutExpired, FileNotFoundError):
+            return False
+        return bbl.exists()
 
     def start(self, job: str, like: str = 'clean') -> None:
         """Gives a job the auxiliary files of another one, so that its first run sets the contents, the references and the
@@ -81,8 +125,10 @@ def old_aux(tex: Tex, bbl: Path | None) -> str:
     shutil.copy(d / 'old.tex', d / 'before.tex')
     if bbl:
         shutil.copy(bbl, d / 'before.bbl')
-    for _ in range(2):
-        tex.run('before', '-draftmode')
+    tex.run('before', draft=True)
+    if tex.bibliography('before'):
+        tex.run('before', draft=True)
+    tex.run('before', draft=True)
     return (d / 'before.aux').read_text(errors='replace') if (d / 'before.aux').exists() else ''
 
 
@@ -97,7 +143,7 @@ def undefined(tex: Tex, old: str, new: str) -> frozenset[str]:
     tests = ''.join(f'\\@ifundefined{{{x}}}{{\\typeout{{TCUNDEFINED {x}}}}}{{}}%\n' for x in sorted(names | {control}))
     d = tex.d
     (d / 'probe.tex').write_text(f'{new[:body.end(1)]}\n\\makeatletter\n{tests}\\makeatother\n\\end{{document}}\n', errors='surrogateescape')
-    tex.run('probe', '-draftmode')
+    tex.run('probe', draft=True)
     found = set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', (d / 'probe.log').read_text(errors='replace')))
     return frozenset(found - {control}) if control in found else frozenset()
 

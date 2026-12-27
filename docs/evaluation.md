@@ -22,6 +22,8 @@ before is the first run on the second set, where 16 of 18 passed.
 - A set that the engine has been improved on is development data. A decision to publish rests on papers not looked at
   before.
 - Sources are compiled with `-no-shell-escape`.
+- A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of
+  27 of the 51 papers were printed as question marks. No count changed with it.
 
 ## Results
 
@@ -49,7 +51,7 @@ files named are in `bench/`, with a line per paper.
   | first | 0.5% | 7.4% | 0.9% |
   | second | 0.4% | 3.6% | 0.7% |
 
-  The repair takes 127 rounds for the 51 papers, 12 for the worst one, and gives up 18 of 27,130 edits. 1451 formulas
+  The repair takes 127 rounds for the 51 papers, 12 for the worst one, and gives up 18 of 27,131 edits. 1451 formulas
   are marked in parts, and each gives its old formula back. The new source comes back from all 51. The words differ by
   362 of 337,564. Every paper has its list of changes at the end of the PDF.
 

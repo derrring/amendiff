@@ -26,7 +26,7 @@ def main(paper: str, most: int = 12) -> None:
         full = engine.render(r.new, r.marks, r.extra)
         (r.tex.d / 'full.tex').write_text(full, errors='surrogateescape')
         r.tex.start('full')
-        found = r.tex.run('full', '-draftmode')
+        found = r.tex.run('full', draft=True)
     lines = full.split('\n')
     seen: set[tuple[str, int, str]] = set()
     for file, line, message, before in found:

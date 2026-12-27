@@ -11,7 +11,7 @@ MARKS = r'''\makeatletter
 \@ifpackageloaded{xcolor}{}{\RequirePackage{xcolor}}
 \@ifpackageloaded{ulem}{\normalem}{\RequirePackage[normalem]{ulem}}
 \definecolor{tcadd}{RGB}{38,96,164}\definecolor{tcdel}{RGB}{176,58,72}\colorlet{TCADD}{tcadd}\colorlet{TCDEL}{tcdel}
-\ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\def\TC@pdf#1{\pdfliteral{#1}}\fi
+\ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\ifdefined\pdfliteral\def\TC@pdf#1{\pdfliteral{#1}}\else\def\TC@pdf#1{\special{pdf:content #1}}\fi\fi
 \newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
 \newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple{2.4\p@}}\ULon}
 \protected\long\def\TCadd#1{{\color{tcadd}\TC@wavy{#1}}}

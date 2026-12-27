@@ -16,7 +16,7 @@ from . import engine
 from .reader import BODY, Failure
 from .repair import Repair, Step
 from .report import finish
-from .tex import LIMIT, Error, Tex, flatten, old_aux, undefined
+from .tex import LIMIT, Error, Tex, engine_of, flatten, old_aux, undefined
 
 RESULTS = ('marked.pdf', 'marked.tex', 'changes.md')
 CLEAN_LIMIT = 900  # seconds for one run of the new version by itself
@@ -32,6 +32,7 @@ class How(TypedDict, total=False):
     deletions: bool  # False: what was deleted is left out, and only what is new is marked
     bbl: Path | None  # the bibliography of the new version, when it is not the .bbl file beside its main file
     old_bbl: Path | None
+    engine: str | None  # a name of tex.ENGINES for both versions; without it each version tells (tex.engine_of)
 
 
 @dataclass
@@ -81,18 +82,21 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
             raise Failure(f'{p}: no \\begin{{document}}')
     d = d.resolve()
     here, there = new.resolve().parent, old.resolve().parent
-    tex, old_tex = Tex(d, here, [there]), Tex(d, there, [here])
+    tex = Tex(d, here, [there], how.get('engine') or engine_of(text['new'], new))
+    old_tex = Tex(d, there, [here], how.get('engine') or engine_of(text['old'], old))
 
     shutil.copy(d / 'new.tex', d / 'clean.tex')
     if bbl := how.get('bbl') or beside(new):
         shutil.copy(bbl, d / 'clean.bbl')
     tex.limit, slowest = CLEAN_LIMIT, 0.0
-    for _ in range(2):
+    left = 2
+    while left:
         if found := tex.run('clean'):
             file, line, message, _ = found[0]
             where = f', at line {line} of the source with its inputs in place' if file.endswith('clean.tex') else f', in {file}' if line else ''
-            raise DoesNotCompile(f'{new}: the new version does not compile by itself: {message}{where}')
+            raise DoesNotCompile(f'{new}: the new version does not compile by itself with {tex.engine}: {message}{where}')
         slowest = max(slowest, tex.took)
+        left -= not tex.bibliography('clean')  # a new bibliography needs one run more
     tex.limit = old_tex.limit = max(LIMIT, SLACK * slowest)
 
     aux = old_aux(old_tex, how.get('old_bbl') or beside(old))

@@ -18,6 +18,7 @@ import made
 
 from amentex import engine, pipeline, repair
 from amentex.check import source_kept
+from amentex.tex import ENGINES
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
 
@@ -39,6 +40,12 @@ class Build(unittest.TestCase):
         for seed in (1, 2, 3):
             planted, shown, wrong, _, _ = made.check(seed)
             self.assertEqual((shown, wrong), (planted, []), f'seed {seed}')
+
+    def test_every_engine_gives_the_same_marks(self) -> None:
+        for name in ENGINES:
+            if shutil.which(name):
+                planted, shown, wrong, _, _ = made.check(5, name)
+                self.assertEqual((shown, wrong), (planted, []), name)
 
     def test_without_rounds_the_edit_at_the_error_goes_out_and_the_others_stay(self) -> None:
         with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 0):

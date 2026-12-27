@@ -5,8 +5,8 @@ decided. `docs/architecture.md` describes what exists.
 
 ## Proposed order
 
-1. **A build that follows the document**: LuaLaTeX, biber, the number of passes. Papers that do not compile with
-   pdfLaTeX and BibTeX cannot be marked at all today.
+1. **A build that follows the document**: done on 2026-12-27 for the engine and the bibliography. The number of passes
+   is fixed: two, and one more for a new bibliography.
 2. **Input from git**: two revisions of one repository in place of two files.
 3. **Facts from one compile, and the user's own macros**: the engine, the loaded packages, the arity of the macros
    that the document defines, the line width.
@@ -39,8 +39,15 @@ are easier to build on a reader that knows the macros of the document than befor
 - **An option after a command that takes no argument.** `\pagebreak[3]` and `\linebreak[4]` are read as the command
   and the three words `[`, `3`, `]`, so a changed option would get a mark where TeX wants a number (checked on
   2026-12-27). Such commands need an entry in `OPTION_ONLY` of `reader.py`.
-- **XeLaTeX.** The wave under added text is a PDF literal, which XeLaTeX does not have, so every use of it is an
-  error. It needs a `\special` in its place, or a straight line.
+- **Pictures in `.eps` under pdfLaTeX.** pdfTeX converts them by a program that it calls, and amentex forbids it to call
+  any (`-no-shell-escape`), so a document with such a picture is refused as one that does not compile. 2603.03498 is left
+  out of the evaluation for this. TeX Live allows this program by default (`-shell-restricted`). Not decided: whether
+  amentex does too, or converts the picture itself.
+- **A deleted citation under `biblatex` prints its key.** The old number is read from `\bibcite` in the `.aux` file, which
+  `biblatex` does not write; its label is in the `.bbl` file. In the list such a citation is `[?]`. In 2603.04365 this
+  concerns 17 citations.
+- **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
+  engines beside pdfLaTeX were tried on made-up documents only.
 - **An `\item` added or removed alone.** When its text carries marks it is left out of the list, and the line that the
   command prints still counts it among the changes listed without a mark.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
@@ -94,14 +101,14 @@ commands entered one by one after the change.
 
 ### Marks
 
-The definitions in `marks.py` assume pdfLaTeX, `ulem` and `xcolor`. They become a choice by engine and loaded packages:
-XeLaTeX, CJK text (where `ulem` breaks lines wrongly), and bars in the margin for journals that ask for them.
+The definitions in `marks.py` assume `ulem` and `xcolor`. They become a choice by loaded packages: CJK text, where
+`ulem` breaks lines wrongly, and bars in the margin for journals that ask for them.
 
 ### Build
 
-`tex.latex()` runs `pdflatex`. The build should be read from the document or
-given on the command line: the engine, biber or BibTeX, and how many passes. Compiling the preamble once into a format
-would shorten every round of the repair, since each round compiles the whole file.
+The engine and the bibliography follow the document (`tex.engine_of()`, `Tex.bibliography()`). The number of passes does
+not. Compiling the preamble once into a format would shorten every round of the repair, since each round compiles the
+whole file. `latexmkrc` files are not read.
 
 ### Output
 

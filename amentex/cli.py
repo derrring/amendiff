@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .pipeline import run
 from .reader import Failure
+from .tex import ENGINES
 
 
 def main() -> int:
@@ -23,10 +24,11 @@ def main() -> int:
     parser.add_argument('new', type=Path)
     parser.add_argument('-o', '--output', type=Path, default=Path('.'), metavar='DIR')
     parser.add_argument('--only-new', action='store_true', help='mark what is new and leave out what was deleted')
+    parser.add_argument('--engine', choices=ENGINES, help='the TeX to run; without it, the one that the document is written for')
     parser.add_argument('--shade', action='store_true', help='put changed displayed formulas on a pale background')
     a = parser.parse_args()
     try:
-        r = run(a.old, a.new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new)
+        r = run(a.old, a.new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine)
     except Failure as e:
         print(f'amentex: {e}', file=sys.stderr)
         return 2

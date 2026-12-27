@@ -188,9 +188,9 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     # its references: without them the table of contents is empty, and every page after it has too low a number.
     tex.start('numbered')
     (d / 'numbered.tex').write_text(own_lines(new, [e.at for e in marks]), errors='surrogateescape')
-    tex.run('numbered', '-synctex=1')
+    tex.run('numbered', synctex=True)
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
-    if found := tex.run('marked', '-synctex=1'):
+    if found := tex.run('marked', synctex=True):
         return found
     listed, end, good = entries(new, marks, d), marked.rfind('\\end{document}'), labels(d / 'marked.aux')
     for plain in (False, True):

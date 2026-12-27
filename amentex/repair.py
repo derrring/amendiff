@@ -98,7 +98,7 @@ class Repair:
         self.tex.start(JOB)
         self.written = render(self.new, self.marks, self.extra)
         (self.d / f'{JOB}.tex').write_text(self.written, errors='surrogateescape')
-        return self.tex.run(JOB, halt=True) or self.tex.run(JOB, halt=True)
+        return self.tex.run(JOB, draft=True, halt=True) or self.tex.run(JOB, draft=True, halt=True)
 
     def wrong(self) -> list[str]:
         """The labels whose number is not the one of the clean version."""
@@ -129,7 +129,7 @@ class Repair:
     def at_errors(self, message: str = '') -> list[Edit]:
         """The edits at the errors of a run to the end of the file that attempt() wrote; with a message, at those errors."""
         self.tex.start(JOB)
-        errors = [x for x in self.tex.run(JOB, '-draftmode') if x[0].endswith(f'{JOB}.tex') and x[2].startswith(message)]
+        errors = [x for x in self.tex.run(JOB, draft=True) if x[0].endswith(f'{JOB}.tex') and x[2].startswith(message)]
         return list({id(e): e for x in errors if (e := blame(self.marks, x, self.written))}.values())
 
     def culprit(self) -> Edit | None:

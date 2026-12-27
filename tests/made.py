@@ -1,4 +1,4 @@
-"""Papers made up for the test, with changes whose place and content are known: made.py [papers] [first seed].
+"""Papers made up for the test, with changes whose place and content are known: made.py [papers] [first seed] [engine].
 
 Each paper is built from a seed: sections, theorems, displayed formulas of many kinds, tables, figures drawn in TeX,
 lists, footnotes, citations and macros of its own. A second version is made by a list of planted changes. Every planted
@@ -8,7 +8,7 @@ the letters of the words in which the two sources differ, to see whether too muc
 
 A formula of a paper in two columns can run off the page without any mark; its words are then not found, marked or not.
 
-Needs pdflatex, latexpand and mutool.
+Needs pdflatex, or the engine that is named, latexpand and mutool.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from functools import partial
 from html import unescape
 from pathlib import Path
 
@@ -254,7 +255,7 @@ def differing(old: str, new: str) -> int:
     return sum(len(''.join(a[i:j])) + len(''.join(b[k:m])) for tag, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if tag != 'equal')
 
 
-def check(seed: int) -> tuple[int, int, list[str], int, int]:
+def check(seed: int, engine: str = 'pdflatex') -> tuple[int, int, list[str], int, int]:
     paper = Paper(random.Random(seed))
     old, new = paper.write()
     with tempfile.TemporaryDirectory() as t:
@@ -262,7 +263,7 @@ def check(seed: int) -> tuple[int, int, list[str], int, int]:
         for name, s in (('old', old), ('new', new)):
             (d / name).mkdir()
             (d / name / f'{name}.tex').write_text(s)
-        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out')], cwd=ROOT, capture_output=True, text=True, check=False)
+        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out'), '--engine', engine], cwd=ROOT, capture_output=True, text=True, check=False)
         if run.returncode or 'error' in run.stdout:
             keep = Path(tempfile.gettempdir()) / f'made-{seed}'
             keep.mkdir(exist_ok=True)
@@ -288,8 +289,9 @@ def check(seed: int) -> tuple[int, int, list[str], int, int]:
 def main() -> None:
     papers = int(sys.argv[1]) if len(sys.argv) > 1 else 24
     first = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+    engine = sys.argv[3] if len(sys.argv) > 3 else 'pdflatex'
     with ThreadPoolExecutor(6) as pool:
-        results = list(pool.map(check, range(first, first + papers)))
+        results = list(pool.map(partial(check, engine=engine), range(first, first + papers)))
     for result in results:
         for line in result[2]:
             print(line)
