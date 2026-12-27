@@ -31,7 +31,10 @@ temporary folder.
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
 | Find the page of each change, write the list of changes, and run the last passes | `report.py` | yes |
 
-Only `tex.py` starts a process. The comparison is a function of two strings and of what TeX answered, so it is tested
+Before the first step, `git.fetch()` writes a version that is given as a revision to a temporary folder, with all files
+of that revision. It uses an index file of its own, so the repository stays as it was.
+
+Only `tex.py` and `git.py` start processes. The comparison is a function of two strings and of what TeX answered, so it is tested
 without TeX.
 
 The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as

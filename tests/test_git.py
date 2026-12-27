@@ -1,0 +1,46 @@
+"""Which file REVISION:PATH names. A wrong one is compared without an error.
+
+Run with: python3 -m unittest discover -s tests
+"""
+from __future__ import annotations
+
+import contextlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from amentex.git import fetch
+
+
+@unittest.skipUnless(shutil.which('git'), 'needs git')
+class Revisions(unittest.TestCase):
+    def test_a_path_counts_from_the_current_folder_and_then_from_the_top(self) -> None:
+        # Two documents of one name, one at the top and one in a folder, each with an older text in the first commit.
+        def git(*command: str) -> None:
+            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.org', *command], cwd=top, check=True, capture_output=True)
+
+        with tempfile.TemporaryDirectory() as t:
+            top = Path(t) / 'repository'
+            (top / 'talk').mkdir(parents=True)
+            git('init', '-q')
+            for age in ('old', 'new'):
+                (top / 'main.tex').write_text(f'{age} paper')
+                (top / 'talk/main.tex').write_text(f'{age} talk')
+                (top / 'only.tex').write_text(f'{age} only')
+                git('add', '-A')
+                git('commit', '-q', '-m', age)
+            index = (top / '.git/index').read_bytes()
+            with contextlib.chdir(top / 'talk'):
+                found = [fetch(f'HEAD~1:{x}', Path(t) / str(n)).read_text() for n, x in enumerate(('main.tex', '../main.tex', 'only.tex', 'talk/main.tex'))]
+            self.assertEqual(found, ['old talk', 'old paper', 'old only', 'old talk'])
+            self.assertEqual((top / '.git/index').read_bytes(), index)
+            self.assertEqual((top / 'talk/main.tex').read_text(), 'new talk')
+
+
+if __name__ == '__main__':
+    unittest.main()

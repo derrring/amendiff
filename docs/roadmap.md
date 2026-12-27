@@ -7,16 +7,15 @@ decided. `docs/architecture.md` describes what exists.
 
 1. **A build that follows the document**: done on 2026-12-27 for the engine and the bibliography. The number of passes
    is fixed: two, and one more for a new bibliography.
-2. **Input from git**: two revisions of one repository in place of two files.
+2. **Input from git**: done on 2026-12-27.
 3. **Facts from one compile, and the user's own macros**: the engine, the loaded packages, the arity of the macros
    that the document defines, the line width.
 4. **Tables** compared by rows and columns.
 5. **Bibliography and figures** that changed.
 6. **Moved text** as a kind of edit.
 
-The first decides which papers can be marked at all. The second is the request with the most votes and touches only
-what comes before the comparison. The third changes what the reader knows about a document, and the three after it
-are easier to build on a reader that knows the macros of the document than before it.
+The third changes what the reader knows about a document, and the three after it are easier to build on a reader that
+knows the macros of the document than before it.
 
 ## Open work on what exists
 
@@ -58,11 +57,9 @@ are easier to build on a reader that knows the macros of the document than befor
 
 ### Input
 
-`cli.py` takes two files and flattens each with `latexpand`. The comparison itself takes two strings, so other inputs
-are a matter of what comes before it.
+A version is a file, or a revision and a file in it (`git.py`), which is written to a temporary folder with all files of
+that revision. The comparison itself takes two strings, so other inputs are a matter of what comes before it.
 
-- **Two git revisions.** Check both out to temporary folders and proceed as now. On TeX StackExchange "Using latexdiff
-  with git" is the question with the most votes under the `latexdiff` tag, 171 (read on 2026-12-26).
 - **Documents in several files, reported by file.** The list of changes gives a page and a section today. With a map
   from the flattened source back to file and line it could give those too. "Latexdiff with subfiles" has 25 votes.
 - **Changed figures.** A graphics file that kept its name and changed its content is not noticed. Comparing the bytes of

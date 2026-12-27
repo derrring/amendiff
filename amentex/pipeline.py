@@ -83,7 +83,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     d = d.resolve()
     here, there = new.resolve().parent, old.resolve().parent
     tex = Tex(d, here, [there], how.get('engine') or engine_of(text['new'], new))
-    old_tex = Tex(d, there, [here], how.get('engine') or engine_of(text['old'], old))
+    old_tex = Tex(d, there, [here], how.get('engine') or engine_of(text['old'], old, tex.engine))
 
     shutil.copy(d / 'new.tex', d / 'clean.tex')
     if bbl := how.get('bbl') or beside(new):

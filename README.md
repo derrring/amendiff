@@ -11,7 +11,8 @@ and lists the changes, the ones it could not mark included. Not published, and w
 python3 -m amentex old.tex new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`.
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. A version can be a revision in git, written as git
+writes it: `python3 -m amentex HEAD~3:paper.tex paper.tex`.
 
 - Added text is blue with a wavy line under it, deleted text red and struck out.
 - A formula that changed in a part has only that part marked. A deleted displayed formula is crossed by one line,

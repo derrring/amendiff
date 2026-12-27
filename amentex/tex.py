@@ -22,9 +22,10 @@ ONLY_LUA = re.compile(r'\\directlua(?![A-Za-z])|\\documentclass\s*(?:\[[^\]]*\])
 NOT_PDF = re.compile(r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{ctex\w+\}|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:fontspec|unicode-math|polyglossia|mathspec|xeCJK|xltxtra|ctex)\b')
 
 
-def engine_of(source: str, main: Path) -> str:
+def engine_of(source: str, main: Path, other: str | None = None) -> str:
     """The engine that a document is written for: what its author names in a line such as % !TEX program = xelatex, else
-    what wrote the .log file beside its main file, else what its packages need, else pdfLaTeX."""
+    what wrote the .log file beside its main file, else the engine of the other version, when that is known, else what
+    its packages need, else pdfLaTeX."""
     if m := re.search(r'(?im)^\s*%\s*!\s*TeX\s+(?:TS-)?program\s*=\s*(pdf|xe|lua)latex', source):
         return m[1].lower() + 'latex'
     log = main.with_suffix('.log')
@@ -34,6 +35,8 @@ def engine_of(source: str, main: Path) -> str:
         for engine, name in ENGINES.items():
             if re.match(f'This is {name}[, ]', first):
                 return engine
+    if other:
+        return other
     body = BODY.search(source)
     head = without_comments(source[:body.start(1)] if body else source)
     return 'lualatex' if ONLY_LUA.search(head) else 'xelatex' if NOT_PDF.search(head) else 'pdflatex'

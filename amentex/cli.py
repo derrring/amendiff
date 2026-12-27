@@ -1,6 +1,9 @@
 """Mark the changes between two versions of a LaTeX document in a PDF, and list them.
 
     python3 -m amentex old.tex new.tex [-o DIR] [--only-new] [--shade]
+    python3 -m amentex HEAD~3:paper.tex paper.tex
+
+A version is a file, or a revision in git and a file in it, written REVISION:PATH.
 
 Writes marked.pdf, marked.tex and changes.md. The new version has to compile without errors by itself.
 
@@ -11,8 +14,10 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from pathlib import Path
 
+from .git import fetch
 from .pipeline import run
 from .reader import Failure
 from .tex import ENGINES
@@ -20,15 +25,17 @@ from .tex import ENGINES
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog='amentex', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('old', type=Path)
-    parser.add_argument('new', type=Path)
+    parser.add_argument('old')
+    parser.add_argument('new')
     parser.add_argument('-o', '--output', type=Path, default=Path('.'), metavar='DIR')
     parser.add_argument('--only-new', action='store_true', help='mark what is new and leave out what was deleted')
     parser.add_argument('--engine', choices=ENGINES, help='the TeX to run; without it, the one that the document is written for')
     parser.add_argument('--shade', action='store_true', help='put changed displayed formulas on a pale background')
     a = parser.parse_args()
     try:
-        r = run(a.old, a.new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine)
+        with tempfile.TemporaryDirectory() as t:
+            old, new = fetch(a.old, Path(t) / 'old'), fetch(a.new, Path(t) / 'new')
+            r = run(old, new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine)
     except Failure as e:
         print(f'amentex: {e}', file=sys.stderr)
         return 2
