@@ -95,15 +95,26 @@ Entry = tuple[str, str, list[tuple[str, str]], int]
 
 def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
     """One entry for each changed paragraph: where it is, its page in the marked file, what changed, and how much more."""
-    new, _ = read(new_text)
+    new, begin = read(new_text)
     starts = [new[b[0]].start for b in blocks(new)]
-    clean, marked = pages(d, 'numbered'), pages(d, 'marked')
+    tables = {job: pages(d, job) for job in ('numbered', 'marked')}
+    order = {job: sorted(table) for job, table in tables.items()}
+    front = next((a.start for a in new if a.key == '\\maketitle'), begin)  # the title block ends here
     numbered = own_lines(new_text, [e.pieces[0][0] for e in marks])
     parts = headings(new, new_text, (d / 'clean.aux').read_text(errors='replace'))
     quotes = Quotes(d, new_text)
 
-    def page(table: dict[int, int], line: int) -> str:
-        return next((str(table[x]) for x in range(line, line + 6) if x in table), '')
+    def page(job: str, line: int, in_title: bool) -> str:
+        """The page of a line of a source. A line without a page of its own was taken as an argument before it was
+        set, as a slide of beamer is, or a table inside \\resizebox{...}{!}{...}; it is set where the argument ends, at
+        the next line that has a page. What the title block takes gets no page: the class prints it where it likes,
+        an address often at the end."""
+        table, lines = tables[job], order[job]
+        if line in table:
+            return str(table[line])
+        if in_title or not lines:
+            return ''
+        return str(table[lines[min(bisect_left(lines, line), len(lines) - 1)]])
 
     # What was deleted before a paragraph is an entry of its own.
     groups: dict[tuple[int, bool], list[Edit]] = {}
@@ -116,8 +127,8 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
     for group in groups.values():
         at = group[0].pieces[0][0]
         k = bisect_left([p for p, _ in parts], at) - 1
-        here = page(clean, numbered.count('\n', 0, at) + 1)
-        where = ', '.join(x for x in (f'p. {here}' if here else 'title', parts[k][1] if k >= 0 else '') if x)
+        here = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
+        where = ', '.join(x for x in (f'p. {here}' if here else 'title' if at < front else '', parts[k][1] if k >= 0 else '') if x)
         items: list[tuple[str, str]] = []
         for e in group:
             if e.kind == 'change':
@@ -127,7 +138,7 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
             elif q := quotes.text(e.kind, e.gone or e.come):
                 items.append((e.kind, q))
         if items:
-            there = page(marked, group[0].lines[0][0])
+            there = page('marked', group[0].lines[0][0], at < front)
             out.append((where, there if there != here else '', items[:8], max(0, len(items) - 8)))
     return out
 
@@ -144,12 +155,13 @@ def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to
                 said[-1] = f'"{p}" changed to "{q}"'
             else:
                 said.append(f'{q}:' if kind == 'formula' else f'{word[kind]} "{q}"')
-        text.append(f'- {where}: ' + '; '.join(said).replace(':;', ':') + tail)
+        text.append('- ' + (f'{where}: ' if where else '') + '; '.join(said).replace(':;', ':') + tail)
         if plain:
             items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~]', ' ', re.sub(r'\$[^$]*\$', 'formula', q))) for kind, q in items]
             where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
         shown = ' '.join({'del': '\\TCdel{%s}', 'add': '\\TCadd{%s}', 'formula': '%s'}[kind] % q for kind, q in items)
-        tex.append(f'\\par\\noindent {where}{f" (here p. {page})" if page else ""}: {shown}{tail}\n')
+        place = where + (f' (here p. {page})' if page else '')
+        tex.append(f'\\par\\noindent {f"{place}: " if place else ""}{shown}{tail}\n')
     # An \item is listed only when its text has no mark either.
     lost = [(x.kind, x.text) for x in missing if not re.fullmatch(r'\\item(?:' + OVERLAY.pattern + r')?\s*', x.text)] + [(k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
     if lost:

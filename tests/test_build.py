@@ -59,6 +59,24 @@ class Build(unittest.TestCase):
             listed = (r.tex.d / 'changes.md').read_text().partition('## Not marked in the PDF')[2]
             self.assertGreaterEqual(listed.count('\n- '), len(r.marks))
 
+    def test_the_list_gives_the_page_of_a_table_in_an_argument_and_none_in_the_title(self) -> None:
+        # TeX records no page for a line that a command takes as its argument, such as a table inside
+        # \\resizebox{...}{!}{...}: it is set where the argument ends. The list said "title" for a change in such a
+        # line, in 198 of the 12101 entries of the 51 evaluated papers (2026-12-27). In the title block "title" is
+        # right, and a line there got a page whenever \\maketitle stood close below it.
+        rows = ''.join(f'row {n} & stays \\\\\n' for n in range(30))
+        old = ('\\documentclass{article}\n\\usepackage{graphicx}\n\\title{A title}\n\\author{An author of this note}\n\\begin{document}\n\\maketitle\n'
+               'The first page.\n\\newpage\nThe second page.\n\n\\resizebox{!}{3cm}{%\n\\begin{tabular}{ll}\nfirst & the old value of this cell \\\\\n' + rows + '\\end{tabular}}\n\\end{document}\n')
+        new = old.replace('the old value', 'the new value').replace('An author', 'Another author')
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / 'old.tex').write_text(old)
+            (d / 'new.tex').write_text(new)
+            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work')
+            listed = (r.tex.d / 'changes.md').read_text().splitlines()
+        self.assertEqual(r.errors, [])
+        self.assertEqual(listed[2:4], ['- title: "An" changed to "Another"', '- p. 2: "old" changed to "new"'])
+
 
 if __name__ == '__main__':
     unittest.main()
