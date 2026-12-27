@@ -84,7 +84,12 @@ The full list, with what is planned, is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How well it does
 
-EVALUATION
+On 2026-12-27, on 52 papers from arXiv that have a second version, the marked file compiles for all 52 with every
+labelled number right, and for 51 of them at most a tenth of the change is not shown. amentex was improved on these
+papers. The one result on papers that it had not seen is from an earlier state of the same day: 16 of 18.
+
+For comparison, on 33 of these papers the output of latexdiff 1.4.0 with its default options compiled for 14.
+[`docs/evaluation.md`](docs/evaluation.md) has the rules, the results paper by paper, and what differs between the two.
 
 ## What is here
 

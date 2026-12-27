@@ -1,7 +1,7 @@
 # Evaluation
 
-The state of 2026-12-27: all 33 papers of the first set and all 18 of the second pass. Both sets are development data
-now, so these counts say what the tool does on papers it was improved on. The one result on papers not looked at
+The state of 2026-12-27: 33 of the 34 papers of the first set and all 18 of the second pass. Both sets are development
+data now, so these counts say what the tool does on papers it was improved on. The one result on papers not looked at
 before is the first run on the second set, where 16 of 18 passed.
 
 ## Rules, fixed before the first run of the engine
@@ -23,13 +23,14 @@ before is the first run on the second set, where 16 of 18 passed.
 - A set that the engine has been improved on is development data. A decision to publish rests on papers not looked at
   before.
 - TeX may call two programs on a source, to convert `.eps` pictures and to colour code (`tex.PROGRAMS`). Until 2026-12-27
-  it might call none, and a paper with such a picture was left out.
+  it might call none, and a paper with such a picture was left out. One paper of the first set, 2603.03498, came in with
+  this change.
 - A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of
   27 of the 51 papers were printed as question marks. No count changed with it.
 
 ## Results
 
-The first set is 40 papers, of which 7 are left out by the rules. The second is 20, of which 2 are left out. The
+The first set is 40 papers, of which 6 are left out by the rules, and were 7 before 2603.03498 came in. The second is 20, of which 2 are left out. The
 files named are in `bench/`, with a line per paper.
 
 | run | papers | compiles | numbers right too | passes |
@@ -38,7 +39,7 @@ files named are in `bench/`, with a line per paper.
 | latexdiff with marks taken out until it compiles | 33 | 28 | 22 | |
 | the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 |
 | the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 |
-| the engine now, first set (`engine-last-run.txt`) | 33 | 33 | 33 | 33 |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 |
 | the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 |
 
 - **First run, first set.** The count of passes was 29. One of them, 2603.02459, was false: the engine had read its old
@@ -50,12 +51,14 @@ files named are in `bench/`, with a line per paper.
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
-  | first | 0.5% | 7.4% | 0.9% |
-  | second | 0.4% | 3.6% | 0.7% |
+  | first | 0.4% | 13.0% | 1.3% |
+  | second | 0.3% | 3.6% | 0.7% |
 
-  The repair takes 127 rounds for the 51 papers, 12 for the worst one, and gives up 18 of 27,131 edits. 1451 formulas
-  are marked in parts, and each gives its old formula back. The new source comes back from all 51. The words differ by
-  362 of 337,564. Every paper has its list of changes at the end of the PDF.
+  The worst paper is 2603.03498, the one that does not pass. Most of what it does not show is the old form of TikZ
+  pictures and algorithms, which are listed only. The repair takes 140 rounds for the 52 papers, 13 for the worst one,
+  and gives up 25 of 27,994 edits. 1455 formulas are marked in parts, and each gives its old formula back. The new
+  source comes back from all 52. The words differ by 388 of 344,838. Every paper has its list of changes at the end of
+  the PDF.
 
 Two more checks on these papers, both of 2026-12-27, with their output kept outside git as
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:
