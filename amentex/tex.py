@@ -15,12 +15,13 @@ from .reader import BODY, Failure, without_comments
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
 CARRIED = ('aux', 'toc', 'lof', 'lot', 'loa', 'lol', 'out', 'bbl')  # what a run reads back of the run before it
 LIMIT = 90  # seconds for one run, unless the document is known to need more
-# The programs that TeX may call. They convert an .eps picture and colour the code of minted, and are among those that TeX
-# Live allows by default. Neither writes outside the work folder: minted asks TeX for it, and EPS says so to the other.
-PROGRAMS = 'repstopdf,latexminted'
+# The programs that TeX may call, among those that TeX Live allows by default: to convert an .eps picture, to colour the
+# code of minted, and to find a file or a setting. The packages that call the first two are led to the work folder.
+PROGRAMS = 'repstopdf,latexminted,kpsewhich'
 # Read by the package that calls repstopdf. A converted picture goes to the work folder, under a name made from its path,
 # and what a document says about either is not heard.
-EPS = r'''\epstopdfsetup{outdir=%s/,suffix=-\pdf@mdfivesum{\SourceFile}}
+EPS = r'''\RequirePackage{keyval,pdftexcmds}
+\def\ETE@outdir{%s/}\def\ETE@suffix{-\pdf@mdfivesum{\SourceFile}}
 \define@key{ETE}{outdir}{}\define@key{ETE}{suffix}{}
 '''
 ENGINES = {'pdflatex': 'pdfTeX', 'xelatex': 'XeTeX', 'lualatex': 'Lua(?:HB)?TeX'}  # and what each calls itself in a log
@@ -68,7 +69,7 @@ class Tex:
         paths = {name: first + os.environ.get(name, '') for name, first in (('TEXINPUTS', folders), ('BIBINPUTS', f'{d}{os.pathsep}{folders}'), ('BSTINPUTS', folders))}
         # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT.
         self.env = dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(d), shell_escape_commands=PROGRAMS)
-        (d / 'epstopdf.cfg').write_text(EPS % d)
+        (d / 'epstopdf.cfg').write_text(EPS % d.as_posix())
 
     def run(self, job: str, draft: bool = False, halt: bool = False, synctex: bool = False) -> list[Error]:
         """The errors of one run; [] when it ended without any. draft: no PDF is written. halt: the run ends at the first

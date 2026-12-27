@@ -85,6 +85,8 @@ class Reading(unittest.TestCase):
         # beamer takes it after a blank as well.
         apart = slides.replace('\\item<3->', '\\item <3->')
         self.assertIn('\\item <3->', [apart[a.start:a.end] for a in read(apart)[0]])
+        # After another command it is text: an address in brackets was lost without a message (review of 2026-12-27).
+        self.assertIn('body', texts(slides.replace('A point.', 'A point {\\tt <body>}.')))
         # Only beamer has them: in another class the same characters are text.
         article = slides.replace('{beamer}', '{article}')
         self.assertIn('<', [article[a.start:a.end] for a in read(article)[0]])
@@ -124,7 +126,8 @@ class Reading(unittest.TestCase):
 
     def test_an_item_is_listed_only_when_no_mark_shows_it(self) -> None:
         page = '\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item First point.\n\nSecond point.\n\\end{itemize}\n\\end{document}\n'
-        for new, shown, listed in ((page.replace('\n\nSecond', '\n\\item A new point here.\n\nSecond'), ['add'], []), (page.replace('\n\nSecond', '\n\n\\item Second'), [], ['\\item'])):
+        for new, shown, listed in ((page.replace('\n\nSecond', '\n\\item A new point here.\n\nSecond'), ['add'], []), (page.replace('\n\nSecond', '\n\n\\item Second'), [], ['\\item']),
+                                   (page.replace('Second point', '\\item \\textbf{Second} point'), [], ['\\item'])):
             marks, missing, _ = engine.compare(page, new)
             self.assertEqual(([e.kind for e in marks], [x.text for x in missing]), (shown, listed))
 
@@ -135,9 +138,14 @@ class Reading(unittest.TestCase):
                          ('\\begin{verbatim}\n7 % 2\n\\end{verbatim}', '\\begin{verbatim}\n7 % 3\n\\end{verbatim}'),
                          ('\\begin{BVerbatim}\nif x:\n    y\n\\end{BVerbatim}', '\\begin{BVerbatim}\nif x:\n  y\n\\end{BVerbatim}'),
                          ('\\begin{python}\nx = 1 % 2\n\\end{python}', '\\begin{python}\nx = 1 % 3\n\\end{python}'),
+                         # Manuals show code and its result with these.
+                         ('\\begin{tcblisting}{}\n\\emph{old}\n\\end{tcblisting}', '\\begin{tcblisting}{}\n\\emph{new}\n\\end{tcblisting}'),
+                         ('\\begin{dispExample*}{}\n\\emph{old}\n\\end{dispExample*}', '\\begin{dispExample*}{}\n\\emph{new}\n\\end{dispExample*}'),
+                         ('\\begin{LTXexample}\n\\emph{old}\n\\end{LTXexample}', '\\begin{LTXexample}\n\\emph{new}\n\\end{LTXexample}'),
                          ('\\begin{ccode}\nx = old\n\\end{ccode}', '\\begin{ccode}\nx = new\n\\end{ccode}'),
                          ('\\verb|%d|', '\\verb|%s|'), ('\\lstinline{%d}', '\\lstinline{%s}'),
-                         ('\\lstinline[language=C]|%d|', '\\lstinline[language=C]|%s|'), ('\\mintinline{c}{%d}', '\\mintinline{c}{%s}')):
+                         ('\\lstinline[language=C]|%d|', '\\lstinline[language=C]|%s|'), ('\\mintinline{c}{%d}', '\\mintinline{c}{%s}'),
+                         ('\\Verb|%d|', '\\Verb|%s|'), ('\\mint[linenos]{c}|%d|', '\\mint[linenos]{c}|%s|')):
             page = f'\\documentclass{{article}}\n\\lstnewenvironment{{python}}{{}}{{}}\n\\newminted{{c}}{{}}\n\\begin{{document}}\nCode: {old} and more.\n\\end{{document}}\n'
             marks, missing, _ = engine.compare(page, page.replace(old, new))
             # The code is marked or listed whole: a mark inside it would be printed as code.

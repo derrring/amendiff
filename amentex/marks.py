@@ -22,6 +22,7 @@ MARKS = r'''\makeatletter
 \@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}}{}
 \protected\long\def\TCadd#1{{\color{tcadd}\TC@wavy{#1}}}
 \protected\long\def\TCdel#1{{\color{tcdel}\TC@struck{#1}}}
+\protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
 \@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}

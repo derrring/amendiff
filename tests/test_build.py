@@ -96,12 +96,13 @@ class Build(unittest.TestCase):
         # pdfTeX calls a program for them, which writes beside the picture by default. Two pictures of one name must not
         # become one, and a setting in the document must not lead the program back.
         eps = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 {0} {0}\n0 0 moveto {0} {0} lineto stroke\nshowpage\n%%EOF\n'
-        for name in ('pdflatex', 'lualatex'):
+        # A document that loads graphicx alone has none of what epstopdf reads its options with.
+        for name, package in (('pdflatex', ''), ('pdflatex', '\\usepackage[outdir=./]{epstopdf}\n'), ('lualatex', ''), ('lualatex', '\\usepackage[outdir=./]{epstopdf}\n')):
             if not shutil.which(name):
                 continue
-            old = ('\\documentclass{article}\n\\usepackage{graphicx}\n\\usepackage[outdir=./]{epstopdf}\n\\begin{document}\nAn old text. \\includegraphics{a/line}\n'
+            old = (f'\\documentclass{{article}}\n\\usepackage{{graphicx}}\n{package}\\begin{{document}}\nAn old text. \\includegraphics{{a/line}}\n'
                    '\\includegraphics{b/line.eps}\n\\end{document}\n')
-            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+            with self.subTest(name, package=package), tempfile.TemporaryDirectory() as t:
                 for folder, size in (('a', '30'), ('b', '60')):
                     (Path(t) / folder).mkdir()
                     (Path(t) / folder / 'line.eps').write_text(eps.replace('{0}', size))
@@ -109,6 +110,27 @@ class Build(unittest.TestCase):
                 self.assertEqual(r.errors, [])
                 self.assertEqual(sorted(str(p.relative_to(t)) for p in Path(t).rglob('*') if 'work' not in p.parts), ['a', 'a/line.eps', 'b', 'b/line.eps', 'new.tex', 'old.tex'])
                 self.assertEqual(len(list(r.tex.d.glob('line-*.pdf'))), 2)
+
+    def test_packages_that_ask_the_shell_or_load_graphics_alone(self) -> None:
+        # Each of them compiles by itself. The first two read the answer of kpsewhich, and the third loads no keyval
+        # (found by the review of 2026-12-27).
+        for start in ('\\documentclass{tufte-handout}\n', '\\documentclass{article}\n\\usepackage[automake]{glossaries}\n\\makeglossaries\n', '\\documentclass{article}\n\\usepackage{lscape}\n'):
+            old = start + '\\begin{document}\nAn old text.\n\\end{document}\n'
+            with self.subTest(start), tempfile.TemporaryDirectory() as t:
+                self.assertEqual(marked(Path(t), old, old.replace('old', 'new')).errors, [])
+
+    def test_the_colour_of_added_code_ends_with_the_code(self) -> None:
+        # The end of the mark stood in the line of \\end{...}, where these packages drop it or stop (review of 2026-12-27).
+        for start, name in (('\\usepackage{verbatim}', 'verbatim'), ('\\usepackage{fancyvrb}', 'Verbatim'), ('\\usepackage{listings}', 'lstlisting'),
+                            ('\\usepackage{tcolorbox}\\tcbuselibrary{listings}\\newtcblisting{own-code}{}', 'own-code'),
+                            ('\\usepackage{tcolorbox}\\tcbuselibrary{documentation}', 'dispExample')):
+            old = f'\\documentclass{{article}}\n{start}\n\\begin{{document}}\nBefore.\n\\begin{{{name}}}\nolder\n\\end{{{name}}}\nAfter.\n\\end{{document}}\n'
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), old, old.replace('older', 'newer'))
+                self.assertEqual((r.errors, [x.kind for x in r.missing]), ([], ['del']))
+                seen = made.coloured(r.tex.d / 'marked.pdf')
+                self.assertIn('newer', ''.join(text for colour, text in seen if colour == made.ADD))
+                self.assertIn('After.', ''.join(text for colour, text in seen if colour == '#000000'))
 
     def test_the_search_paths_of_the_user_hold(self) -> None:
         # Without its package the document does not compile, and without the other two files its citation is a question

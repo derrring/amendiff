@@ -223,7 +223,7 @@ papers that showed it no longer have the error, since its causes were removed. T
   shrink them: a fact that TeX can report in one run is not kept in a table.
 - **Python with the standard library only.** The people who would use the tool have TeX and a Python, and nothing
   should have to be installed beside them.
-- **No code from latexdiff**, whose licence is GPL-3. The licence of amentex is not decided.
+- **No code from latexdiff**, whose licence is GPL-3. amentex has the MIT licence.
 - **The engine of the document, not one of ours.** `tex.engine_of()` finds it: what the author names in the source, what
   wrote the `.log` beside it, the engine of the other version, what the packages need, in this order. The marks differ
   between engines in one place, the PDF operators of the wave (`\TC@pdf` in `marks.py`).

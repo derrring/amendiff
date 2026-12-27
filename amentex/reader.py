@@ -10,7 +10,8 @@ import re
 from dataclasses import dataclass
 
 MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
-CODE_ENV = {'verbatim', 'Verbatim', 'BVerbatim', 'LVerbatim', 'alltt', 'lstlisting', 'minted'}  # printed as it stands
+CODE_ENV = {'verbatim', 'Verbatim', 'BVerbatim', 'LVerbatim', 'alltt', 'lstlisting', 'minted',
+            'tcblisting', 'dispListing', 'dispExample', 'LTXexample'}  # printed as it stands
 CLOSED_ENV = CODE_ENV | {'tikzpicture', 'picture', 'algorithmic', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
 CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array': 1, 'tblr': 1, 'supertabular': 1, 'tabu': 1, 'tabbing': 0}
 ENV_ARGS = {'CJK': 2, 'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
@@ -26,8 +27,8 @@ HIDDEN = dict.fromkeys('noindent indent par newpage clearpage cleardoublepage pa
 HIDDEN |= dict.fromkeys('label vspace hspace input include bibliography bibliographystyle pagestyle thispagestyle pagenumbering markboth addcontentsline setcounter addtocounter setlength addtolength color cline cmidrule rowcolor cellcolor columncolor addlinespace specialrule graphicspath hypersetup captionsetup setlist usepackage theoremstyle linespread fontsize enlargethispage phantom hphantom vphantom stepcounter refstepcounter counterwithin numberwithin arraystretch crefname Crefname hypertarget subjclass nocite newtheorem pdfbookmark'.split(), 1)
 HIDDEN |= {'markboth': 2, 'addcontentsline': 3, 'setcounter': 2, 'addtocounter': 2, 'setlength': 2, 'addtolength': 2, 'specialrule': 3, 'fontsize': 2, 'counterwithin': 2, 'numberwithin': 2, 'crefname': 3, 'Crefname': 3, 'newtheorem': 2, 'pdfbookmark': 2, 'addlinespace': 0}
 # Environments for code that a document defines. \\newminted{c}{...} defines ccode, unless a name in brackets comes first.
-CODE_DEFINED = re.compile(r'\\(?:lstnewenvironment|(?:Define|Custom)VerbatimEnvironment|(?:re)?newtcblisting|(?:New|Declare)TCBListing)\s*(?:\[[^\]]*\])?\s*\{(\w+)\}|\\newminted\s*(?:\[(\w+)\]|\{(\w+)\})')
-VERBATIM = {'verb', 'lstinline', 'mintinline'}  # code in a line, between two equal characters or in braces
+CODE_DEFINED = re.compile(r'\\(?:lstnewenvironment|(?:Define|Custom)VerbatimEnvironment|(?:re)?newtcblisting|(?:New|Declare)TCBListing)\s*(?:\[[^\]]*\])?\s*\{([^{}*]+)\*?\}|\\newminted\s*(?:\[([^][]+)\]|\{([^{}]+)\})')
+VERBATIM = {'verb', 'Verb', 'lstinline', 'mintinline', 'mint'}  # code in a line, between two equal characters or in braces
 LENGTHS = {'vskip', 'hskip', 'kern', 'lower', 'raise'}  # a length follows, without braces
 GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
 OPTION_ONLY = {'addlinespace'}  # HIDDEN commands without an argument whose option belongs to them
@@ -35,8 +36,9 @@ KEYS = {'href': 2, 'crefrange': 2, 'Crefrange': 2}  # REFERENCE commands with mo
 ADDRESS = {'url', 'href'}  # their first argument is an address, in which a percent sign is a character
 TITLED_ENV = {'frame', 'block', 'alertblock', 'exampleblock'}  # their first argument is a title, which is text
 # What beamer writes after a command, \\item or \\begin{...} to say on which slides it shows: <2->, <1,3>, <alert@2>.
-OVERLAY = re.compile(r'[^\S\n]*<[\w\s@:|,+.*()-]*>')
-OVERLAID = re.compile(r'^(\\[A-Za-z]+\*?)' + OVERLAY.pattern)
+OVERLAY = re.compile(r'<[\w\s@:|,+.*()-]*>')
+OVERLAY_OF_ITEM = re.compile(r'[^\S\n]*' + OVERLAY.pattern)  # after another command and a blank it is text
+OVERLAID = re.compile(r'^(\\[A-Za-z]+\*?)' + OVERLAY_OF_ITEM.pattern)
 BEAMER = re.compile(r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{beamer\}|\\usepackage\s*(?:\[[^\]]*\])?\s*\{beamerarticle\}')
 NOT_PLAIN = {'csname', 'input', 'item', 'bibitem', 'document'}  # \\x ... \\endx is no environment for these
 LENGTH = re.compile(r'\s*=?\s*-?[\d.]*\s*(?:\\[A-Za-z]+|[a-z]{2})(?:\s*(?:plus|minus)\s*-?[\d.]+\s*[a-z]{2,5})*')
@@ -242,12 +244,12 @@ class Reader:
         name, after = m[1] or m[2], m.end()
         if m[2]:
             return self.symbol(name, i, after, end, place, flow)
-        after = self.overlay(after, end)
+        after = self.overlay(after, end, OVERLAY_OF_ITEM if name == 'item' else OVERLAY)
         return next(j for form in FORMS if (j := form(self, name, i, after, end, place, flow)))
 
-    def overlay(self, i: int, end: int) -> int:
+    def overlay(self, i: int, end: int, form: re.Pattern[str] = OVERLAY) -> int:
         """The position after an overlay specification at i, or i."""
-        m = OVERLAY.match(self.s, i, end) if self.overlays else None
+        m = form.match(self.s, i, end) if self.overlays else None
         return m.end() if m else i
 
     def symbol(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
@@ -309,7 +311,7 @@ class Reader:
         s, j = self.s, after
         if name != 'verb':
             j = past(r'(?:\[[^\]]*\])?', s, j, end)
-        if name == 'mintinline' and s.startswith('{', j):
+        if name.startswith('mint') and s.startswith('{', j):
             j = group_end(s, j)
         if not 0 < j < end:
             return 0

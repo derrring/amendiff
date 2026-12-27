@@ -23,9 +23,12 @@ knows the macros of the document than before it.
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
-- **A code environment that a package of the author defines is read as text.** The marks then go between the words of the
-  code and are printed as code (seen on 2026-12-27 with `\lstnewenvironment`, which is read when it stands in the
-  document itself). `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
+- **A command around text that stayed is not compared.** With `\section` that became `\subsection`, `\textbf` that became
+  `\emph`, or `equation` that became `equation*`, amentex says that there are no changes. Headings of 2603.03943 and
+  2603.04104 are such cases (found by the review of 2026-12-27). `struct` atoms in `Marker.addition()` and `deletion()`.
+- **Some environments for code are read as text**, and the marks are printed as code: those that a package of the author
+  defines, and those that a document defines with `\newenvironment` around `Verbatim` or `verbatim` (seen on 2026-12-27).
+  `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
 - **An added block has no place in the list.** A code listing or a TikZ picture that changed is coloured whole, and its
   old form is listed as deleted, but no entry says on which page it stands (`report.Quotes.text()`).
 - **Documents other than papers are not measured.** The 58 prepared sources of the evaluation all have a class for

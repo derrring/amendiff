@@ -526,7 +526,8 @@ class Marker:
         run: list[int] = []
         # The text of an \\item is marked, and the \\item is not listed as well. One at the end has its text after what was
         # added; where the added text itself follows an \\item, that is the one that was there before.
-        lone = come[-1] if new[come[-1]].key != new[come[0] - 1].key else -1
+        bare = [j for j in come if new[j].key.startswith('\\item') and all(new[k].kind == 'struct' for k in come if k > j)]
+        lone = bare[-1] if bare and new[bare[-1]].key != new[come[0] - 1].key else -1
 
         def close() -> None:
             if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
@@ -545,9 +546,11 @@ class Marker:
             if a.kind in INLINE:
                 run.append(j)
             elif a.kind in ('display', 'block'):
-                wrap = '\\begingroup\\color{tcadd}'
+                # Code, whose key has its \\end{...}: some packages take nothing after that in its line, or drop it.
+                code = a.kind == 'block' and a.key.endswith(text[text.rfind('\\end{', a.start, a.end):a.end])
+                wrap, shut = ('\\TCcode ', '\n\\endgroup ') if code else ('\\begingroup\\color{tcadd}', '\\endgroup ')
                 box = a.kind == 'display' and a.flow == 'text' and rows(text[a.start:a.end]) <= TALL
-                out.append(Edit('add', [Piece(a.start, ('\\TCopen ' if box else wrap, wrap)), Piece(a.end, ('\\TCclose ' if box else '\\endgroup ', '\\endgroup '))], a.weight, come=text[a.start:a.end]))
+                out.append(Edit('add', [Piece(a.start, ('\\TCopen ' if box else wrap, wrap)), Piece(a.end, ('\\TCclose ' if box else shut, shut))], a.weight, come=text[a.start:a.end]))
             elif a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and j == lone:
                 missing.append(Missing('add', text[a.start:a.end], a.weight or weigh(a.key.split('{')[-1]), a.start))
         if run:
@@ -589,7 +592,7 @@ class Marker:
             elif a.kind == 'block':
                 missing.append(Missing('del', raw, a.weight, here))
             else:
-                if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and i == gone[-1]:
+                if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
                     missing.append(Missing('del', raw, a.weight or weigh(a.key.split('{')[-1]), here))
                 item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
                 if HEADING.match(a.key):

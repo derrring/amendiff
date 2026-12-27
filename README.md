@@ -39,17 +39,19 @@ amentex HEAD~3:paper.tex paper.tex -o out
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number.
-- **The list** gives the page and the section of each change. What the page does not show is under *Not marked in the
-  PDF*, in `changes.md`.
+- **The list** gives the page and the section of each change. A change that was found and could not be marked is under
+  *Not marked in the PDF*, in `changes.md`. Some changes are not found at all: they are the first of the
+  [Known limits](#known-limits).
 - **`--only-new`** marks what is new and leaves out what was deleted.
 
 The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
 `% !TEX program = ...` names, or that wrote the `.log` file beside the document, or that its packages need. `--engine`
 chooses one. A `.bbl` file beside each version is used, and without one BibTeX or biber is run.
 
-Your files are not changed. TeX runs in the folder of the document and writes to a temporary one, and it may call two
-programs only: `repstopdf` for `.eps` pictures and `latexminted` for the package `minted`. Lua code in a document can
-still write where it likes, as it can when you compile the document yourself.
+Your files are not changed. TeX runs in the folder of the document and writes to a temporary one. It may call three
+programs only: `repstopdf` for `.eps` pictures, which needs Ghostscript, `latexminted` for the package `minted`, and
+`kpsewhich`. A document that is written to do harm can still write files with Lua code or with `repstopdf`, as it can when
+you compile it yourself.
 
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
 worked on.
@@ -58,11 +60,14 @@ worked on.
 
 Wrong without a message:
 
-- In an environment for code that a package or class of your own defines, the marks are printed as if they were code.
-  Environments that the document itself defines are recognised, and those of `listings`, `minted`, `fancyvrb` and
-  `alltt`.
+- **The bibliography is not compared.** An entry that changed in the `.bib` file is not noticed.
+- **Commands around text that stayed** are not compared: a `\section` that became a `\subsection`, `\textbf` that became
+  `\emph`, an `equation` that lost its number, a changed colour or space.
 - A changed picture whose file kept its name is not noticed, and neither is a change in the preamble other than the
-  title, the authors and the date, or a change of spacing.
+  title, the authors and the date.
+- In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of
+  `listings`, `minted`, `fancyvrb`, `alltt`, `tcolorbox` and `showexpl`, and those that the document defines with a
+  command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own.
 
 Shown less well than one would like:
 
