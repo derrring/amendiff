@@ -23,6 +23,11 @@ knows the macros of the document than before it.
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
+- **The front matter of `acmart` is read as text.** `\email`, `CCSXML` and `\ccsdesc` take no mark. When one subject class
+  changed, its marks are taken out and the change is listed; in 2603.01463, where all of it was new, the repair ran out
+  of rounds and no change of the paper was marked. `HIDDEN` and `CLOSED_ENV` in `reader.py`.
+- **Old references with `kotex`.** `Names.definitions()` in `engine.py` gives a label two entries without `hyperref`, and
+  this package needs the five that LaTeX writes today (2603.01381).
 - **A command around text that stayed is not compared.** With `\section` that became `\subsection`, `\textbf` that became
   `\emph`, or `equation` that became `equation*`, amentex says that there are no changes. Headings of 2603.03943 and
   2603.04104 are such cases (found by the review of 2026-12-27). `struct` atoms in `Marker.addition()` and `deletion()`.

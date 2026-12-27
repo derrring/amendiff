@@ -1,0 +1,24 @@
+2603.03083 left out: new version does not compile cleanly here
+2603.01352 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 5 edits 66 lowered 4 given up 0 formulas in parts 0 (0 off) list 21 words off 0/5172 source kept True 1.0+48 s
+2603.10035 pass errors 0 wrong 0 not shown 1.9% (never tried 1.4%) rounds 3 edits 108 lowered 0 given up 1 formulas in parts 0 (0 off) list 30 words off 0/2059 source kept True 0.7+81 s
+2603.01411 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 8 lowered 0 given up 0 formulas in parts 0 (0 off) list 3 words off 0/3577 source kept True 1.5+38 s
+2603.01453 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 1 edits 286 lowered 0 given up 0 formulas in parts 0 (0 off) list 55 words off 0/5110 source kept True 1.0+68 s
+2603.01391 pass errors 0 wrong 0 not shown 9.0% (never tried 1.4%) rounds 14 edits 151 lowered 13 given up 6 formulas in parts 0 (0 off) list 86 words off 0/7674 source kept True 2.5+80 s
+2603.01546 pass errors 0 wrong 0 not shown 3.3% (never tried 3.3%) rounds 6 edits 172 lowered 6 given up 1 formulas in parts 11 (0 off) list 114 words off 3/1940 source kept True 0.1+64 s
+2603.01742 pass errors 0 wrong 0 not shown 0.2% (never tried 0.0%) rounds 6 edits 369 lowered 4 given up 3 formulas in parts 58 (0 off) list 168 words off 0/14486 source kept True 24.3+181 s
+2603.01331 pass errors 0 wrong 0 not shown 1.8% (never tried 1.4%) rounds 22 edits 1894 lowered 1 given up 28 formulas in parts 12 (0 off) list 356 words off 42/3506 source kept True 1.2+315 s
+2603.01462 pass errors 0 wrong 0 not shown 1.6% (never tried 0.4%) rounds 5 edits 670 lowered 0 given up 2 formulas in parts 9 (0 off) list 163 words off 4/6914 source kept True 0.9+62 s
+2603.01381 FAIL errors 0 wrong 0 not shown 16.2% (never tried 0.3%) rounds 6 edits 56 lowered 0 given up 4 formulas in parts 2 (0 off) list 36 words off 0/4530 source kept True 0.6+23 s
+2603.02474 pass errors 0 wrong 0 not shown 0.9% (never tried 0.9%) rounds 2 edits 1025 lowered 1 given up 0 formulas in parts 12 (0 off) list 83 words off 4/4378 source kept True 1.1+14 s
+2603.04298 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) rounds 2 edits 433 lowered 1 given up 0 formulas in parts 46 (0 off) list 157 words off 0/7562 source kept True 1.8+41 s
+2603.01367 pass errors 0 wrong 0 not shown 1.9% (never tried 1.5%) rounds 37 edits 2727 lowered 4 given up 20 formulas in parts 2 (0 off) list 561 words off 84/7955 source kept True 5.5+395 s
+2603.01368 pass errors 0 wrong 0 not shown 0.8% (never tried 0.8%) rounds 2 edits 547 lowered 1 given up 0 formulas in parts 21 (0 off) list 311 words off 0/1538 source kept True 0.2+19 s
+2603.01669 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) rounds 2 edits 59 lowered 2 given up 0 formulas in parts 23 (0 off) list 37 words off 0/1444 source kept True 0.4+20 s
+2603.01346 pass errors 0 wrong 0 not shown 7.5% (never tried 0.3%) rounds 38 edits 180 lowered 3 given up 19 formulas in parts 32 (0 off) list 92 words off 0/9003 source kept True 18.4+434 s
+2603.02456 pass errors 0 wrong 0 not shown 0.6% (never tried 0.6%) rounds 12 edits 1345 lowered 5 given up 5 formulas in parts 24 (0 off) list 489 words off 174/13209 source kept True 4.0+123 s
+2603.01521 pass errors 0 wrong 0 not shown 5.0% (never tried 0.5%) rounds 41 edits 681 lowered 0 given up 20 formulas in parts 20 (0 off) list 455 words off 0/8136 source kept True 1.9+176 s
+2603.01463 FAIL errors 0 wrong 0 not shown 100.0% (never tried 27.9%) rounds 60 edits 858 lowered 0 given up 858 formulas in parts 0 (0 off) list 950 (own file) words off 6/4387 source kept True 1.2+479 s
+
+20 papers, 19 used, 0 crashed; compiles 19, numbers right too 19, PASS 17 of 19
+not shown: median 1.6%, largest 100.0%; all papers together 14.6%; new source kept in 19; words off 317 of 112580; formulas in parts 272, off 0; lists in the PDF 18
+repair: 265 rounds, 45 edits lowered, 967 given up of 11635; most rounds 60

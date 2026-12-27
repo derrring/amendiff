@@ -80,7 +80,7 @@ Shown less well than one would like:
 Tried little or not at all:
 
 - It was developed on macOS with TeX Live 2026. Linux and Windows were not tried.
-- The evaluation is on papers in English, in mathematics, for pdfLaTeX. XeLaTeX, LuaLaTeX, `beamer`, books, and
+- The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. XeLaTeX, LuaLaTeX, `beamer`, books, and
   documents in Chinese or Japanese were tried on made-up examples only. Documents that go through `dvips` or upLaTeX are
   not supported.
 - From git, only tracked files come with a revision: a new version given in this way does not compile when its pictures
@@ -90,11 +90,14 @@ The full list, with what is planned, is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How well it does
 
-On 2026-12-27, on 52 papers from arXiv that have a second version, the marked file compiles for all 52 with every
-labelled number right, and for 51 of them at most a tenth of the change is not shown. amentex was improved on these
-papers. The one result on papers that it had not seen is from an earlier state of the same day: 16 of 18.
+On 2026-12-27 it was run for the first time on twenty papers from arXiv that nobody had looked at, two from each of ten
+fields such as machine learning, astronomy and economics. 19 of them can be used. The marked file compiles for all 19 with
+every labelled number right, and for 17 of them at most a tenth of the change is not shown. In one of the other two no
+change is marked at all: they are only listed.
 
-For comparison, on 33 of these papers the output of latexdiff 1.4.0 with its default options compiled for 14.
+On 52 papers in mathematics, on which amentex was improved, the marked file compiles for all 52 with every labelled number
+right, and 51 are within that tenth. For comparison, on 33 of these the output of latexdiff 1.4.0 with its default options
+compiled for 14.
 [`docs/evaluation.md`](docs/evaluation.md) has the rules, the results paper by paper, and what differs between the two.
 
 ## What is here

@@ -1,14 +1,15 @@
 # Evaluation
 
-The state of 2026-12-27: 33 of the 34 papers of the first set and all 18 of the second pass. Both sets are development
-data now, so these counts say what the tool does on papers it was improved on. The one result on papers not looked at
-before is the first run on the second set, where 16 of 18 passed.
+The state of 2026-12-27: **17 of 19 papers that were not looked at before pass**, in the first run on the third set. Of
+the first set 33 of 34 pass and of the second all 18. Those two are development data, so their counts say what the tool
+does on papers it was improved on. So is the third set from its first run on.
 
 ## Rules, fixed before the first run of the engine
 
 - A paper **passes** when the marked file compiles without an error, every labelled number is that of the clean new
   version, and at most a tenth of the change is not shown.
-- The papers are taken in listing order from arXiv, with a second version, from math.NA, math.AP, math.OC and math.PR.
+- The papers are taken in listing order from arXiv, with a second version, from math.NA, math.AP, math.OC and math.PR,
+  and for the third set from ten other categories, chosen before any paper was opened.
   None is dropped for its result. A paper is left out only when its new version does not compile cleanly here, its
   source did not change, or it has no TeX source.
 - The size of a change is its letters and digits, deleted and added ones together. A changed formula counts whole on
@@ -22,16 +23,17 @@ before is the first run on the second set, where 16 of 18 passed.
 - The work was to go on only if at least 30 of the first 33 passed.
 - A set that the engine has been improved on is development data. A decision to publish rests on papers not looked at
   before.
-- TeX may call two programs on a source, to convert `.eps` pictures and to colour code (`tex.PROGRAMS`). Until 2026-12-27
-  it might call none, and a paper with such a picture was left out. One paper of the first set, 2603.03498, came in with
+- TeX may call three programs on a source, to convert `.eps` pictures, to colour code and to find files (`tex.PROGRAMS`).
+  Until 2026-12-27 it might call none, and a paper with such a picture was left out. One paper of the first set, 2603.03498, came in with
   this change.
 - A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of
   27 of the 51 papers were printed as question marks. No count changed with it.
 
 ## Results
 
-The first set is 40 papers, of which 6 are left out by the rules, and were 7 before 2603.03498 came in. The second is 20, of which 2 are left out. The
-files named are in `bench/`, with a line per paper.
+The first set is 40 papers, of which 6 are left out by the rules, and were 7 before 2603.03498 came in. The second is 20,
+of which 2 are left out, and the third is 20, of which 1 is left out. The files named are in `bench/`, with a line per
+paper.
 
 | run | papers | compiles | numbers right too | passes |
 |---|---|---|---|---|
@@ -39,6 +41,7 @@ files named are in `bench/`, with a line per paper.
 | latexdiff with marks taken out until it compiles | 33 | 28 | 22 | |
 | the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 |
 | the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 |
+| the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 |
 | the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 |
 | the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 |
 
@@ -47,7 +50,13 @@ files named are in `bench/`, with a line per paper.
 - **First run, second set.** The two failures, 2603.04365 and 2603.04065, used up the 60 rounds of the repair with
   errors left. In both, one cause sat in many edits: a package that the new version no longer loads, and `\proof ...
   \endproof` read as two commands. The repair now ends for any input (`docs/architecture.md`, § *The repair*).
-- **Now.** What is not shown, as a share of the change:
+- **First run, third set.** What is not shown is 1.6% of the change in the median paper, against 0.4% and 0.3% in the
+  other two sets, and the repair takes 265 rounds for the 19 papers. In 2603.01463 every edit was given up. Its new version has
+  the class `acmart` in place of `llncs`, so addresses, `CCSXML` and `\ccsdesc` are new, and no mark can stand in them. TeX
+  reports most of these errors at `\maketitle`, where no edit is, and the 60 rounds were used up there. In 2603.01381
+  16.2% is not shown: the Korean package `kotex` has a reading of its own for labels, which wants the five entries that
+  LaTeX writes today, and the old references got two. Neither is repaired in the state that was run.
+- **Now, first and second set.** What is not shown, as a share of the change:
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
@@ -93,7 +102,8 @@ what is marked beyond the change itself, mostly formulas marked whole.
 
 ## Running it
 
-`bench/papers.json` and `bench/fresh.json` are the two sets, as `bench/select_papers.py` picked them.
+`bench/papers.json`, `bench/fresh.json` and `bench/release.json` are the three sets, as `bench/select_papers.py` picked
+them.
 
 ```bash
 python3 bench/download.py                      # the sources of papers.json to data/src/; download.py fresh.json for the second set
