@@ -36,6 +36,7 @@ ADDRESS = {'url', 'href'}  # their first argument is an address, in which a perc
 TITLED_ENV = {'frame', 'block', 'alertblock', 'exampleblock'}  # their first argument is a title, which is text
 # What beamer writes after a command, \\item or \\begin{...} to say on which slides it shows: <2->, <1,3>, <alert@2>.
 OVERLAY = re.compile(r'<[\w\s@:|,+.*()-]*>')
+OVERLAID = re.compile(r'^(\\[A-Za-z]+\*?)' + OVERLAY.pattern)
 BEAMER = re.compile(r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{beamer\}|\\usepackage\s*(?:\[[^\]]*\])?\s*\{beamerarticle\}')
 NOT_PLAIN = {'csname', 'input', 'item', 'bibitem', 'document'}  # \\x ... \\endx is no environment for these
 LENGTH = re.compile(r'\s*=?\s*-?[\d.]*\s*(?:\\[A-Za-z]+|[a-z]{2})(?:\s*(?:plus|minus)\s*-?[\d.]+\s*[a-z]{2,5})*')
@@ -171,7 +172,9 @@ class Reader:
 
     def add(self, kind: str, start: int, end: int, place: int, flow: str, key: str | None = None, weight: int | None = None) -> None:
         raw = self.s[start:end]
-        self.atoms.append(Atom(kind, plain(raw) if key is None else key, start, end, place, flow, self.par, weigh(raw) if weight is None else weight))
+        if key is None:
+            key = plain(OVERLAID.sub(r'\1', raw) if self.overlays and kind == 'struct' else raw)
+        self.atoms.append(Atom(kind, key, start, end, place, flow, self.par, weigh(raw) if weight is None else weight))
         self.par = False
 
     def groups(self, i: int, most: int, address: bool = False) -> list[tuple[int, int]]:
@@ -369,7 +372,7 @@ class Reader:
         j = past(r'\s*', s, after, end)
         found = self.groups(j, 1 if name == 'bibitem' else 0) if j < end and s[j] in '[{' else []
         if name == 'item' and found:
-            self.add('struct', i, found[0][0] + 1, place, flow, s[i:after] + '[', 0)
+            self.add('struct', i, found[0][0] + 1, place, flow, '\\item[', 0)
             self.inside(found[0][0] + 1, found[0][1] - 1, 'arg')
             self.add('struct', found[0][1] - 1, found[0][1], place, flow)
             return found[0][1]

@@ -14,7 +14,8 @@ before is the first run on the second set, where 16 of 18 passed.
 - The size of a change is its letters and digits, deleted and added ones together. A changed formula counts whole on
   both sides. In a block that is only coloured whole (TikZ, `algorithmic`), the changed words count: the added ones as
   shown, the deleted ones as not shown. A changed environment name, title of an environment or graphics file counts.
-  Labels, spacing, punctuation alone, macro definitions and the preamble do not, except title, authors and date.
+  Labels, spacing, punctuation alone, macro definitions and the preamble do not, except title, authors and date. Nor do
+  the other arguments of `\begin{...}`, such as a width, although the tool lists them.
 - Two checks do not use the pairing of the engine. With every mark out, the marked file is the new source, byte for
   byte, apart from the definitions of the marks. And the words of the new source, less the added, plus the deleted, are
   the words of the old source.

@@ -107,6 +107,24 @@ class Reading(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'heat', ''), ('add', '', 'wave'), ('del', '10', ''), ('add', '', '20')])
         self.assertEqual(missing, [])
 
+    def test_a_changed_argument_that_no_mark_shows_is_listed(self) -> None:
+        # A width, a placement, a short title or an overlay belongs to its command, and a change in it did not show at
+        # all (made-up documents, 2026-12-27).
+        for old, new, rest in (('\\begin{minipage}{0.4\\textwidth}', '\\begin{minipage}{0.5\\textwidth}', 'Some text.\\end{minipage}'),
+                               ('\\begin{figure}[ht]', '\\begin{figure}[p]', 'Some text.\\end{figure}'),
+                               ('\\begin{center}{\\Large Old Title}', '\\begin{center}{\\Large New Title}', 'Some text.\\end{center}'),
+                               ('\\begin{remark}[Case $p=2$]', '\\begin{remark}[Case $p=3$]', 'Some text.\\end{remark}'),
+                               ('\\only<2>{', '\\only<3>{', 'Some text.}'), ('\\item<2->', '\\item<3->', ' Some text.'), ('\\item<2->[', '\\item<3->[', 'Name] Some text.')):
+            page = f'\\documentclass{{beamer}}\n\\begin{{document}}\n{old}{rest}\n\\end{{document}}\n'
+            marks, missing, _ = engine.compare(page, page.replace(old, new))
+            self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('del', old), ('add', new)]))
+
+    def test_an_item_is_listed_only_when_no_mark_shows_it(self) -> None:
+        page = '\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item First point.\n\nSecond point.\n\\end{itemize}\n\\end{document}\n'
+        for new, shown, listed in ((page.replace('\n\nSecond', '\n\\item A new point here.\n\nSecond'), ['add'], []), (page.replace('\n\nSecond', '\n\n\\item Second'), [], ['\\item'])):
+            marks, missing, _ = engine.compare(page, new)
+            self.assertEqual(([e.kind for e in marks], [x.text for x in missing]), (shown, listed))
+
     def test_a_percent_sign_in_code_is_a_character(self) -> None:
         # It was read as the start of a comment, so a change after it in its line was neither marked nor listed (made-up
         # listings, found by the review of 2026-12-27).

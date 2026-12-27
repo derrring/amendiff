@@ -25,10 +25,12 @@ from .reader import (
     INLINE,
     LIST_ENV,
     NAME,
+    OVERLAID,
     Atom,
     begin_document,
     group_end,
     past,
+    plain,
     read,
     title_commands,
     weigh,
@@ -458,6 +460,8 @@ class Marker:
             if i is not None and j is not None:
                 if j in ready:
                     self.out.append(ready[j])
+                else:
+                    self.arguments(self.old[i], self.new[j])
                 seen, k = j, k + 1
                 continue
             gone: list[int] = []
@@ -481,6 +485,14 @@ class Marker:
             if come:
                 self.addition(come)
                 seen = come[-1]
+
+    def arguments(self, a: Atom, b: Atom) -> None:
+        """What two paired pieces of structure hide in their keys: an argument of \\begin{...} that is not text, such as a
+        width, and an overlay of beamer. No mark shows a change in it. It is listed without a weight, since most of it is
+        not text."""
+        old, new = self.old_text[a.start:a.end], self.new_text[b.start:b.end]
+        if a.kind == 'struct' and plain(old) != plain(new) and (old.startswith('\\begin') and new.startswith('\\begin') or OVERLAID.match(old) or OVERLAID.match(new)):
+            self.missing += [Missing('del', old, 0, b.start), Missing('add', new, 0, b.start)]
 
     def change(self, a: Atom, b: Atom, allowed: bool) -> Edit | None:
         """A formula marked in parts; the next levels mark it as a whole."""
@@ -512,6 +524,9 @@ class Marker:
     def addition(self, come: list[int]) -> None:
         text, new, out, missing = self.new_text, self.new, self.out, self.missing
         run: list[int] = []
+        # The text of an \\item is marked, and the \\item is not listed as well. One at the end has its text after what was
+        # added; where the added text itself follows an \\item, that is the one that was there before.
+        lone = come[-1] if new[come[-1]].key != new[come[0] - 1].key else -1
 
         def close() -> None:
             if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
@@ -533,7 +548,7 @@ class Marker:
                 wrap = '\\begingroup\\color{tcadd}'
                 box = a.kind == 'display' and a.flow == 'text' and rows(text[a.start:a.end]) <= TALL
                 out.append(Edit('add', [Piece(a.start, ('\\TCopen ' if box else wrap, wrap)), Piece(a.end, ('\\TCclose ' if box else '\\endgroup ', '\\endgroup '))], a.weight, come=text[a.start:a.end]))
-            elif a.weight or a.key.startswith(('\\begin', '\\item')):
+            elif a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and j == lone:
                 missing.append(Missing('add', text[a.start:a.end], a.weight or weigh(a.key.split('{')[-1]), a.start))
         if run:
             close()
@@ -574,7 +589,7 @@ class Marker:
             elif a.kind == 'block':
                 missing.append(Missing('del', raw, a.weight, here))
             else:
-                if a.weight or a.key.startswith(('\\begin', '\\item')):
+                if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and i == gone[-1]:
                     missing.append(Missing('del', raw, a.weight or weigh(a.key.split('{')[-1]), here))
                 item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
                 if HEADING.match(a.key):

@@ -59,8 +59,10 @@ displayed formula has *one box crossed out*, *as it was, in colour*, *out*. `Edi
 `Edit.drop()` to the last.
 
 A change that no edit can show goes to the list `missing`. An edit that the repair took out is no longer `shown`. Both
-are printed in the list of changes under *Not marked in the PDF*. An `\item` that was added or removed alone is the
-exception: when its text carries marks, it is not listed.
+are printed in the list of changes under *Not marked in the PDF*. An `\item` is in `missing` only when its text carries no
+mark. An argument of `\begin{...}` that is not text, such as a width or a placement, and an overlay of `beamer` are left out
+of the key of their atom, so that the text around them is paired as if nothing had changed there; when they differ in
+a pair, both forms are listed (`Marker.arguments()`).
 
 ## What the reader knows
 

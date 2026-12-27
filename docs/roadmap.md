@@ -19,13 +19,6 @@ knows the macros of the document than before it.
 
 ## Open work on what exists
 
-- **A changed argument of `\begin{...}` that is not text is neither marked nor listed.** For an environment outside
-  the tables of the reader, a braced group that follows `\begin{name}` directly is its argument. It is compared when it
-  reads as running text, and for the titles of `beamer`. A width, a placement or a short title in a group of its own
-  is left out, and a change in it does not show at all: `\begin{minipage}{0.4\textwidth}`, `\begin{figure}[ht]` and
-  `\begin{center}{\Large Old Title Here}` (tried 2026-12-27). The same holds for a changed overlay of `beamer` on
-  `\only` and on `\begin{frame}`, and for a title in brackets with an equals sign in it, `[The case $p=2$]`, which is
-  taken for options. Not decided: whether such a change goes to the list of what is not marked.
 - **An option of one word is taken for a title.** In an added `\begin{theo}[breakable]{Title}{label}` of `tcolorbox` the
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
@@ -64,8 +57,6 @@ knows the macros of the document than before it.
   concerns 17 citations.
 - **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
   engines beside pdfLaTeX were tried on made-up documents only.
-- **An `\item` added or removed alone.** When its text carries marks it is left out of the list, and the line that the
-  command prints still counts it among the changes listed without a mark.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
   environment, graphics file, `algorithmic` block or TikZ picture is listed or coloured whole.
 - **Not decided**: the licence, and for the release on CTAN the layout of the modules (§ *Packaging*).
