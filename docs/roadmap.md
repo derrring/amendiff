@@ -1,23 +1,27 @@
 # Roadmap
 
-What is not built yet, by the part of the design it belongs to, and the order proposed for it. Nothing here is
-decided. `docs/architecture.md` describes what exists.
+What is not built yet, by the part of the design it belongs to, and the order proposed for it. Only the third point of
+the order is decided. `docs/architecture.md` describes what exists.
 
 ## Proposed order
 
 1. **A build that follows the document**: done on 2026-12-27 for the engine and the bibliography. The number of passes
    is fixed: two, and one more for a new bibliography.
 2. **Input from git**: done on 2026-12-27.
-3. **Facts from one compile, and the user's own macros**: the engine, the loaded packages, the arity of the macros
+3. **Two checks in every run** (§ *Checks in every run*): the first work for 0.2, decided on 2026-12-27.
+4. **Facts from one compile, and the user's own macros**: the engine, the loaded packages, the arity of the macros
    that the document defines, the line width.
-4. **Tables** compared by rows and columns.
-5. **Bibliography and figures** that changed.
-6. **Moved text** as a kind of edit.
+5. **Tables** compared by rows and columns.
+6. **Bibliography and figures** that changed.
+7. **Moved text** as a kind of edit.
 
-The third changes what the reader knows about a document, and the three after it are easier to build on a reader that
+The fourth changes what the reader knows about a document, and the three after it are easier to build on a reader that
 knows the macros of the document than before it.
 
 ## Open work on what exists
+
+The items that give a wrong result without a word are not repaired one by one before the two checks exist. They are the
+sample on which the checks are tried.
 
 - **An option of one word is taken for a title.** In an added `\begin{theo}[breakable]{Title}{label}` of `tcolorbox` the
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
@@ -36,11 +40,12 @@ knows the macros of the document than before it.
   `changes.md`. With the list in a file that `\AtEndDocument` reads, the place of the end would not matter.
 - **Addresses in the title block can be printed without the colour of their mark**, as in 2603.01555, 2603.04724 and
   2603.05271, where the class sets them from its own store. The list has them.
+- **A table that its marks make wider than the page runs off it.** A changed cell holds the old and the new number. In
+  2603.02474 five columns of a table are not on the page, and nothing reports it (seen on the page, 2026-12-27).
 - **An added command that sets something for the rest of the text loses its effect** when `HIDDEN` in `reader.py` does not
   name it, since the mark puts it in a group. With `\crefalias{section}{appendix}` added, the marked file prints
   "Section A" where the new version prints "Appendix A", and nothing reports it (2603.01367, 2026-12-27). The kind of a
-  reference is the first field of its `@cref` entry. Compared like the numbers in `tex.labels()`, it would start the
-  repair, whatever the command is.
+  reference is the first field of its `@cref` entry.
 - **Some environments for code are read as text**, and the marks are printed as code: those that a package of the author
   defines, and those that a document defines with `\newenvironment` around `Verbatim` or `verbatim` (seen on 2026-12-27).
   `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
@@ -66,6 +71,32 @@ knows the macros of the document than before it.
 
 ## By part of the design
 
+### Checks in every run
+
+An error or a wrong number starts the repair, whatever its cause. A fault without either has had no such check, so each one
+was found by a reader or by chance, and several were closed by a table entry or a special case in the reader. Two checks are to
+report them, without a class or a package named:
+
+- **The print.** The words of the marked PDF, without the deleted ones and without the list, are those of the clean PDF,
+  and the list is there. A difference is reported first. Whether the repair can act on it, as on a wrong number, is to be
+  tried.
+- **The source.** The words of the new source, less the added, plus the deleted, are those of the old one. The evaluation
+  has this check (`words_off()` in `bench/evaluate.py`), and a user of the tool never sees it.
+
+Conjecture, written down before the work: they report more than half of the items above that are wrong without a word.
+
+| item | expected |
+|---|---|
+| a table off the page; an added setting that loses its effect; marks printed as code; no list, for either reason | the print reports it |
+| text in `<...>` on slides | the source reports it |
+| a command around text that stayed; an address without its colour; an added block without a place in the list; the key of a deleted citation | neither does |
+
+That is six of ten. With five or fewer the direction is wrong.
+
+Open: a first comparison by words on 2026-12-27 found the first two in 2603.02474 and 2603.01367, but broken words, running
+heads and numbers differ in every paper, and no threshold is set. It read the PDFs with `mutool`, and the tool needs only
+Python and TeX today. TeX can write what it sets to its log, but that holds what runs off the page as well.
+
 ### Input
 
 A version is a file, or a revision and a file in it (`git.py`), which is written to a temporary folder with all files of
@@ -85,13 +116,13 @@ that revision. The comparison itself takes two strings, so other inputs are a ma
 
 - which engine and which packages are loaded, so that the marks can use what is there (`lua-ul` under LuaLaTeX,
   `soul` when it is loaded) and avoid what conflicts,
-- how many arguments each macro of the document takes, read from `\meaning`, so that `\norm{x}` and `\pair{a}{b}` are
-  read as commands with arguments and not guessed by their looks,
+- how many arguments a macro that the document defines takes, read from `\meaning`, so that `\norm{x}` and
+  `\pair{a}{b}` are read as commands with arguments and not guessed by their looks,
 - and the line width, which the check for formulas that became too wide needs.
 
-This is where "the script finds out by itself, without a list" lands. Conjecture: with these facts, more than half of
-the entries in the tables of `reader.py` are no longer needed. It is refuted if common packages still need their
-commands entered one by one after the change.
+The tables of `reader.py` stay. Of the 206 commands in `TEXT` and `HIDDEN`, 177 were defined in a test on 2026-12-27.
+`\meaning` gives the right number of arguments for 117 of them and a wrong one for 21. The other 39 look for an option or a
+star first, and their definition does not say. The macros of a document were not tried.
 
 ### Comparison
 

@@ -76,6 +76,9 @@ paper.
   gives its old formula back. The new source comes back from all 71. The words differ by 705 of 457,418. The list of
   changes is at the end of 69 of the 71 PDFs. 2603.02459 and 2603.04190 have it only in `changes.md`, although the
   line "lists in the PDF" of their run counts it: that line looks at the marked source.
+- **A pass does not look at the page.** 2603.02474 passes, and five columns of a table that its marks made wider are off
+  the page. 2603.01367 passes, and its references print "Section A" for "Appendix A". Both were found on 2026-12-27 by a
+  comparison of the printed words, which is not part of the evaluation yet (`docs/roadmap.md`, § *Checks in every run*).
 
 Two more checks on these papers, both of 2026-12-27, with their output kept outside git as
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:

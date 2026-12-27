@@ -65,6 +65,9 @@ Wrong without a message:
   `\emph`, an `equation` that lost its number, a changed colour or space.
 - A changed picture whose file kept its name is not noticed, and neither is a change in the preamble other than the
   title, the authors and the date.
+- A table whose changed cells hold the old and the new number can become wider than the page and run off it.
+- An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
+  `\crefalias`, after which references print "Section A" for "Appendix A".
 - In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of
   `listings`, `minted`, `fancyvrb`, `alltt`, `tcolorbox` and `showexpl`, and those that the document defines with a
   command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own,
