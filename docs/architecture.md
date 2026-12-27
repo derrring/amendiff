@@ -66,6 +66,9 @@ The reader does not run TeX. What it knows about commands and environments is in
 argument from the reader, which take a length or a file name. `marks.py` holds the LaTeX side: the definitions of the
 marks, all `\protected`, since classes expand their title blocks.
 
+Chinese characters and Japanese kana are written without blanks between words, so each character is a word of its own
+(`CJK`), and no blank is put beside deleted text there.
+
 Two conventions have one definition each in `reader.py`, which the other modules use: where a comment begins
 (`COMMENT`, with `without_comments()`), and which commands are headings (`HEADINGS`). Each was written out in several
 places before, and the copies disagreed: a percent sign after `\\` was not a comment in the patterns and was one in

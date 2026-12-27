@@ -192,7 +192,10 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], extra:
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := tex.run('marked', synctex=True):
         return found
-    listed, end, good = entries(new, marks, d), marked.rfind('\\end{document}'), labels(d / 'marked.aux')
+    listed, good = entries(new, marks, d), labels(d / 'marked.aux')
+    end = marked.rfind('\\end{document}')
+    if m := re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', marked[:end]):  # after it there are no Chinese characters
+        end = m.start()
     for plain in (False, True):
         tail = write_list(listed, marks, missing, d / 'changes.md', plain)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')

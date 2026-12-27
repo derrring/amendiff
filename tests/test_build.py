@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import random
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ import made
 
 from amentex import engine, pipeline, repair
 from amentex.check import source_kept
-from amentex.tex import ENGINES
+from amentex.tex import ENGINES, overfull
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
 
@@ -66,6 +67,22 @@ class Build(unittest.TestCase):
             self.assertTrue(source_kept(r.new, r.marks, r.extra))
             listed = (r.tex.d / 'changes.md').read_text().partition('## Not marked in the PDF')[2]
             self.assertGreaterEqual(listed.count('\n- '), len(r.marks))
+
+    @unittest.skipUnless(subprocess.run(['kpsewhich', 'CJKutf8.sty', 'CJKulem.sty', 'gbsnu4e.tfm'], capture_output=True, check=False).stdout.count(b'\n') == 3, 'needs CJKutf8 and its fonts')
+    def test_a_marked_passage_without_blanks_stays_on_the_page(self) -> None:
+        # ulem breaks lines at blanks only: a long passage of Chinese ran off the page, and what stood there was lost
+        # without an error (made-up document, 2026-12-27).
+        old = ('\\documentclass{article}\n\\usepackage{CJKutf8}\n\\begin{document}\n\\begin{CJK}{UTF8}{gbsn}\n'
+               '本文研究一类方程的数值方法我们首先回顾连续问题的基本性质然后给出一种有限差分格式这一格式保持质量守恒。\n\\end{CJK}\n\\end{document}\n')
+        new = old.replace('守恒', '守恒' + '而不需要额外的修正步骤这在以往的工作中往往是必须的' * 2)
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / 'old.tex').write_text(old)
+            (d / 'new.tex').write_text(new)
+            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work')
+            self.assertEqual(r.errors, [])
+            self.assertEqual(overfull(r.tex.d / 'marked.log'), [])
+            self.assertEqual((len(r.marks), r.unmarked), (1, 0))
 
     def test_the_list_gives_the_page_of_a_table_in_an_argument_and_none_in_the_title(self) -> None:
         # TeX records no page for a line that a command takes as its argument, such as a table inside

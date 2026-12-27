@@ -1,5 +1,8 @@
 """The LaTeX definitions of the marks. They go into the marked file before the first mark.
 
+ulem breaks lines at blanks only, so a marked passage without blanks, as Chinese is written, ran off the page. The
+packages for Chinese bring a patch of ulem for that, and under LuaLaTeX lua-ul takes the place of ulem.
+
 Every command that is written into a document is \\protected: a class that expands its title block, or a heading on its way to the table of contents,
 leaves it alone.
 """
@@ -14,8 +17,11 @@ MARKS = r'''\makeatletter
 \ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\ifdefined\pdfliteral\def\TC@pdf#1{\pdfliteral{#1}}\else\def\TC@pdf#1{\special{pdf:content #1}}\fi\fi
 \newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
 \newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple{2.4\p@}}\ULon}
+\newcommand{\TC@struck}{\sout}
+\@ifpackageloaded{xeCJK}{\RequirePackage{xeCJKfntef}}{}\@ifpackageloaded{CJK}{\RequirePackage{CJKulem}}{}
+\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}}{}
 \protected\long\def\TCadd#1{{\color{tcadd}\TC@wavy{#1}}}
-\protected\long\def\TCdel#1{{\color{tcdel}\sout{#1}}}
+\protected\long\def\TCdel#1{{\color{tcdel}\TC@struck{#1}}}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
 \@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}

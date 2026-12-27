@@ -20,6 +20,7 @@ from . import formula
 from .marks import MARKS, for_formulas
 from .reader import (
     BODY,
+    CJK_LINE,
     HEADING,
     INLINE,
     LIST_ENV,
@@ -596,7 +597,9 @@ class Marker:
             spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
             if spot:
                 body, weight = parts[0][1], parts[0][2]
-                lead, trail = (' ', '') if spot is after else ('', ' ')
+                side = (self.new_text[spot.end - 1], body[0]) if spot is after else (body[-1], self.new_text[spot.start])
+                gap = '' if any(map(CJK_LINE.match, side)) else ' '
+                lead, trail = (gap, '') if spot is after else ('', gap)
                 out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}\\TCdel{{{body}}}{trail}', f'{lead}{{\\color{{tcdel}}{body}}}{trail}'))], weight, gone=body))
                 return
         # What stood in the title goes below it.

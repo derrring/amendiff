@@ -12,7 +12,7 @@ from dataclasses import dataclass
 MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
 CLOSED_ENV = {'verbatim', 'Verbatim', 'lstlisting', 'minted', 'tikzpicture', 'picture', 'algorithmic', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
 CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array': 1, 'tblr': 1, 'supertabular': 1, 'tabu': 1, 'tabbing': 0}
-ENV_ARGS = {'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
+ENV_ARGS = {'CJK': 2, 'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
 LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum'}
 PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfigure', 'wraptable', 'algorithm', 'tcolorbox', 'multicols', 'adjustbox', 'mdframed', 'spacing'} | LIST_ENV
 
@@ -40,7 +40,11 @@ DEFINE = re.compile(r'(?:re|provide)?newcommand|providecommand|DeclareMathOperat
 REFERENCE = re.compile(r'\w*cite\w*|\w*ref|url|href|gls\w*|ac[slfp]?')
 
 ACCENT = r'''\\[`'^"~=.](?:\{\\?[A-Za-z]\}|\\?[A-Za-z])|\\[cvuHkrbdt](?:\{\\?[A-Za-z]{1,2}\}|\s+[A-Za-z])'''
-WORD = re.compile(rf"(?:[^\W_]|{ACCENT})(?:[^\W_]|{ACCENT}|['’-](?=[^\W_]))*")
+# Chinese characters and Japanese kana, which are written without blanks between words: each is a word of its own.
+CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff'
+CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
+LETTER = rf'(?![{CJK}])[^\W_]'
+WORD = re.compile(rf"[{CJK}]|(?:{LETTER}|{ACCENT})(?:{LETTER}|{ACCENT}|['’-](?={LETTER}))*")
 # A percent sign begins a comment unless a backslash escapes it. After \\\\, which ends a row or a line, it begins one, so
 # the backslashes before it are counted in pairs. For use inside a larger pattern; without_comments() takes them out.
 COMMENT = r'(?<!\\)(?:\\\\)*%[^\n]*'
@@ -394,7 +398,10 @@ class Reader:
         return found[-1][1]
 
     def is_text(self, span: tuple[int, int]) -> bool:
-        """Whether the argument of an unknown command reads as running text: some words, with blanks between them."""
+        """Whether the argument of an unknown command reads as running text: some words, with blanks between them, or some
+        Chinese or Japanese characters."""
+        if len(re.findall(f'[{CJK}]', self.s[span[0]:span[1]])) >= 4:
+            return True
         return len(re.findall(r'\s', self.s[span[0] + 1:span[1] - 1].strip())) >= 2 and len(re.findall(r'(?<![\\\w])[A-Za-z]{2,}(?=[\s,.;:])', re.sub(r'\$[^$]*\$', '', self.s[span[0] + 1:span[1] - 1]))) >= 3
 
     def environment(self, i: int, after: int, end: int, place: int, flow: str) -> int:

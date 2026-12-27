@@ -94,6 +94,16 @@ class Reading(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('add', '', 'Main')])
         self.assertEqual(missing, [])
 
+    def test_chinese_and_japanese_are_compared_by_character(self) -> None:
+        # They are written without blanks. Read as one word, a clause in which two characters changed was deleted and
+        # added whole (made-up documents, 2026-12-27).
+        self.assertEqual(texts('用 Newton 方法。まず'), ['用', 'Newton', '方', '法', '。', 'ま', 'ず'])
+        old = '\\documentclass{ctexart}\n\\begin{document}\n我们回顾连续问题的基本性质。\n\\end{document}\n'
+        marks, _, _ = engine.compare(old, old.replace('基本', '主要'))
+        self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', '基本', ''), ('add', '', '主要')])
+        # No blank is put beside the deleted text, where the document has none.
+        self.assertEqual(marks[0].pieces[0].levels[0], '\\TCdel{基本}')
+
 
 if __name__ == '__main__':
     unittest.main()

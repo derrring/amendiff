@@ -101,8 +101,10 @@ commands entered one by one after the change.
 
 ### Marks
 
-The definitions in `marks.py` assume `ulem` and `xcolor`. They become a choice by loaded packages: CJK text, where
-`ulem` breaks lines wrongly, and bars in the margin for journals that ask for them.
+Bars in the margin, for journals that ask for them. The definitions in `marks.py` assume `ulem` and `xcolor`. For Chinese
+and Japanese they load what lets a marked passage break between characters: `xeCJKfntef`, `CJKulem`, or `lua-ul` under
+LuaLaTeX. Thai, Lao and Khmer are written without blanks too and are not provided for: a clause is one word there, and a
+marked one can run off the page.
 
 ### Build
 
