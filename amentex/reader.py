@@ -35,7 +35,7 @@ KEYS = {'href': 2, 'crefrange': 2, 'Crefrange': 2}  # REFERENCE commands with mo
 ADDRESS = {'url', 'href'}  # their first argument is an address, in which a percent sign is a character
 TITLED_ENV = {'frame', 'block', 'alertblock', 'exampleblock'}  # their first argument is a title, which is text
 # What beamer writes after a command, \\item or \\begin{...} to say on which slides it shows: <2->, <1,3>, <alert@2>.
-OVERLAY = re.compile(r'<[\w\s@:|,+.*()-]*>')
+OVERLAY = re.compile(r'[^\S\n]*<[\w\s@:|,+.*()-]*>')
 OVERLAID = re.compile(r'^(\\[A-Za-z]+\*?)' + OVERLAY.pattern)
 BEAMER = re.compile(r'\\documentclass\s*(?:\[[^\]]*\])?\s*\{beamer\}|\\usepackage\s*(?:\[[^\]]*\])?\s*\{beamerarticle\}')
 NOT_PLAIN = {'csname', 'input', 'item', 'bibitem', 'document'}  # \\x ... \\endx is no environment for these

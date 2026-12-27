@@ -13,7 +13,7 @@ from pathlib import Path
 from .reader import BODY, Failure, without_comments
 
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
-CARRIED = ('aux', 'toc', 'lof', 'lot', 'out', 'bbl')  # what a run reads back of the run before it
+CARRIED = ('aux', 'toc', 'lof', 'lot', 'loa', 'lol', 'out', 'bbl')  # what a run reads back of the run before it
 LIMIT = 90  # seconds for one run, unless the document is known to need more
 # The programs that TeX may call. They convert an .eps picture and colour the code of minted, and are among those that TeX
 # Live allows by default. Neither writes outside the work folder: minted asks TeX for it, and EPS says so to the other.

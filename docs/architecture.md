@@ -181,8 +181,7 @@ python3 bench/evaluate.py --against before
 ```
 
 `--against` prints each paper that needs more than one further round, gives up more edits, leaves a further 0.3% of its
-change or more unshown, or no longer passes. It compares only the papers that were marked in both runs, so the count of
-papers used has to be read beside it.
+change or more unshown, or no longer passes, or is refused or crashes.
 
 Each paper is unpacked again and marked in a new folder, as a document is on the command line, so two runs of the
 same code give the same final files.

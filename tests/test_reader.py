@@ -82,6 +82,9 @@ class Reading(unittest.TestCase):
         self.assertIn('\\item<3->', got)
         self.assertIn('\\begin{frame}<1-2>{', got)
         self.assertNotIn('<', got)
+        # beamer takes it after a blank as well.
+        apart = slides.replace('\\item<3->', '\\item <3->')
+        self.assertIn('\\item <3->', [apart[a.start:a.end] for a in read(apart)[0]])
         # Only beamer has them: in another class the same characters are text.
         article = slides.replace('{beamer}', '{article}')
         self.assertIn('<', [article[a.start:a.end] for a in read(article)[0]])

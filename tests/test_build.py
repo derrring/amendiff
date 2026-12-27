@@ -159,6 +159,7 @@ class Build(unittest.TestCase):
         # \\resizebox{...}{!}{...}: it is set where the argument ends. The list said "title" for a change in such a
         # line, in 198 of the 12101 entries of the 51 evaluated papers (2026-12-27). In the title block "title" is
         # right, and a line there got a page whenever \\maketitle stood close below it.
+        # The page counts the lists before it: a job began without the list of algorithms, and every page was too low.
         rows = ''.join(f'row {n} & stays \\\\\n' for n in range(30))
         old = ('\\documentclass{article}\n\\usepackage{graphicx}\n\\title{A title}\n\\author{An author of this note}\n\\begin{document}\n\\maketitle\n'
                'The first page.\n\\newpage\nThe second page.\n\n\\resizebox{!}{3cm}{%\n\\begin{tabular}{ll}\nfirst & the old value of this cell \\\\\n' + rows + '\\end{tabular}}\n\\end{document}\n')
@@ -168,6 +169,11 @@ class Build(unittest.TestCase):
             listed = (r.tex.d / 'changes.md').read_text().splitlines()
         self.assertEqual(r.errors, [])
         self.assertEqual(listed[2:4], ['- title: "An" changed to "Another"', '- p. 2: "old" changed to "new"'])
+        old = ('\\documentclass{article}\n\\usepackage{algorithm}\n\\begin{document}\n\\listofalgorithms\n\\clearpage\n'
+               + '\\addcontentsline{loa}{algorithm}{A step}\n' * 60 + 'The old end.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('old', 'new'))
+            self.assertIn('- p. 3: "old" changed to "new"', (r.tex.d / 'changes.md').read_text())
 
 
 if __name__ == '__main__':

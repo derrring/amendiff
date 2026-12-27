@@ -157,7 +157,10 @@ def against(results: list[dict[str, Any]], name: str) -> None:
     print(f'\nagainst {name}, {len(both)} papers in both: ' + '; '.join(f"{k} {sum(a[k] for a, _ in both)} -> {sum(b[k] for _, b in both)}" for k in ('pass', 'rounds', 'lowered', 'given up')))
     for paper, changed in worse:
         print(f'  worse: {paper} {changed}')
-    if not worse:
+    lost = [r['id'] for r in results if 'rounds' in before.get(r['id'], {}) and 'rounds' not in r]
+    for paper in lost:
+        print(f'  worse: {paper} was marked, and is refused or crashes now')
+    if not worse and not lost:
         print('  no paper is worse')
 
 
