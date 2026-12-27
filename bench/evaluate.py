@@ -35,14 +35,14 @@ CLOSED = re.compile(r'\\begin\{(?:' + '|'.join(reader.CLOSED_ENV) + ')')
 
 def crude(s: str) -> Counter[str]:
     """The words of a source, read without the engine: no commands, no names of environments, labels or lengths."""
-    s = re.sub(r'(?<!\\)%[^\n]*', '', s)
+    s = reader.without_comments(s)
     s = re.sub(r'\\iffalse[\s\S]*?\\fi(?![A-Za-z])|\\begin\{comment\}[\s\S]*?\\end\{comment\}|\\bibitem(?:\[[^\]]*\])?\{[^}]*\}|\\(?:hypersetup|bibliography|bibliographystyle)\{[^}]*\}', ' ', s)
     s = re.sub(r'\\(?:label|begin|end|includegraphics|vspace|hspace|color|textcolor|cmidrule|cline)\b\*?(?:\[[^\]]*\])?(?:\([^)]*\))?(?:\{[^}]*\})?|\\[A-Za-z@]+', ' ', s)
     return Counter(re.findall(r'[A-Za-z]{3,}', s))
 
 
 def crude_list(s: str) -> list[str]:
-    return re.findall(r'[^\W_]+', re.sub(r'(?<!\\)%[^\n]*', '', s))
+    return re.findall(r'[^\W_]+', reader.without_comments(s))
 
 
 def compared(s: str) -> str:

@@ -36,6 +36,12 @@ REFERENCE = re.compile(r'\w*cite\w*|\w*ref|url|href|gls\w*|ac[slfp]?')
 
 ACCENT = r'''\\[`'^"~=.](?:\{\\?[A-Za-z]\}|\\?[A-Za-z])|\\[cvuHkrbdt](?:\{\\?[A-Za-z]{1,2}\}|\s+[A-Za-z])'''
 WORD = re.compile(rf"(?:[^\W_]|{ACCENT})(?:[^\W_]|{ACCENT}|['’-](?=[^\W_]))*")
+# A percent sign begins a comment unless a backslash escapes it. After \\\\, which ends a row or a line, it begins one, so
+# the backslashes before it are counted in pairs. For use inside a larger pattern; without_comments() takes them out.
+COMMENT = r'(?<!\\)(?:\\\\)*%[^\n]*'
+# The commands that begin a part of the document, from the highest level down.
+HEADINGS = ('part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph')
+HEADING = re.compile(r'\\(' + '|'.join(HEADINGS) + r')(\*?)(?![A-Za-z])')
 SPACE = re.compile(r'(?:[^\S\n]|\n|~|\\ |%[^\n]*(?:\n|$))+')
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.S)
 
@@ -108,10 +114,15 @@ def dollar_end(s: str, i: int, mark: str) -> int:
     return -1
 
 
+def without_comments(s: str, join: bool = False) -> str:
+    """The source without its comments. join: without the line end after each comment too, as TeX reads it."""
+    return re.sub(COMMENT + (r'\n?' if join else ''), lambda m: m[0][:m[0].index('%')], s)
+
+
 def conditional_end(s: str, i: int, end: int) -> int:
     """The position after the \\fi that ends the conditional whose test starts at i, or -1."""
     depth = 1
-    for m in re.compile(r'(?<!\\)%[^\n]*|\\(if|fi)([A-Za-z@]*)').finditer(s, i, end):
+    for m in re.compile(COMMENT + r'|\\(if|fi)([A-Za-z@]*)').finditer(s, i, end):
         if m[1] == 'if' and m[2] not in ('f', 'thenelse') or m[1] == 'fi' and not m[2]:
             depth += 1 if m[1] == 'if' else -1
             if depth == 0:
@@ -121,7 +132,7 @@ def conditional_end(s: str, i: int, end: int) -> int:
 
 def plain(s: str) -> str:
     """A formula or a block as the comparison sees it: without comments, labels and the exact spacing."""
-    s = re.sub(r'(?<!\\)%[^\n]*\n?', '', s)
+    s = without_comments(s, join=True)
     s = re.sub(r'\\label\s*\{[^}]*\}|\\(?:nonumber|notag)\b', '', s)
     s = re.sub(r'\s+', ' ', s)
     return re.sub(r' ?([^\w\\]) ?', r'\1', s).strip()
@@ -405,7 +416,7 @@ class Reader:
 
     def closing(self, name: str, i: int, end: int) -> int:
         depth = 1
-        for m in re.compile(rf'(?<!\\)%[^\n]*|\\(begin|end)\{{{re.escape(name)}\}}').finditer(self.s, i, end):
+        for m in re.compile(COMMENT + rf'|\\(begin|end)\{{{re.escape(name)}\}}').finditer(self.s, i, end):
             depth += {'begin': 1, 'end': -1}.get(m[1], 0)
             if depth == 0:
                 return m.start()

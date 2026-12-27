@@ -17,7 +17,7 @@ from functools import cached_property
 
 from . import formula
 from .marks import MARKS, for_formulas
-from .reader import BODY, INLINE, LIST_ENV, NAME, Atom, group_end, read, title_commands, weigh
+from .reader import BODY, HEADING, INLINE, LIST_ENV, NAME, Atom, group_end, read, title_commands, weigh, without_comments
 
 
 Block = list[int]
@@ -29,7 +29,7 @@ def blocks(atoms: list[Atom]) -> list[Block]:
     fresh = True
     for i, a in enumerate(atoms):
         alone = a.kind in ('display', 'block') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\includegraphics')) and not a.key.endswith('[')
-        if alone or fresh or a.par or a.kind == 'struct' and a.key.startswith(('\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\caption', '\\begin', '\\item')):
+        if alone or fresh or a.par or a.kind == 'struct' and (HEADING.match(a.key) or a.key.startswith(('\\caption', '\\begin', '\\item'))):
             out.append([])
         out[-1].append(i)
         fresh = alone
@@ -549,11 +549,11 @@ class Marker:
                 if a.weight or a.key.startswith(('\\begin', '\\item')):
                     missing.append(Missing('del', raw, a.weight or weigh(a.key.split('{')[-1]), here))
                 item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
-                if a.key.startswith(SECTIONS):
+                if HEADING.match(a.key):
                     heading = a.place
                 elif a.place == heading:
                     heading, fresh = None, True
-                fresh = fresh or a.key.startswith(('\\begin', '\\end', '\\item', '\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\caption', '\\footnote'))
+                fresh = fresh or bool(HEADING.match(a.key)) or a.key.startswith(('\\begin', '\\end', '\\item', '\\caption', '\\footnote'))
             last = a.end if a.kind in INLINE or a.key in ('{', '}') else None
         if not parts:
             return
@@ -588,12 +588,9 @@ class Marker:
             out.append(Edit('del', [(at, *texts)], weight, gone=body))
 
 
-SECTIONS = ('\\part', '\\chapter', '\\section', '\\subsection', '\\subsubsection', '\\paragraph', '\\subparagraph')
-
-
 def deleted_display(source: str) -> tuple[str, str]:
     """A deleted displayed formula without its numbers: as one box, crossed out, and as it was, in colour."""
-    shown = re.sub(r'\\(?:label|tag\*?)\s*\{[^}]*\}|\\(?:nonumber|notag)(?![A-Za-z])', '', STAR.sub(r'\\\1{\2*}', re.sub(r'(?<!\\)%[^\n]*\n?', '\n', source)))
+    shown = re.sub(r'\\(?:label|tag\*?)\s*\{[^}]*\}|\\(?:nonumber|notag)(?![A-Za-z])', '', STAR.sub(r'\\\1{\2*}', without_comments(source)))
     shown = re.sub(r'\n\s*(?=\n)', '', shown)
     box = one_box(shown)
     return f'\\[\\TCblock{{{box}}}\\]' if box and rows(box) <= TALL else shown, shown

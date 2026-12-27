@@ -66,6 +66,11 @@ The reader does not run TeX. What it knows about commands and environments is in
 argument from the reader, which take a length or a file name. `marks.py` holds the LaTeX side: the definitions of the
 marks, all `\protected`, since classes expand their title blocks.
 
+Two conventions have one definition each in `reader.py`, which the other modules use: where a comment begins
+(`COMMENT`, with `without_comments()`), and which commands are headings (`HEADINGS`). Each was written out in several
+places before, and the copies disagreed: a percent sign after `\\` was not a comment in the patterns and was one in
+the scanners, and `\chapter` began a block for the list of changes and not for the comparison.
+
 A command at `\` is read by the first of thirteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
 definition, a conditional, a command with arguments, and so on. Each form is a method that returns the position after
 what it read, or 0 when the command is not of its kind. A command that is in no table is read by its looks: its

@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+from .reader import without_comments
+
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.S)
 BLANK = re.compile(r'(?:\s|~|%[^\n]*(?:\n|$))+')
 SPACING = re.compile(r'\\(?:[,;:!> ]|(?:quad|qquad|enspace|thinspace|medspace|thickspace|displaystyle|textstyle|scriptstyle|allowbreak|nobreak|relax)(?![A-Za-z])|(?:hspace|vspace|mspace|hskip|mskip|kern|mkern)\*?\s*(?:\{[^{}]*\}|-?[\d.]+\s*[a-z]{2}))')
@@ -102,7 +104,7 @@ def bracket(s: str, i: int, end: int) -> int:
 
 
 def tokens(s: str) -> str:
-    return ' '.join(re.findall(r'\\[A-Za-z@]+\*?|\\.|\d+|\S', re.sub(r'(?<!\\)%[^\n]*\n?', '', s), re.S))
+    return ' '.join(re.findall(r'\\[A-Za-z@]+\*?|\\.|\d+|\S', without_comments(s), re.S))
 
 
 @lru_cache(4096)
@@ -483,7 +485,7 @@ def cell(old: str, units: tuple[Unit, ...], start: int, end: int, out: Change) -
     text: list[str] = []
     last = start
     for x, y in segments(old, tuple(u for u in units if start <= u.start and u.end <= end and u.kind == 'unit')):
-        text += ['&'] * len(re.findall(r'(?<!\\)&', re.sub(r'(?<!\\)%[^\n]*', '', old[last:x])))
+        text += ['&'] * len(re.findall(r'(?<!\\)&', without_comments(old[last:x])))
         text.append('\\TCcut{%s}' % old[x:y].strip())
         out.gone.append(old[x:y])
         last = y

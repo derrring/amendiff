@@ -10,7 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex.reader import Atom, Reader  # noqa: E402
+from amentex import engine  # noqa: E402
+from amentex.reader import Atom, Reader, plain  # noqa: E402
 
 
 def atoms(source: str) -> list[Atom]:
@@ -52,6 +53,25 @@ class Reading(unittest.TestCase):
         found = atoms(source)
         self.assertEqual((found[0].kind, source[found[0].start:found[0].end]), ('call', '\\ead{someone@mail.maths.example.org}'))
         self.assertIn('remark', [a.key for a in found if a.kind == 'word'])
+
+    def test_a_percent_sign_after_a_line_end_begins_a_comment(self) -> None:
+        # In \\\\% the two backslashes end a row, and the percent sign after them begins a comment. Read as an escaped
+        # percent sign, the comment became part of the formula: a formula in which only it changed was listed as changed
+        # with nothing to show, and an \\end{align} in it ended the environment (made-up formulas, 2026-12-27).
+        self.assertEqual(plain('$$ a = b \\\\% a remark\n c = d $$'), plain('$$ a = b \\\\\n c = d $$'))
+        self.assertIn('\\%', plain('$$ 50\\% $$'))
+        source = '\\begin{align} a \\\\% \\end{align} in a remark\n b \\end{align} rest'
+        self.assertEqual(texts(source)[0], '\\begin{align} a \\\\% \\end{align} in a remark\n b \\end{align}')
+
+    def test_a_chapter_begins_a_block(self) -> None:
+        # Two chapters with no blank line between them, as latexpand leaves them after \\include. \\chapter did not
+        # begin a block, so in the version without the figure both chapters were one block, and the first came out
+        # deleted and added whole (made-up report, 2026-12-27).
+        old = ('\\documentclass{report}\n\\begin{document}\n\\chapter{One}\nThis is the first version of chapter one.\n'
+               '\\begin{figure}\\caption{A box.}\\end{figure}\n\\chapter{Two}\nChapter two came after it.\n\\end{document}\n')
+        new = old.replace('first', 'second').replace('\\begin{figure}\\caption{A box.}\\end{figure}\n', '')
+        marks, _, _ = engine.compare(old, new)
+        self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'first', ''), ('add', '', 'second'), ('del', 'A box.', '')])
 
 
 if __name__ == '__main__':

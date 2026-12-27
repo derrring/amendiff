@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from amentex.reader import Failure  # noqa: E402
+from amentex.reader import Failure, without_comments  # noqa: E402
 from amentex.tex import flatten  # noqa: E402
 
 DATA = ROOT / 'data'
@@ -39,7 +39,7 @@ def main_file(folder: Path) -> Path:
     """The main file of an unpacked source. Of several candidates it is the longest with its inputs in place."""
     best: tuple[int, Path] | None = None
     for t in sorted(folder.rglob('*.tex')):
-        text = re.sub(r'(?<!\\)%.*', '', t.read_text(errors='replace'))
+        text = without_comments(t.read_text(errors='replace'))
         if re.search(r'\\documentclass', text) and re.search(r'\\begin\s*\{document\}', text):
             try:
                 size = len(flatten(t))
@@ -64,7 +64,7 @@ def sources(paper: str, work: Path) -> tuple[Path, Path]:
     old, new = main_file(work / 'old'), main_file(work / 'new')
 
     def stripped(p: Path) -> str:
-        return ' '.join(re.sub(r'(?<!\\)%.*', '', flatten(p).decode(errors='replace')).split())
+        return ' '.join(without_comments(flatten(p).decode(errors='replace')).split())
 
     if stripped(old) == stripped(new):
         raise ValueError('source unchanged')

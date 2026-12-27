@@ -29,20 +29,12 @@ are easier to build on a reader that knows the macros of the document than befor
 - **Overlay specifications of `beamer`.** `<3->` after `\item`, a command or `\begin{...}` is read as words. An added
   `\item<3->` has the specification inside the mark, so the item shows on every slide and prints `<3->` (made-up
   slides, 2026-12-27).
-- **A chapter is called a section in the list.** A change in the first chapter of a made-up `book` is listed under
-  "Section 1" (2026-12-27).
 - **Documents other than papers are not measured.** The 58 prepared sources of the evaluation all have a class for
-  articles, and `tests/made.py` makes up papers only. A made-up book and a letter came out right on 2026-12-27, apart
-  from the item above.
+  articles, and `tests/made.py` makes up papers only. A made-up book and a letter came out right on 2026-12-27.
 - **Names of the work files.** The work folder is searched before the folder of the document, so a picture named like
   one of the files that amentex writes there is not found: with `\includegraphics{clean}` and a `clean.pdf` beside the
   source, the tool says that the new version does not compile by itself (tried 2026-12-27). The files of the work
   folder need names that a document does not use.
-- **`\chapter` and `\part` do not begin a block.** The comparison cuts the text into blocks at a blank line and at the
-  commands listed in `engine.blocks()`, which has `\section` and not `\chapter`. Two chapters with no blank line
-  between them, as `latexpand` leaves them after `\include`, are one block, and a chapter in which one word changed
-  can come out deleted and added whole (made-up `report`, 2026-12-27). `report.headings()` has a list of its own, with
-  `\chapter` and without `\paragraph`; the two need one owner.
 - **The order of two repair steps.** An error that comes a third time is looked for through the whole file before the
   bisection gets its turn. When the place of the error holds no edit, the search finds nothing and the bisection starts
   late (`docs/architecture.md`, § *Lessons*). The search should run only when an edit stands at the place of the error.

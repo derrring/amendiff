@@ -10,23 +10,26 @@ from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 from .engine import CALL, Edit, Missing, Names, blocks
-from .reader import INLINE, Atom, Reader, group_end, read
+from .reader import COMMENT, HEADING, HEADINGS, INLINE, Atom, Reader, group_end, read
 from .tex import Error, Tex, labels, pages
 
 def own_lines(text: str, at: list[int]) -> str:
     """The source with a line end in place of the blank before each position, where that prints the same."""
     s = list(text)
     for p in at:
-        if p and s[p - 1] == ' ' and not re.search(r'(?<!\\)%', text[text.rfind('\n', 0, p) + 1:p]) and text[text.rfind('\n', 0, p) + 1:p].strip():
+        if p and s[p - 1] == ' ' and not re.search(COMMENT, text[text.rfind('\n', 0, p) + 1:p]) and text[text.rfind('\n', 0, p) + 1:p].strip():
             s[p - 1] = '\n'
     return ''.join(s)
 
 
+WORD = {'part': 'Part', 'chapter': 'Chapter'}  # what a heading is called in the list; the levels below are sections
+
+
 def headings(new: list[Atom], text: str, aux: str) -> list[tuple[int, str]]:
-    """Where each section begins in the source, and its number, or its title when it has none."""
-    levels = ('chapter', 'section', 'subsection', 'subsubsection')
+    """Where each part, chapter or section begins in the source, and its number, or its title when it has none."""
+    levels = HEADINGS[:HEADINGS.index('paragraph')]
     numbers = {x: re.findall(rf'\\contentsline \{{{x}\}}\{{(?:\\numberline \{{([^{{}}]*)\}})?', aux) for x in levels}
-    found = [(a, m[1], m[2]) for a in new if a.kind == 'struct' and (m := re.match(r'\\(chapter|(?:sub)*section)(\*?)', a.key))]
+    found = [(a, m[1], m[2]) for a in new if a.kind == 'struct' and (m := HEADING.match(a.key)) and m[1] in levels]
     out = []
     for level in levels:
         mine = [a for a, name, star in found if name == level and not star]
@@ -35,7 +38,7 @@ def headings(new: list[Atom], text: str, aux: str) -> list[tuple[int, str]]:
             if name == level:
                 number = numbers[level][mine.index(a)] if fits and not star else ''
                 title = text[a.end:max(a.end, group_end(text, a.end - 1) - 1)]
-                out.append((a.start, f'Section {number}' if number else ' '.join(title.split())))
+                out.append((a.start, f'{WORD.get(level, "Section")} {number}' if number else ' '.join(title.split())))
     return sorted(out)
 
 
