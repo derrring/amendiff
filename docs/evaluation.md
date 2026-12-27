@@ -27,7 +27,7 @@ does on papers it was improved on. So is the third set since that run: version 0
 - TeX may call three programs on a source, to convert `.eps` pictures, to colour code and to find files (`tex.PROGRAMS`).
   Until 2026-12-27 it might call none, and a paper with such a picture was left out. One paper of the first set, 2603.03498, came in with
   this change.
-- A label whose number changes when the new version gets one more page in front counts pages and is not compared, since
+- A label whose number is two more when the new version gets two more pages in front counts pages and is not compared, since
   2026-12-27. The run files name these labels. Compared without this exception, the 71 papers have one label with another
   number: the `TotPages` of 2603.01463.
 - A paper that comes without its `.bbl` file gets one from BibTeX or biber, since 2026-12-27. Before, the citations of

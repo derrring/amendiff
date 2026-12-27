@@ -133,14 +133,14 @@ def labels(aux: Path) -> dict[str, str]:
 
 
 def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
-    """The labels of the clean version whose number the marked file has to keep. A number that changes when a page is put
-    before the document counts pages, as that of `totpages` does, and marks add pages."""
+    """The labels of the clean version whose number the marked file has to keep. A number that is two more with two pages
+    before the document counts pages, as that of `totpages` does, and marks add pages. Two keep left and right pages."""
     good, body = labels(tex.d / 'clean.aux'), begin_document(new)
     tex.start('paged')
-    (tex.d / 'paged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage{new[body.end(1):]}', errors='surrogateescape')
+    (tex.d / 'paged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage\\null\\clearpage {new[body.end(1):]}', errors='surrogateescape')
     tex.run('paged', draft=True)
     paged = labels(tex.d / 'paged.aux')
-    return {k: v for k, v in good.items() if paged.get(k, v) == v}
+    return {k: v for k, v in good.items() if not v.isdecimal() or paged.get(k) != str(int(v) + 2)}
 
 
 def old_aux(tex: Tex, bbl: Path | None) -> str:

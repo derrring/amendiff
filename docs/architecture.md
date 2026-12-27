@@ -123,8 +123,8 @@ the steps in their order. Three observations are behind them.
 
 A wrong number is a fault like an error, with the place of its label. At a new place the last deletion before the label
 goes out, and one that stays is sifted. Some numbers count pages, as that of `totpages` does, and marks add pages.
-`tex.fixed_labels()` finds them by a trial and not by their looks: a number that changes when the new version gets one more
-page in front is not held. The loop also marks a formula as a whole when its marked parts make it wider than the line.
+`tex.fixed_labels()` finds them by a trial and not by their looks: a number that is two more when the new version gets two
+more pages in front is not held. The loop also marks a formula as a whole when its marked parts make it wider than the line.
 
 When the rounds are used up, all edits are sifted against any fault at once. So only edits that fail go out, for one cause
 or for many, and in the worst case every edit, when the file is the new source with the definitions and the list has every

@@ -199,6 +199,18 @@ class Build(unittest.TestCase):
             self.assertEqual((r.errors, r.rounds, [e for e in r.marks if not e.shown]), ([], 1, []))
             self.assertIn('Changes', (r.tex.d / 'marked.tex').read_text().partition('The end.')[2])
 
+    def test_only_a_plain_count_of_the_pages_is_not_held(self) -> None:
+        # A blank page before the chapter would take up one page in front. Text follows \\begin{document} without a blank.
+        # The number of the equation holds its page and is no count of pages.
+        source = ('\\documentclass{book}\n\\usepackage{totpages}\n\\renewcommand{\\theequation}{\\thepage.\\arabic{equation}}\n\\begin{document}Some old words.\n\\chapter{One}\n'
+                  '\\begin{equation}\\label{e} x=1 \\end{equation}\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            for name, word in (('old.tex', 'old'), ('new.tex', 'new')):
+                (Path(t) / name).write_text(source.replace('old', word))
+            r = pipeline.prepare(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
+            self.assertEqual(labels(r.tex.d / 'clean.aux'), {'e': '3.1', 'TotPages': '3'})
+            self.assertEqual(r.fixed, {'e': '3.1'})
+
     def test_a_number_that_equals_its_page_is_still_compared(self) -> None:
         # One problem on each page. The deleted one is longer than a page, so with its mark every later problem has a number
         # and a page too high by one. Taken for a count of pages, that passed without a word, however the label is written.
