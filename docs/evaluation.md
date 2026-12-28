@@ -1,8 +1,9 @@
 # Evaluation
 
-The state of 2026-12-28: **56 of 71 papers pass**. The marked file of all 71 compiles with every labelled number right, and
-70 show at least nine tenths of the change. On the pages of 15 papers a fault is reported. Until this day a pass did not include the
-pages, and the count was 69; it was 35 when the pages were first looked at.
+The state of 2026-12-29: **55 of 71 papers pass**. The marked file of all 71 compiles with every labelled number right, and
+70 show at least nine tenths of the change. On the pages of 16 papers a fault is reported. Until 2026-12-28 a pass did not include the
+pages, and the count was 69; it was 35 when the pages were first looked at. It was 56 before algorithms were marked in their lines: in
+2603.03498 a long table now runs over one more page, and the check takes its repeated head for words that were added.
 
 All three sets are development data: the tool was improved on them.
 
@@ -19,7 +20,7 @@ All three sets are development data: the tool was improved on them.
   None is dropped for its result. A paper is left out only when its new version does not compile cleanly here, its
   source did not change, or it has no TeX source.
 - The size of a change is its letters and digits, deleted and added ones together. A changed formula counts whole on
-  both sides. In a block that is only coloured whole (TikZ, `algorithmic`), the changed words count: the added ones as
+  both sides. In a block that is only coloured whole, as a TikZ picture is, the changed words count: the added ones as
   shown, the deleted ones as not shown. A changed environment name, title of an environment or graphics file counts.
   Labels, spacing, punctuation alone, macro definitions and the preamble do not, except title, authors and date. Nor do
   the other arguments of `\begin{...}`, such as a width, although the tool lists them.
@@ -73,15 +74,14 @@ about them.
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
-  | first | 0.4% | 7.4% | 1.1% |
-  | second | 0.3% | 3.6% | 0.6% |
-  | third | 0.6% | 30.7% | 4.8% |
+  | first | 0.3% | 7.1% | 0.8% |
+  | second | 0.3% | 3.2% | 0.7% |
+  | third | 0.6% | 26.8% | 4.4% |
 
   One paper shows less than nine tenths, 2603.01463: most of what it does not show is deleted listings of code, which are listed only.
-  The repair takes 104 rounds for the 52 papers of the first two sets, 140 before, and gives up 16 of 26,169 edits. For the 19
-  of the third set it takes 70 in place of 265, and gives up 45 of 8,680 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
-  worse than with version 0.1.0; 2603.02823 has 2.4% not shown in place of 1.8%, since hidden arguments count now. 1719 formulas are marked in parts, and each gives its old formula back. The new source
-  comes back from all 71. The words differ by 333 of 456,117.
+  The repair takes 103 rounds for the 52 papers of the first two sets, 140 before, and gives up 12 of 27,366 edits. For the 19
+  of the third set it takes 79 in place of 265, and gives up 53 of 10,360 edits in place of 967. The aim was fewer than 100 rounds. 1732 formulas are marked in parts, and each gives its old formula back. The new source
+  comes back from all 71. The words differ by 247 of 487,090.
   Definitions and names of colours are left out since 2026-12-28; the count was 705 before. The list of changes is at the end of 69 of the 71 PDFs:
   2603.02459 and 2603.04190 have it only in `changes.md`.
 - **What only a message says.** In 38 of the 71 papers the references from a `.bib` file changed, and in 51 the PDFs of the two
@@ -92,7 +92,7 @@ about them.
   2603.04065 (seen on the pages, 2026-12-28). It was 28 papers while a line could not be broken inside a marked citation or formula,
   13 while a changed cell of a table held its two values side by side, and 9 while the line through deleted words and the head of
   a page could not be broken either. The marked files had 540 lines that run more than 20 pt too wide and that the clean files do not
-  have, and have 4 now. In 11 papers words differ. In 3 of them the names of commands are printed in the address block. In 2 the list is not in the PDF. Before two repairs of this day, a heading in the
+  have, and have 4 now. In 12 papers words differ. In 3 of them the names of commands are printed in the address block. In 2 the list is not in the PDF. Before two repairs of this day, a heading in the
   line of its text was printed as deleted in 12 papers, and a deleted citation had the colour of links.
 
 Two more checks on these papers, of 2026-12-28, with their output kept outside git as

@@ -25,6 +25,7 @@ from .reader import (
     Atom,
     Reader,
     group_end,
+    past,
     read,
     without_comments,
 )
@@ -85,13 +86,17 @@ class Quotes:
         return f'formula ({found[0]})' if found else 'formula'
 
     def table(self, at: int) -> str:
-        """The table at a place of the new source, with its number when the float around it has a caption and a label."""
-        for m in reversed([*re.finditer(r'\\begin\{(\w*(?:tab|tbl)\w*)\*?\}', self.new_text[:at + 40])]):
+        """The table or the algorithm at a place of the new source, with its number when the float around it has a caption and a label."""
+        name = 'Algorithm' if re.match(r'\\begin\{(?:algorithm|procedure|function)', self.new_text[at:at + 40]) else 'Table'
+        for m in reversed([*re.finditer(r'\\begin\{(\w*(?:tab|tbl)\w*|algorithm\w*|procedure|function)\*?\}', self.new_text[:at + 40])]):
             stop = self.new_text.find(f'\\end{{{m[1]}', m.start())
             inside = self.new_text[m.start():stop] if stop > at else ''
+            if name == 'Algorithm' and (title := re.search(r'\\caption\s*(?:\[[^\]]*\])?(?=\{)', inside)):  # its lines have labels too
+                k = group_end(inside, title.end())
+                inside = inside[title.start():past(r'\s*(?:\\label\{[^}]*\})?', inside, k)] if k > 0 else ''
             if len(re.findall(r'\\caption(?![a-z]|\[\])', inside)) == 1 and (found := [n for k in re.findall(r'\\label\{([^}]*)\}', inside) if (n := self.number('add', k)) != '?']):
-                return f'Table {found[0]}'
-        return 'a table'
+                return f'{name} {found[0]}'
+        return {'Table': 'a table', 'Algorithm': 'an algorithm'}[name]
 
     def text(self, kind: str, source: str, most: int = 9) -> str:
         """The beginning of a passage: its words, its short formulas and its references."""
@@ -125,6 +130,7 @@ Entry = tuple[str, str, list[tuple[str, str]], str]  # where; the page in the ma
 COMMAND = re.compile('\ue000([^\ue001]*)\ue001')  # a command of the document in an extract, between two characters that no text has
 LONG = 60  # letters of a command of the document that the list prints; a longer one can hold a whole figure
 PRINTS = re.compile(r'(?<![\\A-Za-z@])[^\W_]|[^\w\s\\{}~@]|\\[^A-Za-z@]')  # what prints something, if it is not the name of a command
+LINE = re.compile(r'\\;|\\[a-z]?[A-Z]')  # between two lines of an algorithm
 TRIALS = 12  # how often the list is compiled at most; the last time with words only
 LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the list begins here
 
@@ -216,17 +222,19 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                     told.add(e.table)
                     items.append(('note', f'{quotes.table(e.table)} {old.get(e.table, "is new")}'))
                 continue
-            if items and ('cell' in (before.kind, e.kind) or (before.kind, e.kind) == ('del', 'add') and '\\\\' in new_text[before.at:e.at]):
-                items.append(('', ''))  # two cells, or a row that went and another one that came
+            if items and ('cell' in (before.kind, e.kind) or None not in (before.said, e.said) and LINE.search(new_text[before.at:e.at]) or (before.kind, e.kind) == ('del', 'add') and '\\\\' in new_text[before.at:e.at]):
+                items.append(('', ''))  # two cells or lines, or a row that went and another one that came
             if e.kind == 'change':
                 items.append(('formula', quotes.formula('add', new_text[e.at:e.pieces[-1].at])))
                 for step in dict.fromkeys(e.steps):
                     items += [(kind, f'${" ".join(without_comments(s).split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
             elif e.kind == 'cell' and (both := [(kind, q) for kind, s in (('del', e.gone), ('add', e.come)) if (q := quotes.text(kind, s))]):
                 items += both
-            elif before is not e and before.kind == e.kind == 'add' and items and items[-1][0] == 'add' and not PRINTS.search(without_comments(new_text[before.pieces[-1].at:e.at])):
+            elif before is not e and before.kind == e.kind == 'add' and before.said is e.said is None and items and items[-1][0] == 'add' and not PRINTS.search(without_comments(new_text[before.pieces[-1].at:e.at])):
                 items[-1] = 'add', quotes.text('add', new_text[begins:e.pieces[-1].at])  # only commands stand between the two
-            elif q := quotes.text(e.kind, e.gone or e.come):
+            elif e.said == '':  # the end of a block, which its beginning tells
+                continue
+            elif q := quotes.text(e.kind, e.said or e.gone or e.come):
                 items.append((e.kind, q))
                 begins = e.at
             else:
@@ -342,6 +350,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     try:
         clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
+        texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
         faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions), look(clean, now_marked)
     except ValueError as e:
         faults, pages_wrong = [], [f'the pages are not checked: {e}']

@@ -12,18 +12,24 @@ from dataclasses import dataclass
 MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
 CODE_ENV = {'verbatim', 'Verbatim', 'BVerbatim', 'LVerbatim', 'alltt', 'lstlisting', 'minted',
             'tcblisting', 'dispListing', 'dispExample', 'LTXexample'}  # printed as it stands
-CLOSED_ENV = CODE_ENV | {'tikzpicture', 'picture', 'algorithmic', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
+CLOSED_ENV = CODE_ENV | {'tikzpicture', 'picture', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
 CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array': 1, 'tblr': 1, 'supertabular': 1, 'tabu': 1, 'tabbing': 0}
 ENV_ARGS = {'CJK': 2, 'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
-LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum'}
-PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfigure', 'wraptable', 'algorithm', 'tcolorbox', 'multicols', 'adjustbox', 'mdframed', 'spacing'} | LIST_ENV
+LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum', 'algorithmic'}
+ALGORITHM = {'algorithm', 'algorithm2e', 'procedure', 'function'}  # algorithm2e has its lines in these, others an algorithmic
+PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfigure', 'wraptable', 'tcolorbox', 'multicols', 'adjustbox', 'mdframed', 'spacing'} | LIST_ENV | ALGORITHM
 
 # Commands whose last argument is running text, with the number of arguments before it.
 TEXT = dict.fromkeys('part chapter section subsection subsubsection paragraph subparagraph caption footnote footnotetext emph textbf textit textsl textsc textrm textsf texttt textup textmd textnormal underline uline title author date thanks address email institute abstract keywords subtitle mbox centerline text uppercase MakeUppercase captionof'.split(), 0)
 TEXT |= dict.fromkeys('frametitle framesubtitle only uncover visible invisible onslide alert structure'.split(), 0)  # of beamer
 TEXT |= {'textcolor': 1, 'parbox': 1, 'multicolumn': 2, 'multirow': 2, 'colorbox': 1, 'fcolorbox': 2, 'captionof': 1, 'scalebox': 1, 'raisebox': 1, 'rotatebox': 1, 'resizebox': 2, 'hyperref': 0}
+# The commands that begin a line of an algorithmic environment, in small letters, and those that do so in capitals only.
+LINES = set('state statex require ensure input output if elsif elseif else endif for forall endfor while endwhile repeat until loop endloop procedure endprocedure function endfunction'.split())
+CAPITALS = {'RETURN', 'PRINT', 'STMT', 'INPUTS', 'ENDINPUTS', 'OUTPUTS', 'ENDOUTPUTS', 'GLOBALS', 'BODY', 'ENDBODY'}
+OPENS = {'if', 'elsif', 'elseif', 'else', 'for', 'forall', 'while', 'repeat', 'loop', 'procedure', 'function', 'inputs', 'outputs', 'body'}  # a block
+STEP = re.compile(r'\\item\\st(?:atex?|mt)', re.IGNORECASE)  # the key of a line without a word of its own
 # Commands that print nothing themselves, with the number of arguments that belong to them.
-HIDDEN = dict.fromkeys('noindent indent par newpage clearpage cleardoublepage pagebreak nopagebreak linebreak nolinebreak newline smallskip medskip bigskip vfill hfill centering raggedright raggedleft maketitle tableofcontents appendix qed qedhere bf it em rm sf tt sc sl bfseries itshape rmfamily sffamily ttfamily scshape upshape mdseries normalfont normalsize small footnotesize scriptsize tiny large Large LARGE huge Huge hline toprule midrule bottomrule endhead endfirsthead endfoot endlastfoot nonumber notag allowdisplaybreaks sloppy fussy protect relax bgroup egroup begingroup endgroup frontmatter mainmatter backmatter newblock and AND And makeatletter makeatother onecolumn twocolumn doublespacing singlespacing onehalfspacing printbibliography phantomsection selectfont strut leavevmode ignorespaces unskip displaystyle fi else undefined balance flushbottom raggedbottom startpage'.split(), 0)
+HIDDEN = dict.fromkeys('expandafter noindent indent par newpage clearpage cleardoublepage pagebreak nopagebreak linebreak nolinebreak newline smallskip medskip bigskip vfill hfill centering raggedright raggedleft maketitle tableofcontents appendix qed qedhere bf it em rm sf tt sc sl bfseries itshape rmfamily sffamily ttfamily scshape upshape mdseries normalfont normalsize small footnotesize scriptsize tiny large Large LARGE huge Huge hline toprule midrule bottomrule endhead endfirsthead endfoot endlastfoot nonumber notag allowdisplaybreaks sloppy fussy protect relax bgroup egroup begingroup endgroup frontmatter mainmatter backmatter newblock and AND And makeatletter makeatother onecolumn twocolumn doublespacing singlespacing onehalfspacing printbibliography phantomsection selectfont strut leavevmode ignorespaces unskip displaystyle fi else undefined balance flushbottom raggedbottom startpage'.split(), 0)
 HIDDEN |= dict.fromkeys('label vspace hspace input include bibliography bibliographystyle pagestyle thispagestyle pagenumbering markboth addcontentsline setcounter addtocounter setlength addtolength color cline cmidrule rowcolor cellcolor columncolor addlinespace specialrule graphicspath hypersetup captionsetup setlist usepackage theoremstyle linespread fontsize enlargethispage phantom hphantom vphantom stepcounter refstepcounter counterwithin numberwithin arraystretch crefname Crefname hypertarget subjclass nocite newtheorem pdfbookmark'.split(), 1)
 HIDDEN |= {'markboth': 2, 'addcontentsline': 3, 'setcounter': 2, 'addtocounter': 2, 'setlength': 2, 'addtolength': 2, 'specialrule': 3, 'fontsize': 2, 'counterwithin': 2, 'numberwithin': 2, 'crefname': 3, 'Crefname': 3, 'newtheorem': 2, 'pdfbookmark': 2, 'addlinespace': 0}
 # Environments for code that a document defines. \\newminted{c}{...} defines ccode, unless a name in brackets comes first.
@@ -65,13 +71,17 @@ ENTRY = re.compile(f'{COMMENT}|{BIBITEM}')
 # The commands that begin a part of the document, from the highest level down.
 HEADINGS = ('part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph')
 HEADING = re.compile(r'\\(' + '|'.join(HEADINGS) + r')(\*?)(?![A-Za-z])')
+FORMULA = re.compile(r'(?s)(?<!\\)(\$\$?).*?(?<!\\)\1|\\\(.*?\\\)|\\\[.*?\\\]|\\begin\{(' + '|'.join(sorted(MATH_ENV)) + r')(\*?)\}.*?\\end\{\2\3\}')
+ITEMS = re.compile(r'\\(?:alg)?(?:re)?(?:new|provide)command\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[\d\])?\s*\{\s*\\item(?![A-Za-z])')  # a macro that begins an item
+IN_MATH = re.compile(r'(?<!\\)[_^&]')
+MACRO = re.compile(r'\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\([A-Za-z@]+)|\\def\s*\\([A-Za-z@]+)')
 SPACE = re.compile(r'(?:[^\S\n]|\n|~|\\ |%[^\n]*(?:\n|$))+')
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 
 
 @dataclass(frozen=True)
 class Atom:
-    """A piece of the source. 'word', 'math', 'call', 'display', 'block' and 'table' are content, 'struct' is not."""
+    """A piece of the source. 'word', 'math', 'call', 'display', 'block', 'table' and 'lines' are content, 'struct' is not."""
     kind: str
     key: str
     start: int
@@ -80,10 +90,11 @@ class Atom:
     flow: str    # 'text' where paragraphs are allowed, 'arg' inside an argument, 'cell' inside a table
     par: bool    # a paragraph starts here
     weight: int  # letters and digits a reader would miss
-    inner: tuple[Atom, ...] = ()  # of a 'table': what it holds, from its \\begin to its \\end
+    inner: tuple[Atom, ...] = ()  # of a 'table' and of the 'lines' of an algorithm: what it holds, from its \\begin to its \\end
 
 
 INLINE = {'word', 'math', 'call'}
+HOLDS = {'table', 'lines'}  # atoms that have others inside
 
 
 def weigh(s: str) -> int:
@@ -161,6 +172,15 @@ def without_comments(s: str, join: bool = False) -> str:
     return re.sub(f'({LINK.pattern})|{COMMENT}' + (r'\n?' if join else ''), lambda m: m[1] or m[0][:m[0].index('%')], s)
 
 
+def ends_lines(s: str) -> bool:
+    """Whether a \\; that ends a line of algorithm2e is in it. In a formula that is a space."""
+    return bool(re.search(r'(?<!\\)(?:\\\\)*\\;', without_formulas(s)))
+
+
+def without_formulas(s: str) -> str:
+    return FORMULA.sub(' ', without_comments(s))
+
+
 def conditional_end(s: str, i: int, end: int) -> int:
     """The position after the \\fi that ends the conditional whose test starts at i, or -1."""
     depth = 1
@@ -186,6 +206,9 @@ class Reader:
     def __init__(self, text: str) -> None:
         self.s, self.places, self.par = text, 0, True
         self.atoms: list[Atom] = []
+        self.lines = ''  # in an algorithm: 'begin' where a command begins each line, 'end' where \\; ends it
+        self.items = {*ITEMS.findall(text)}
+        self.macros = {a or b for a, b in MACRO.findall(text)} - self.items
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
         self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
@@ -285,6 +308,7 @@ class Reader:
             self.add('struct', i, j, place, flow, '\\\\', 0)
             return j
         self.add('word' if name in '%&$#_{}' else 'struct', i, after, place, flow, s[i:after], 0)
+        self.par = self.lines == 'end' and name == ';'
         return after
 
     # The forms of a command. Each reads the command if it is of its kind and written as it expects, and returns the
@@ -348,7 +372,7 @@ class Reader:
         s = self.s
         j = conditional_end(s, after, end)
         if j < 0 or name != 'iffalse' and '\n' in s[i:j]:
-            j = past(r'(?:\s*\\[A-Za-z@]+){0,2}', s, after, end) if name in TESTS else after
+            j = past(r'(?:\s*(?:\\csname[^\\{}]*\\endcsname|\\[A-Za-z@]+)){0,2}', s, after, end) if name in TESTS else after
         self.add('struct', i, j, place, flow, None, 0)
         return j
 
@@ -368,8 +392,9 @@ class Reader:
         if name not in HIDDEN:
             return 0
         found = self.groups(after, HIDDEN[name]) if HIDDEN[name] or name in OPTION_ONLY else []
-        j = min(found[-1][1], end) if found else after
+        j, begins = min(found[-1][1], end) if found else after, self.par and self.lines == 'end'
         self.add('struct', i, j, place, flow, '\\label' if name == 'label' else None, 0)
+        self.par = begins  # it prints nothing, so a line still begins
         return j
 
     def csname(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
@@ -415,6 +440,58 @@ class Reader:
         self.add('struct', i, j, place, flow, None, weigh(self.s[found[-1][0]:j]) if found else 0)
         return j
 
+    def line(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
+        """A command that begins a line of an algorithm, or a block of lines. What its arguments hold is text. Its key says that
+        it is an item, since each line is one. `par` says where a line begins."""
+        if not self.lines or name in TEXT or name in self.macros or REFERENCE.fullmatch(name):
+            return 0
+        s, held = self.s, list[tuple[int, int]]()
+        if self.lines == 'begin':
+            if name.lower() in ('comment', 'lcomment') and (held := self.groups(after, 1)) and s[held[-1][0]] == '{':
+                self.add('struct', i, held[-1][0], place, flow, f'\\{name}', 0)
+                self.grouped(held[-1:], [False], place, flow, name)
+                return held[-1][1]
+            if name.lower() not in LINES and name not in CAPITALS and name not in self.items:
+                return 0
+            held = self.groups(after, 0 if name.lower() in ('state', 'statex') else 2)
+            blocks = [False] * len(held)
+        else:
+            if name.startswith(('Set', 'Reset', 'Dont')):
+                return 0
+            j = after
+            while found := self.groups(past(r'[^\S\n]*(?:%[^\n]*)?\n?[^\S\n]*', s, j, end), 1):
+                held += found
+                j = found[-1][1]
+            blocks = [ends_lines(s[a:b]) for a, b in held]
+            comment = s[after - 1] == '*'  # it stands behind a line and ends it
+            alone = not comment and self.par and not s.startswith('\\;', past(r'\s*', s, j, end))
+            if not held or not (any(blocks) or comment or alone) or any(IN_MATH.search(without_formulas(s[a:b])) for a, b in held):
+                return 0
+            if comment and not any(blocks):
+                self.add('struct', i, held[-1][0], place, flow, None, 0)
+                self.grouped(held[-1:], [False], place, flow, name)
+                self.par = True
+                return held[-1][1]
+        self.par = True
+        self.add('struct', i, after, place, flow, f'\\item\\{name}', 0)
+        self.grouped(held, blocks, place, flow, name)
+        self.par = self.lines == 'end'
+        return held[-1][1] if held else after
+
+    def grouped(self, held: list[tuple[int, int]], blocks: list[bool], place: int, flow: str, name: str) -> None:
+        """Arguments and options that are text. Those that hold lines have braces that are lines of their own, and are known by
+        the command."""
+        for n, ((a, b), block) in enumerate(zip(held, blocks)):
+            self.par = self.par or block
+            if self.lines == 'end' and self.s[a] == '[':  # a setting
+                self.add('struct', a, b, place, flow, None, 0)
+                continue
+            self.add('struct', a, a + 1, place, flow, f'\\item{{{name}{n}' if block else self.s[a], 0)
+            self.par = block
+            self.inside(a + 1, b - 1, flow if block else 'arg')
+            self.par = block
+            self.add('struct', b - 1, b, place, flow, f'\\item}}{name}{n}' if block else self.s[b - 1], 0)
+
     def arguments(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
         """Any other command. The last argument is read as text for a command of TEXT, and for an unknown one whose last
         argument looks like text; otherwise the command and its arguments are one atom."""
@@ -427,16 +504,21 @@ class Reader:
             j = past(r'\s*', s, after, end)
             found = self.groups(j, TEXT[name] + 1)
         braces = [g for g in found if s[g[0]] == '{']
+        # A setting or a caption has a line of an algorithm for itself.
+        alone = self.lines == 'end' and self.par and re.match(r'[^\S\n]*(?:\\label\{[^}]*\}\s*)?(?:%[^\n]*)?(?:\n|$)', s[found[-1][1] if found else after:end])
         if not found:
-            self.add('call', i, after, place, flow)
+            self.add('struct' if alone else 'call', i, after, place, flow, None, 0 if alone else None)
+            self.par = bool(alone)
             return after
         if name in TEXT and len(braces) == TEXT[name] + 1 or name not in TEXT and not REFERENCE.fullmatch(name) and braces and self.is_text(braces[-1]):
             a, b = braces[-1]
             self.add('struct', i, a + 1, place, flow, None, 0 if name in TEXT else weigh(s[after:a]))
             self.inside(a + 1, b - 1, 'arg')
             self.add('struct', b - 1, b, place, flow)
+            self.par = bool(alone)
             return b
         self.add('call', i, found[-1][1], place, flow)
+        self.par = bool(alone)
         return found[-1][1]
 
     def is_text(self, span: tuple[int, int]) -> bool:
@@ -493,12 +575,18 @@ class Reader:
         stop = self.closing(name, j, end)
         if stop < 0:
             return j
-        home = self.places + 1
+        home, was = self.places + 1, self.lines
+        self.lines = 'begin' if bare == 'algorithmic' else 'end' if bare in ALGORITHM and '\\begin{algorithmic}' not in s[j:stop] and ends_lines(s[j:stop]) else was
+        algorithm = self.lines != was
+        self.par = self.par or self.lines == 'end'
         self.inside(j, stop, inner_flow)
+        self.lines = was
         self.add('struct', stop, stop + len(name) + 6, place, flow, f'\\end{{{name}}}', 0)
         # What has cells and rows is a table, whatever its name is.
         held = self.atoms[first_atom:]
-        if bare != 'tabbing' and {'&', '\\\\'} <= {a.key for a in held if a.place == home}:
+        if algorithm:
+            self.atoms[first_atom:] = [Atom('lines', plain(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
+        elif bare != 'tabbing' and {'&', '\\\\'} <= {a.key for a in held if a.place == home}:
             self.atoms[first_atom:] = [Atom('table', plain(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
         return stop + len(name) + 6
 
@@ -511,7 +599,7 @@ class Reader:
         return -1
 
 
-FORMS = (Reader.begin, Reader.closes, Reader.plain_end, Reader.plain_begin, Reader.verbatim, Reader.conditional, Reader.definition, Reader.hidden, Reader.csname, Reader.length, Reader.item, Reader.graphics, Reader.arguments)
+FORMS = (Reader.begin, Reader.closes, Reader.plain_end, Reader.plain_begin, Reader.verbatim, Reader.conditional, Reader.definition, Reader.hidden, Reader.csname, Reader.length, Reader.item, Reader.graphics, Reader.line, Reader.arguments)
 
 
 BODY = re.compile(r'(?m)^(?:[^%\n]|\\%)*?(\\begin\s*\{document\})')

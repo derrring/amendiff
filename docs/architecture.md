@@ -123,6 +123,15 @@ when the old values would make a table higher than a page, and when a deleted ro
 that stands below, and one with the number of cells for a table with more than eight changed ones. What changed around the cells of a row that stayed, as a colour or the number of columns that a cell
 takes, is in `missing`. Old cells and old tables give the counters back as they found them (`\TC@hold` in `marks.py`).
 
+**An algorithm** is one atom that holds the atoms of its lines (`Marker.algorithm()`). With `algorithmic` and its successors a
+command begins each line, and with `algorithm2e` `\;` ends it; `Reader.lines` says which. The commands of the first kind are a table,
+with the macros of the document whose text begins with `\item`. The second kind is known by a `\;` outside of formulas, and there a
+command that holds lines, or stands alone at the beginning of one, is a block. The lines are paired and marked as text is. A deleted line
+begins as the package begins its own (`\TColdstep`, `\TColdend`) and has no number, so "line 5" still leads to its line. An added line such as `\If` has the
+colour from its first word to its last, those that TeX prints for the command included: `\TCpush` and `\TCpop` set it without a
+group, since the command can begin a block that ends lines later. When a line went that is more than text, the lines around it had
+another meaning, so the old algorithm stands below the new one, crossed out, or as a paragraph of its own.
+
 **Marks leave a line its breaks.** The line through deleted words is drawn by `\ULset` of `ulem`, since a class can make a box of
 `\sout`. A paragraph gets more stretch, which TeX uses only where it finds no other way to set it. A deleted displayed formula that is
 wider than the line is set as a paragraph, and made smaller only when it has no place to break. The heads and feet of pages print
@@ -143,7 +152,7 @@ Two conventions have one definition each in `reader.py`, which the other modules
 places before, and the copies disagreed: a percent sign after `\\` was not a comment in the patterns and was one in
 the scanners, and `\chapter` began a block for the list of changes and not for the comparison.
 
-A command at `\` is read by the first of thirteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
+A command at `\` is read by the first of fourteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
 definition, a conditional, a command with arguments, and so on. Each form is a method that returns the position after
 what it read, or 0 when the command is not of its kind. A command that is in no table is read by its looks: its
 argument is running text when it holds several words with blanks between them, and one atom otherwise. The first

@@ -3,6 +3,9 @@
 ulem breaks lines at blanks only, so a marked passage without blanks, as Chinese is written, ran off the page. The
 packages for Chinese bring a patch of ulem for that, and under LuaLaTeX lua-ul takes the place of ulem.
 
+A macro that ends in \\xspace looks at what follows it, and sets a blank unless that is a full stop or the like, or a brace. It
+expands a mark until it meets something that it knows, so \\TC@blank tells it at once which of the two follows.
+
 A mark that begins a paragraph begins it before it sets its colour: TeX prints a heading that shares the line with its text
 at that moment, and it would be printed as deleted or added with it.
 
@@ -47,12 +50,15 @@ MARKS = r'''\makeatletter
 \ifdefined\AddToHook\AddToHook{build/page/reset}{\let\TCdel\@gobble\let\TCdelbox\@gobble}\fi
 \AtBeginDocument{\ifdefined\Hy@colorlink\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup
 \let\TC@link\Hy@colorlink\let\Hy@colorlink\TC@colorlink\fi}
-\protected\long\def\TCadd#1{\ifvmode\leavevmode\fi{\color{tcadd}\TC@wavy{#1}}}
-\protected\long\def\TCdel#1{\ifvmode\leavevmode\fi{\color{tcdel}\TC@struck{#1}}}
+\@tfor\TC@x:=,.'/?;:!~-)\do{\expandafter\let\csname TC@sign@\expandafter\detokenize\expandafter{\TC@x}\endcsname\@empty}
+\long\def\TC@first#1#2\@nil{TC@sign@\detokenize{#1}}
+\long\def\TC@blank#1{\ifcsname\TC@first#1\relax\@nil\endcsname\else\relax\fi}
+\protected\long\def\TCadd#1{\TC@blank{#1}\ifvmode\leavevmode\fi{\color{tcadd}\TC@wavy{#1}}}
+\protected\long\def\TCdel#1{\TC@blank{#1}\ifvmode\leavevmode\fi{\color{tcdel}\TC@struck{#1}}}
 \newcommand{\TC@math}[1]{\ifnum\mathcode`\.="8000 \mathcode`\.="13A \fi\ifnum\mathcode`\,="8000 \mathcode`\,="613B \fi$#1$}
 \newcommand{\TC@hold}{\begingroup\def\@elt##1{\global\csname c@##1\endcsname\the\csname c@##1\endcsname\relax}\xdef\TC@counts{\expandafter\@gobbletwo\cl@@ckpt}\endgroup}
-\protected\long\def\TCaddbox#1{\ifvmode\leavevmode\fi\ifmmode\TC@boxed{tcadd}\TC@wavy{\TC@math{#1}}\else\TC@boxed{tcadd}\TC@wavy{#1}\fi}
-\protected\long\def\TCdelbox#1{\ifvmode\leavevmode\fi\TC@hold\ifmmode\TC@boxed{tcdel}\TC@struck{\TC@math{#1}}\else\TC@boxed{tcdel}\TC@struck{#1}\fi\TC@counts}
+\protected\long\def\TCaddbox#1{\TC@blank{#1}\ifvmode\leavevmode\fi\ifmmode\TC@boxed{tcadd}\TC@wavy{\TC@math{#1}}\else\TC@boxed{tcadd}\TC@wavy{#1}\fi}
+\protected\long\def\TCdelbox#1{\TC@blank{#1}\ifvmode\leavevmode\fi\TC@hold\ifmmode\TC@boxed{tcdel}\TC@struck{\TC@math{#1}}\else\TC@boxed{tcdel}\TC@struck{#1}\fi\TC@counts}
 \protected\long\def\TCcell#1#2{\ifmmode\TC@over{\TCdelbox{\TC@math{#1}}}{\TCaddbox{\TC@math{#2}}}\else\TCswap{\TCdelbox{#1} }{\TCaddbox{#2}}\fi}
 \protected\long\def\TCswap#1#2{\ifhmode\ifinner\TC@over{#1}{#2}\else#1#2\fi\else#1#2\fi}
 \newcommand{\TC@over}[2]{\setbox\z@\hbox{#2}\setbox\tw@\hbox{\scriptsize#1\unskip}\@tempdima\wd\ifdim\wd\tw@>\wd\z@\tw@\else\z@\fi
@@ -61,6 +67,14 @@ MARKS = r'''\makeatletter
 \protected\long\def\TColdtable#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\setbox\z@\hbox{#1}\TC@fit\TC@line\box\z@\TC@counts}}
 \protected\def\TCtables{\ifvmode\leavevmode\fi\vtop\bgroup\hbox\bgroup}
 \protected\long\def\TCunder#1{\egroup\kern6\p@\hbox{\TColdtable{#1}}\egroup}
+\protected\def\TCpush{{\let\aftergroup\@gobble\color{tcadd}}}
+\protected\def\TCline{\let\TC@was\current@color\let\TC@after\aftergroup\let\aftergroup\@gobble\color{tcadd}\let\aftergroup\TC@after}
+\protected\def\TCpop{\reset@color\ifdefined\TC@was\let\current@color\TC@was\let\TC@was\@undefined\fi}
+\protected\long\def\TColdstep#1{\ifdefined\ALG@step\addtocounter{ALG@line}\m@ne\addtocounter{ALG@rem}\m@ne\let\TC@number\alglinenumber\let\alglinenumber\@gobble\State\let\alglinenumber\TC@number\else\item[]\fi\leavevmode{\color{tcdel}#1}}
+\protected\long\def\TColdend#1{{\let\nl\relax\color{tcdel}#1\;}}
+\newcommand{\TC@nocolor}[2][]{}
+\protected\long\def\TColdfloat#1{\par{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\let\color\TC@nocolor#1\TC@counts}}
+\protected\long\def\TColdlines#1{\par{\TC@hold\color{tcdel}\let\color\TC@nocolor\setbox\z@\vbox{\hsize\linewidth\@parboxrestore#1}\kern6\p@\noindent\TC@line\box\z@\par\TC@counts}}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}

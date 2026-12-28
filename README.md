@@ -37,6 +37,8 @@ amentex HEAD~3:paper.tex paper.tex -o out
 - **Text.** What was added is blue with a wavy line under it, what was deleted is red and struck out.
 - **Formulas.** Where a part of a formula changed, that part is marked. A deleted displayed formula is crossed by one
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
+- **Tables and algorithms.** They are marked cell by cell and line by line. Where the new one has no place for what is
+  gone, as after a column or an `\If` was deleted, the old one stands below it, crossed out.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number.
 - **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. For a document in
@@ -78,7 +80,7 @@ Wrong without a message, or with one under *to check by eye*:
 
 Shown less well than one would like:
 
-- A TikZ picture, an algorithm or a listing that changed is coloured whole, and the lines that changed are in the list.
+- A TikZ picture or a listing that changed is coloured whole, and the lines that changed are in the list.
 - A picture whose file changed under the same name is named in the list, and has no mark at its place.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
@@ -97,13 +99,13 @@ The full list, with what is planned, is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How well it does
 
-It was developed on 71 papers from arXiv with two versions each, 52 in mathematics and 19 from ten other fields (2026-12-28):
+It was developed on 71 papers from arXiv with two versions each, 52 in mathematics and 19 from ten other fields (2026-12-29):
 
 - The marked file of all 71 compiles, with every labelled number right. This is by design: a mark that does not compile is
   taken out, and the change is listed. For comparison, on 33 of them the output of latexdiff 1.4.0 compiled for 14 as it
   comes, and for 28 when marks were taken out of it in the same way.
-- 70 show at least nine tenths of the change. The other one shows 69%.
-- **56 have pages without a reported fault as well.** In most of the others a few words are missing, or the name of a command is
+- 70 show at least nine tenths of the change. The other one shows 73%.
+- **55 have pages without a reported fault as well.** In most of the others a few words are missing, or the name of a command is
   printed; in 3 some text runs off the page. amentex says which words, and on which pages. It does not see text that runs over the other column
   of a page.
 

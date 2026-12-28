@@ -73,7 +73,7 @@ def undone(e: Edit, new: str) -> bool:
 DEFINED = (rf'(?:{DEFINE.pattern})(?![A-Za-z])\*?\s*(?:\\[A-Za-z@]+|\{{[^{{}}]*\}})(?:\s*\[[^\]]*\]|\s*\#\d)*'
            r'(?:\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}){0,2}')
 UNSEEN = '|'.join(rf'(?:{"|".join(k for k, n in HIDDEN.items() if n == count)})(?![A-Za-z])\*?\s*(?:\[[^\]]*\])?(?:\s*\{{[^{{}}]*\}}|\s*\\[A-Za-z@]+){{0,{count}}}' for count in (1, 2, 3))
-NOT_WORDS = re.compile(r'\\iffalse[\s\S]*?\\fi(?![A-Za-z])|\\begin\{comment\}[\s\S]*?\\end\{comment\}|'
+NOT_WORDS = re.compile(r'\\csname[^\\{}]*\\endcsname|\\iffalse[\s\S]*?\\fi(?![A-Za-z])|\\begin\{comment\}[\s\S]*?\\end\{comment\}|'
                        rf'{BIBITEM}|\\(?:{UNSEEN}|{DEFINED})|\\(?:begin|end|includegraphics|textcolor|colorbox)\b\*?(?:\[[^\]]*\])?(?:\([^)]*\))?(?:\{{[^}}]*\}})?|\\[A-Za-z@]+')
 
 

@@ -74,7 +74,7 @@ class Laws(unittest.TestCase):
                 self.assertEqual((gone, come), (words(lost.gone), words(lost.come)), f'seed {seed}')
 
     def test_a_word_that_holds_the_old_one_is_not_taken_for_a_split_one(self) -> None:
-        # An algorithm is not marked, and "stable" that became "unstable" passed without a word (review of 2026-12-28).
+        # An algorithm was not marked, and "stable" that became "unstable" passed without a word (review of 2026-12-28).
         old = '\\begin{document}It is stable.\\end{document}'
         self.assertEqual(unexplained(old, old.replace('stable', 'unstable'), [], []), ({'stable': 1}, {'unstable': 1}))
 
@@ -91,6 +91,17 @@ class Laws(unittest.TestCase):
                               ('\\emph{Long}er \\bibfield{author}{Abel} See \\url{a%20b} now.', {'Longer': 1, 'author': 1, 'Abel': 1, 'See': 1, 'now': 1})):
             with self.subTest(source):
                 self.assertEqual(words(source), found)
+
+    def test_the_definitions_at_the_head_of_a_bibliography_are_no_text(self) -> None:
+        # A style of natbib writes them. "\\expandafter" was marked as an added word, and the first old entry went before them,
+        # where no text can stand (2603.01331; the references of 6 of the 71 papers begin so).
+        old = ('\\begin{document}We follow \\citet{b}.\n\\begin{thebibliography}{2}\n\\bibitem[Abel(2001)]{a}\nAnna Abel. A first paper.\n\n'
+               '\\bibitem[Beck(2002)]{b}\nBert Beck. A second paper.\n\\end{thebibliography}\\end{document}')
+        head = '\\expandafter\\ifx\\csname urlstyle\\endcsname\\relax\n  \\providecommand{\\doi}[1]{doi: #1}\\else\n  \\providecommand{\\doi}{doi: \\begingroup \\urlstyle{rm}\\Url}\\fi\n'
+        new = old[:old.index('\\bibitem')] + head + old[old.index('\\bibitem[Beck'):]
+        marks, missing, _ = engine.compare(old, new)
+        self.assertEqual([(e.kind, e.at) for e in marks], [('del', new.index('\\bibitem'))])
+        self.assertEqual(unexplained(old, new, marks, missing), ({}, {}))
 
     def test_damaged_sources_are_compared_without_an_error(self) -> None:
         for seed in range(1, 7):

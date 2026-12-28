@@ -184,9 +184,13 @@ def undefined(tex: Tex, old: str, new: str) -> frozenset[str]:
     control = 'TCnosuchcommand'
     tests = ''.join(f'\\@ifundefined{{{x}}}{{\\typeout{{TCUNDEFINED {x}}}}}{{}}%\n' for x in sorted(names | {control}))
     d = tex.d
-    (d / 'probe.tex').write_text(f'{new[:body.end(1)]}\n\\makeatletter\n{tests}\\makeatother\n\\end{{document}}\n', errors='surrogateescape')
+    # The package algorithmic defines its commands in its environment only.
+    inside = f'\\begin{{algorithmic}}\\item[]\n{tests}\\end{{algorithmic}}\n' if '\\begin{algorithmic}' in new else ''
+    (d / 'probe.tex').write_text(f'{new[:body.end(1)]}\n\\makeatletter\n{tests}\\typeout{{TCINSIDE}}\n{inside}\\makeatother\n\\end{{document}}\n', errors='surrogateescape')
     tex.run('probe', draft=True)
-    found = set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', (d / 'probe.log').read_text(errors='replace')))
+    first, _, second = (d / 'probe.log').read_text(errors='replace').partition('TCINSIDE')
+    found, there = (set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', part)) for part in (first, second))
+    found &= there if control in there else found
     return frozenset(found - {control}) if control in found else frozenset()
 
 

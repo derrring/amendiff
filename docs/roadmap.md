@@ -24,9 +24,8 @@ not look at the page, and every version had been improved against that count.
 6. **Pictures and the bibliography**: done. The list names a picture whose file changed under the same name: 105 pictures in
    10 of the 71 papers, and the 100 of them that are PDF or PNG files look different (drawn on 2026-12-28). The `.bbl` file of BibTeX is put in the
    place of `\bibliography` and marked, entry by entry.
-7. **Algorithms**, marked in their lines as text is: they changed in 14 papers. A deleted line takes no number, so that "line 5"
-   still leads to its line; `\item[]` does this in `algorithmic` and `algpseudocode`, and a local `\let\nl\relax` in `algorithm2e`
-   (tried by hand on 2026-12-28). Where a block such as `\If` came or went, the old algorithm stands below the new one.
+7. **Algorithms**, marked in their lines as text is: done. They changed in 14 papers. A deleted line takes no number, so that "line 5"
+   still leads to its line. Where a block such as `\If` went, the old algorithm stands below the new one.
 8. **TikZ and other pictures, old and new side by side** at the end of the document, with a word at their place. No colour of ours goes
    into a picture, which has its own. The old picture could be cut out of the PDF of the old version, since its styles and data may be
    gone from the new one. This was not tried: it fails if the place of a picture cannot be found on the page.
@@ -108,7 +107,7 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
 - **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
-  environment, graphics file, `algorithmic` block or TikZ picture is listed or coloured whole.
+  environment, graphics file or TikZ picture is listed or coloured whole.
 - **Tables, less common cases** (review of 2026-12-28). In `threeparttable` an old table that should stand below does not compile and is
   only listed. `TALL` in `table.py` counts rows and not their height, so that two tables of 14 rows in large type can run off the page. A column that
   numbers its rows by a counter counts a deleted row too. The caption of an old `longtable` prints the number of the next table.

@@ -196,6 +196,24 @@ class Reading(unittest.TestCase):
         # No blank is put beside the deleted text, where the document has none.
         self.assertEqual(marks[0].pieces[0].levels[0], '\\TCdel{基本}')
 
+    def test_the_lines_of_an_algorithm(self) -> None:
+        # Where each line begins, for the packages in which a command begins it and for the one in which \\; ends it.
+        def lines(source: str) -> list[str]:
+            (block,) = (a for a in atoms(source) if a.kind == 'lines')
+            out: list[str] = []
+            for a in block.inner[1:-1]:
+                out += [''] if a.par or not out else []
+                out[-1] += f'{a.key} '
+            return [x.strip() for x in out]
+
+        self.assertEqual(lines('\\begin{algorithmic}[1]\\Require a list\n\\If{$x$ is large} \\Comment{rare}\n\\State go\n on\n\\EndIf\\end{algorithmic}'),
+                         ['\\item\\Require a list', '\\item\\If { x is large } \\Comment { rare }', '\\item\\State go on', '\\item\\EndIf'])
+        self.assertEqual(lines('\\begin{algorithm}[H]\\SetAlgoLined\n\\KwIn{a list}\n$a \\; b$ is set\\;\n\\If{$x$ is large}{go\n on\\tcp*[f]{rare}\n\\Foo{$x$}\\;}\n\\Return $x$\\;\\end{algorithm}'),
+                         ['\\SetAlgoLined', '\\item\\KwIn { a list }', 'a \\;b is set \\;', '\\item\\If { x is large }', '\\item{If1', 'go on \\tcp*[f] { rare }', '\\Foo{$x$} \\;', '\\item}If1', '\\Return x \\;'])
+        self.assertEqual(lines('\\algnewcommand\\Data{\\item[Data:]}\\begin{algorithmic}\\State go\n\\Data a list\\end{algorithmic}'), ['\\item\\State go', '\\item\\Data a list'])
+        # One that is written as text has no lines of its own.
+        self.assertEqual([a.kind for a in atoms('\\begin{algorithm}\\textbf{Input:} $a \\; b$\n\nDo it.\\end{algorithm}') if a.kind == 'lines'], [])
+
 
 if __name__ == '__main__':
     unittest.main()

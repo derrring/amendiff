@@ -23,11 +23,15 @@ from .reader import (
     CJK_LINE,
     ENTRY,
     HEADING,
+    HOLDS,
     INLINE,
     LIST_ENV,
     NAME,
+    OPENS,
     OVERLAID,
+    STEP,
     Atom,
+    Reader,
     begin_document,
     group_end,
     has_percent,
@@ -49,7 +53,7 @@ def blocks(atoms: list[Atom]) -> list[Block]:
     out: list[Block] = []
     fresh = True
     for i, a in enumerate(atoms):
-        alone = a.kind in ('display', 'block', 'table') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\includegraphics')) and not a.key.endswith('[')
+        alone = a.kind in ('display', 'block', 'table', 'lines') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\includegraphics')) and not a.key.endswith('[') and not a.key.startswith('\\item\\')
         if alone or fresh or a.par or a.kind == 'struct' and (HEADING.match(a.key) or a.key.startswith(('\\caption', '\\begin', '\\item', '\\bibitem'))):
             out.append([])
         out[-1].append(i)
@@ -69,7 +73,7 @@ def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None
     i = j = 0
     for x, y in [*increasing(anchors), (len(A), len(B))]:
         for p, q in match_blocks([A[k] for k in range(i, x)], [B[k] for k in range(j, y)], old, new):
-            single = len(p) == 1 == len(q) and old[p[0]].kind == new[q[0]].kind in ('display', 'table')
+            single = len(p) == 1 == len(q) and old[p[0]].kind == new[q[0]].kind in ('display', 'table', 'lines')
             out += [(p[0], q[0])] if single else words(p, q, old, new)
         if x < len(A):
             out += zip(A[x], B[y])
@@ -129,7 +133,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
             return 1000 if key == new[b[0]].key else 0
         ka, kb = old[a[0]].kind, new[b[0]].kind
         single = len(a) == 1 == len(b) and 'struct' in (ka, kb)
-        if single or {'display', 'block', 'table'} & {ka, kb}:
+        if single or {'display', 'block', *HOLDS} & {ka, kb}:
             if ka != kb:
                 return 0
             if single:
@@ -164,7 +168,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
 
 
 def words_of(atoms: list[Atom], block: Block) -> list[str]:
-    if len(block) == 1 and atoms[block[0]].kind == 'table':
+    if len(block) == 1 and atoms[block[0]].kind in HOLDS:
         return [a.key for a in atoms[block[0]].inner]
     if len(block) == 1 and atoms[block[0]].kind in ('display', 'block'):
         return re.findall(r'\\[A-Za-z]+|[^\W_]+|[^\s\w]', atoms[block[0]].key)
@@ -238,6 +242,7 @@ class Edit:
     gone: str = ''
     before: str = ''  # the old formula of a 'change'
     steps: list[tuple[str, str]] = field(default_factory=list)  # and its changes, as (deleted, added)
+    said: str | None = None  # what the list says for an added line of an algorithm, if not `come`
     table: int = -1  # where the table begins that the list tells as one change, of which this is a part
     level: int = 0
     lines: list[tuple[int, int]] = field(default_factory=list)  # of each piece in the marked source, as render() left it
@@ -479,6 +484,7 @@ class Marker:
         self.out: list[Edit] = []
         self.missing: list[Missing] = []
         self.allowed = places_for_text(new)
+        self.lines = ''  # as in Reader, when it marks the lines of an algorithm
         self.floats = in_floats(old), in_floats(new)
         self.front = next((i for i in range(len(old) - 1, -1, -1) if old[i].key == '\\maketitle' or old[i].start < begin_document(old_text).start(1)), -1)
         self.behind = next((j for j, a in enumerate(new) if a.key == '\\maketitle'), -1)
@@ -498,8 +504,8 @@ class Marker:
         while k < len(todo):
             i, j = todo[k]
             if i is not None and j is not None:
-                if self.new[j].kind == 'table':
-                    self.tabular(self.old[i], j)
+                if self.new[j].kind in HOLDS:
+                    (self.tabular if self.new[j].kind == 'table' else self.algorithm)(self.old[i], j)
                     seen, k = j, k + 1
                     continue
                 if j in ready:
@@ -512,14 +518,14 @@ class Marker:
             while k < len(todo) and (todo[k][0] is None or todo[k][1] is None):
                 i, j = todo[k]
                 if i is not None:
-                    if come and starts_block(self.old, i) or gone and self.old[i].key.startswith('\\bibitem'):
+                    if come and starts_block(self.old, i) or gone and (self.old[i].key.startswith('\\bibitem') or self.lines and self.old[i].par):
                         break
                     gone.append(i)
                 elif j is not None:
                     come.append(j)
                 k += 1
             # Where only structure changed, such as \\section to \\subsection around the same words, no mark stands.
-            if all(self.old[i].kind == 'struct' for i in gone) and all(self.new[j].kind == 'struct' for j in come):
+            if not self.lines and all(self.old[i].kind == 'struct' for i in gone) and all(self.new[j].kind == 'struct' for j in come):
                 at = self.new[come[0]].start if come else self.new[seen + 1].start if seen + 1 < len(self.new) else self.new[-1].end
                 for kind, text, atoms, run in (('del', self.old_text, self.old, gone), ('add', self.new_text, self.new, come)):
                     self.missing += [Missing(kind, opened(text[atoms[x].start:atoms[x].end]), lost(atoms[x]), at) for x in run if not CLOSER.match(atoms[x].key)]
@@ -619,6 +625,39 @@ class Marker:
         if self.deletions and not change.fits:
             self.beside(a, j, [c for c, _ in change.cells if c] + [c for row, _, _ in change.gone for c in row.cells], len(P) + len(Q))
 
+    def algorithm(self, a: Atom | None, j: int) -> None:
+        """An algorithm that changed: line by line, as other text. Where a line went that opened or closed a block, or that has a
+        word of its own, the lines around it had another meaning, so the old algorithm stands crossed out below the new one."""
+        b, inner = self.new[j], a.inner if a else ()
+        if a and a.key == b.key:
+            return
+        part = Marker(self.old_text, self.new_text, [*inner], [*b.inner], self.names, self.deletions)
+        part.lines = 'begin' if b.inner[0].key == '\\begin{algorithmic}' else 'end'
+        pairs = align(part.old, part.new)
+        caption = in_captions(part.old)
+        whole = self.deletions and any(n is None and part.old[m].key.startswith('\\item') and not STEP.fullmatch(part.old[m].key) for m, n in pairs if m is not None)
+        if whole:
+            gone = [part.old[m] for m, n in pairs if m is not None and n is None and m not in caption]
+            pairs = [(m, n) for m, n in pairs if n is not None or m in caption]
+        part.run(pairs)
+        if a and whole:
+            source, weight = self.names.rename(self.old_text[a.start:a.end]), sum(x.weight for x in gone)
+            text = ' '.join(self.old_text[x.start:x.end] for x in gone if x.kind != 'struct')
+            lines = sum(x.par for x in (*inner, *b.inner))
+            if part.lines == 'begin' and lines <= table.TALL:
+                piece = Piece(b.end, tuple(f'%\n{x}' for x in deleted_lines(source)))
+            else:
+                k = next((k for k in range(j + 1, len(self.new)) if self.allowed[k] and not self.floats[1][k]), None)
+                piece = Piece(self.new[k].start if k is not None else self.new[-1].end, (deleted_lines(source)[1],) * 2)
+            part.out.append(Edit('del', [piece], weight, gone=text))
+        for e in part.out:
+            if e.said is None:
+                e.said = e.come or e.gone
+            if whole or not a:
+                e.table = b.start
+        self.out += part.out
+        self.missing += [x for x in part.missing if not x.text.startswith('\\begin{algorithm')]
+
     def frames(self, a: Atom, b: Atom, rows: list[tuple[table.Row, table.Row]]) -> None:
         """Lists what changed around the cells of the rows that stayed, such as a colour or how many columns a cell takes."""
         def around(text: str, atoms: tuple[Atom, ...], starts: list[int], row: table.Row) -> list[Atom]:
@@ -693,22 +732,30 @@ class Marker:
 
         def close() -> None:
             if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
-                a, b = new[run[0]].start, new[run[-1]].end
-                marks = {a: '\\TCadd{'}  # the mark that begins at a place: of words, or of a formula or a command
-                for j in run:
-                    if new[j].kind in BOXES:
-                        marks |= {new[j].start: opening('add', text[new[j].start:new[j].end]), new[j].end: '\\TCadd{'}
-                marks.pop(b, None)
-                pieces = [Piece(at, (x, '{\\color{tcadd}') if at == a else (f'}}{x}', '')) for at, x in sorted(marks.items())]
-                out.append(Edit('add', [*pieces, Piece(b, ('}', '}'))], sum(new[j].weight for j in run), come=text[a:b]))
+                out.append(Edit('add', self.marked(run), sum(new[j].weight for j in run), come=text[new[run[0]].start:new[run[-1]].end]))
             run.clear()
 
+        begins = [j for j in range(len(new)) if new[j].par] if self.lines else []
+        last = -1  # of the atoms that an added line has marked
         for j in come:
             a = new[j]
+            if j <= last:
+                continue
+            if self.lines and a.key.startswith('\\item'):
+                close()
+                if a.key.startswith('\\item\\') and not STEP.fullmatch(a.key):
+                    last = self.line(j, next((k for k in begins if k > j), len(new)), {*come})
+                elif a.key.startswith('\\item}') and j + 1 < len(new) and (j + 1 in come or not new[j + 1].key.startswith('\\item{')):
+                    # What TeX prints between two blocks of a command or behind the last, such as "else" and "end".
+                    end = new[j + 1].end if new[j + 1].key.startswith('\\item{') else a.end
+                    out.append(Edit('add', [Piece(a.start, ('\\TCpush ',)), Piece(end, ('\\TCpop ',))], 0, said=''))
+                continue
             if run and (a.kind not in INLINE or j != run[-1] + 1 or a.place != new[run[-1]].place or a.par):
                 close()
             if a.kind in INLINE:
                 run.append(j)
+            elif a.kind == 'lines':
+                self.algorithm(None, j)
             elif a.kind == 'table':
                 top = table.body(text, a.start)
                 missing.append(Missing('add', text[a.start:top], 0, a.start))
@@ -724,6 +771,42 @@ class Marker:
                 missing.append(Missing('add', text[a.start:a.end], lost(a), a.start))
         if run:
             close()
+
+    def marked(self, run: list[int]) -> list[Piece]:
+        """The marks of added words, formulas and commands that follow each other."""
+        text, new = self.new_text, self.new
+        a, b = new[run[0]].start, new[run[-1]].end
+        marks = {a: '\\TCadd{'}  # the mark that begins at a place: of words, or of a formula or a command
+        for j in run:
+            if new[j].kind in BOXES:
+                marks |= {new[j].start: opening('add', text[new[j].start:new[j].end]), new[j].end: '\\TCadd{'}
+        marks.pop(b, None)
+        return [*(Piece(at, (x, '{\\color{tcadd}') if at == a else (f'}}{x}', '')) for at, x in sorted(marks.items())), Piece(b, ('}', '}'))]
+
+    def line(self, j: int, stop: int, come: set[int]) -> int:
+        """An added line of an algorithm from j up to stop that has a word of its own, such as \\If: the words that TeX prints for
+        the command get the colour too. It returns the last atom that it marked."""
+        new, runs = self.new, list[list[int]]()
+        name = new[j].key[6:]
+        head = ' '.join(re.findall('[A-Z]?[a-z]+|[A-Z]+', re.sub('^(?:Kw|[a-z])(?=[A-Z])', '', name))).lower()  # \\KwIn, \\uIf
+        for k in range(j + 1, stop):
+            if new[k].kind in INLINE:
+                if runs and runs[-1][-1] == k - 1 and new[k].place == new[k - 1].place:
+                    runs[-1].append(k)
+                else:
+                    runs.append([k])
+        full = come >= {*range(j, stop)} and not any(new[k].kind in ('display', *HOLDS) for k in range(j, stop))
+        block = stop < len(new) and new[stop].key.startswith('\\item{')
+        end = new[stop].end if block else new[stop - 1].end
+        if not full:
+            runs = []
+        # The words that a line without a block prints before its own can stand in a box, which sets the colour again.
+        mark = '\\TCpush ' if block or self.lines == 'begin' and name.lower() in OPENS else '\\TCline '
+        marks = [p for run in runs for p in self.marked(run)]
+        words = ' '.join(self.new_text[new[run[0]].start:new[run[-1]].end] for run in runs)
+        self.out.append(Edit('add', [Piece(new[j].start, (mark,) * 2), *(Piece(p.at, (p.levels[0], '')) for p in marks), Piece(end, ('\\TCpop ',) * 2)],
+                             sum(new[k].weight for run in runs for k in run), words, said='' if head.startswith('end') else f'{head} {words}'.strip()))
+        return stop - 1 if full else j
 
     def deletion(self, gone: list[int], seen: int) -> None:
         """Puts what was deleted at one place of the new source: in the line where the change is inside a paragraph, else between paragraphs."""
@@ -755,7 +838,7 @@ class Marker:
                         items.add(position)
                 item = False
                 fresh = False
-            elif a.kind in ('display', 'table'):
+            elif a.kind in ('display', *HOLDS):
                 item = False
                 parts.append((a.kind, self.names.rename(raw), a.weight, False))
                 if a.kind == 'table':
@@ -776,13 +859,19 @@ class Marker:
             return
         after = new[seen] if seen >= 0 else None
         before = new[seen + 1] if seen + 1 < len(new) else None
+        if old[gone[0]].key.startswith('\\bibitem'):  # behind the definitions at the head of the bibliography
+            before = next((x for x in new[seen + 1:] if x.kind != 'struct' or x.key.startswith(('\\bibitem', '\\end'))), before)
+        if self.lines == 'end' and old[gone[0]].par and before and before.par and all(kind == 'text' for kind, *_ in parts):
+            body = ' '.join(x for _, x, *_ in parts)
+            out.append(Edit('del', [Piece(before.start, tuple(f'\\TColdend{{{x}}} ' for x in (struck(body), bare(body))))], sum(x[2] for x in parts), gone=bare(body)))
+            return
         if 0 in items and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
             for n, (kind, body, weight, _) in enumerate(parts):
-                lead = '\\item[] ' if n in items else '\\par '
-                texts = {'display': deleted_display, 'table': deleted_table}[kind](body) if kind in ('display', 'table') else (struck(body), bare(body))
+                lead = '\\par ' if n not in items else '\\TColdstep' if self.lines else '\\item[] '
+                texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), bare(body))
                 out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=in_words(kind, body)))
             return
-        if len(parts) == 1 and parts[0][0] == 'text' and not (parts[0][3] and gone[0] > 0 and old[gone[0]].par):
+        if len(parts) == 1 and parts[0][0] == 'text' and (self.lines or not (parts[0][3] and gone[0] > 0 and old[gone[0]].par)):
             spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
             if spot:
                 body, weight = parts[0][1], parts[0][2]
@@ -804,11 +893,14 @@ class Marker:
                 levels = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
             elif kind == 'table':
                 levels = [f'\\par\\noindent {x}\\par ' for x in deleted_table(body)]
+            elif kind == 'lines':
+                levels = [*deleted_lines(body, caption=True)]
             elif kind == 'heading':
                 levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\color{{tcdel}}{bare(body)}')]
             else:
                 levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (struck(body), f'{{\\color{{tcdel}}{bare(body)}}}')]
-            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=in_words(kind, body)))
+            words = in_words(kind, body)
+            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=words, said=words if kind == 'lines' else None))
 
 
 def opening(kind: str, body: str) -> str:
@@ -845,6 +937,8 @@ def unlabelled(source: str) -> str:
 
 def in_words(kind: str, body: str) -> str:
     """A deleted part as the list tells it: a table by what its cells print."""
+    if kind == 'lines':
+        return ' '.join(body[a.start:a.end] for a in read_alone(body) if a.kind in INLINE)
     if kind != 'table':
         return bare(body)
     return ' '.join(body[c.start:c.end] for row in table.grid(body, table.body(body, 0), body.rindex('\\end')) for c in row.cells if c.key)
@@ -854,6 +948,41 @@ def deleted_table(source: str) -> tuple[str, str]:
     """A deleted table: crossed out, and in colour only."""
     plain_one = f'\\TColdplain{{{unlabelled(source)}}}'
     return (plain_one if table.BREAKS.match(source) else f'\\TColdtable{{{unlabelled(source)}}}'), plain_one
+
+
+def deleted_lines(source: str, caption: bool = False) -> tuple[str, str]:
+    """A deleted algorithm: crossed out, and in colour only. That of algorithm2e is a float, which stands here and has no
+    number; `caption` puts the words of its caption before it."""
+    title = ''
+    source = unlabelled(source)
+    if source.startswith('\\begin{algorithmic}'):
+        return f'\\TColdlines{{{source}}}', f'\\TColdfloat{{{source}}}'
+    source = re.sub(r'^(\\begin\{\w+)\*?\}(?:\s*\[[^\]]*\])?', r'\1}[H]', re.sub(r'\*\}$', '}', source))
+    while (m := re.search(r'\\caption(?![A-Za-z])\s*(?:\[[^\]]*\])?\s*(?=\{)', source)) and (stop := group_end(source, m.end())) > 0:
+        title += f'\\par\\noindent{{\\bfseries {source[m.end() + 1:stop - 1]}}}\\par ' if caption else ''
+        source = source[:m.start()] + source[stop:]
+    return (f'\\TColdfloat{{{title}{source}}} ',) * 2
+
+
+SHOWN = {'display': deleted_display, 'table': deleted_table, 'lines': deleted_lines}
+
+
+def read_alone(source: str) -> list[Atom]:
+    reader = Reader(source)
+    reader.read(0, len(source), 0, 'text')
+    return [y for x in reader.atoms for y in x.inner or (x,)]
+
+
+def in_captions(atoms: list[Atom]) -> set[int]:
+    out, place = set(), None
+    for i, a in enumerate(atoms):
+        if a.key.startswith('\\caption'):
+            place = a.place
+        if place is not None:
+            out.add(i)
+        if a.key == '}' and a.place == place:
+            place = None
+    return out
 
 
 def lost(a: Atom) -> int:

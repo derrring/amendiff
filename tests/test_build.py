@@ -715,6 +715,43 @@ class Build(unittest.TestCase):
             r = marked(Path(t), old, old.replace('old', 'new'))
             self.assertIn('- p. 3: "old" changed to "new"', (r.tex.d / 'changes.md').read_text())
 
+    def test_an_algorithm_is_marked_in_its_lines(self) -> None:
+        # Its lines came and went as one block in colour (14 of the 71 papers). A deleted line has no number, so the others
+        # keep theirs, and the words that TeX prints for a new command, such as "if", have the colour as well.
+        old = (r'\caption{Search}\label{alg}\begin{algorithmic}[1]\Require some numbers\For{each of them}\State this one goes away' '\n' r'\State look at it \Comment{slow}' '\n'
+               r'\EndFor\State \textbf{return} the last \label{end}' '\n' r'\end{algorithmic}')
+        new = (old.replace(r'\State this one goes away' '\n', '').replace('slow', 'fast').replace(r'\EndFor', r'\If{it is large}\State stop here' '\n' r'\Else\State go on' '\n' r'\EndIf\EndFor'))
+        lined = (r'\caption{Search}\label{alg}\KwIn{some numbers}\For{each of them}{this one goes away\;look at it\tcp*{slow}}' '\n' r'\Return the last\label{end}\;')
+        lines = (lined.replace(r'this one goes away\;', '').replace(r'{slow}}', '{fast}\n' r'\eIf{it is large}{stop here\;}{go on\;}}'))
+        plain = r'deleted "this one goes away"; "slow" changed to "fast"; added "if it is large"; added "stop here"; added "%sgo on"'
+        capitals = re.compile(r'\\(Require|For|State|Comment|EndFor|If|Else|EndIf)(?![A-Za-z])')
+        for package, a, b in (('algpseudocode', old, new), ('algpseudocodex', old, new), ('algorithmic', *(capitals.sub(lambda m: m[0].upper(), x) for x in (old, new))),
+                              ('algorithm2e', lined, lines)):
+            extra = '' if package == 'algorithm2e' else ',algorithm'
+            page = f'\\documentclass{{article}}\n\\usepackage{{{package}{extra}}}\n\\begin{{document}}\nThe text before it.\n\\begin{{algorithm}}\n%s\n\\end{{algorithm}}\nIn line~\\ref{{end}} it ends.\n\\end{{document}}\n'
+            with self.subTest(package), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), page % a, page % b)
+                listed = (r.tex.d / 'changes.md').read_text()
+                self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
+                self.assertIn(plain % ('' if extra == '' else 'else"; added "'), listed)
+                self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('clean', 'marked')))
+                # A block that goes gives the lines around it another meaning: the old algorithm stands below the new one.
+                shutil.rmtree(r.tex.d)
+                r = marked(Path(t), page % b, page % a)
+                self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
+                self.assertIn('- p. 1: Algorithm 1 changed in many places; its old form follows it', (r.tex.d / 'changes.md').read_text())
+                self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('clean', 'marked')))
+
+    def test_a_name_that_ends_in_xspace_keeps_the_blank_before_a_mark(self) -> None:
+        # \\xspace looks at what follows, and expanded the mark up to its brace, before which it sets no blank: "Foocarefully"
+        # (seen in an algorithm, 2026-12-29; 5 of the 71 papers load the package). Before a comma it sets none.
+        old = '\\documentclass{article}\n\\usepackage{xspace}\n\\newcommand{\\ours}{Foo\\xspace}\n\\begin{document}\nWe use \\ours here, and \\ours works well for us.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('\\ours here', '\\ours with care here').replace('\\ours works', '\\ours, too, works'))
+            words = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', '-o', '-', str(r.tex.d / 'marked.pdf'), '1'], capture_output=True, text=True, check=True).stdout
+        self.assertIn('Foo with care here', ' '.join(words.split()))
+        self.assertIn('Foo, too,', ' '.join(words.split()))
+
 
 if __name__ == '__main__':
     unittest.main()
