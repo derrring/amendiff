@@ -15,7 +15,6 @@ import shutil
 import subprocess
 import sys
 import time
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -27,44 +26,17 @@ sys.path.insert(0, str(HERE.parent))
 from prepare import DATA, bbl_of, sources
 
 from amentex import engine, pipeline, reader, tex
-from amentex.check import as_written, source_kept, undone
+from amentex.check import compared, source_kept, undone, unexplained, words
+from amentex.report import LIST_HEAD
 
 WORKERS = 6
 CAP = 0.10  # the largest part of the change that may go unshown in a paper that passes
-TRACKED = ('pass', 'errors', 'wrong', 'not shown', 'rounds', 'lowered', 'given up')
+TRACKED = ('pass', 'pages', 'errors', 'wrong', 'not shown', 'rounds', 'lowered', 'given up')
 CLOSED = re.compile(r'\\begin\{(?:' + '|'.join(reader.CLOSED_ENV) + ')')
-
-
-def crude(s: str) -> Counter[str]:
-    """The words of a source, read without the engine: no commands, no names of environments, labels or lengths."""
-    s = reader.without_comments(s)
-    s = re.sub(r'\\iffalse[\s\S]*?\\fi(?![A-Za-z])|\\begin\{comment\}[\s\S]*?\\end\{comment\}|\\bibitem(?:\[[^\]]*\])?\{[^}]*\}|\\(?:hypersetup|bibliography|bibliographystyle)\{[^}]*\}', ' ', s)
-    s = re.sub(r'\\(?:label|begin|end|includegraphics|vspace|hspace|color|textcolor|cmidrule|cline)\b\*?(?:\[[^\]]*\])?(?:\([^)]*\))?(?:\{[^}]*\})?|\\[A-Za-z@]+', ' ', s)
-    return Counter(re.findall(r'[A-Za-z]{3,}', s))
 
 
 def crude_list(s: str) -> list[str]:
     return re.findall(r'[^\W_]+', reader.without_comments(s))
-
-
-def compared(s: str) -> str:
-    """What the comparison covers: the title commands and the body. The title may stand before \\begin{document} in one
-    version and after it in the other."""
-    begin = reader.begin_document(s)
-    body = s[begin.end():]
-    body = body[:body.rfind('\\end{document}')] if '\\end{document}' in body else body
-    return ' '.join(s[a:b] for a, b in reader.title_commands(s, begin.start(1))) + body
-
-
-def words_off(old: str, new: str, marks: list[engine.Edit], missing: list[engine.Missing]) -> tuple[int, dict[str, int]]:
-    """The words of the new source, less the added, plus the deleted, against the words of the old source."""
-    want, have = crude(compared(old)), crude(compared(new))
-    for e in marks:
-        have.subtract(crude(e.come))
-        have.update(crude(as_written(e.gone)))
-    for x in missing:
-        (have.subtract if x.kind == 'add' else have.update)(crude(x.text))
-    return sum(want.values()), {k: have[k] - want[k] for k in {*have, *want} if have[k] != want[k]}
 
 
 def weigh_changed_blocks(marks: list[engine.Edit], missing: list[engine.Missing]) -> None:
@@ -93,8 +65,8 @@ def one(paper: str) -> dict[str, Any]:
     old, new, marks, missing, extra, d = r.old, r.new, r.marks, r.missing, r.extra, r.tex.d
     res: dict[str, Any] = {'id': paper, 'engine sec': r.compare_sec, 'new source kept': source_kept(new, marks, extra)}
 
-    words, off = words_off(old, new, marks, missing)
-    res |= {'words': words, 'words off': sum(map(abs, off.values())), 'off': dict(sorted(off.items(), key=lambda x: -abs(x[1]))[:12])}
+    gone, come = unexplained(old, new, marks, missing)
+    res |= {'words': sum(words(compared(old)).values()), 'words off': gone.total() + come.total()}
     # The stricter count: a changed formula by its changed parts, not whole on both sides.
     res['by parts'] = [sum(reader.weigh(e.come) + reader.weigh(e.gone) if e.kind == 'change' else e.weight for e in marks), sum(x.weight for x in missing)]
     weigh_changed_blocks(marks, missing)
@@ -104,10 +76,11 @@ def one(paper: str) -> dict[str, Any]:
 
     pipeline.build(r)
     final = r.errors
+    res |= {'faults': r.faults, 'pages': r.pages}
     good, now = tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux')
     changes = d / 'changes.md'
     res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
-    res['list in the PDF'] = 'bfseries Changes}' in (d / 'marked.tex').read_text(errors='replace')
+    res['list in the PDF'] = LIST_HEAD in (d / 'marked.tex').read_text(errors='replace')
 
     unmarked = sum(x.weight for x in missing)
     total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.shown)
@@ -118,7 +91,7 @@ def one(paper: str) -> dict[str, Any]:
         'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,
         'missing': [(x.kind, x.weight, x.text[:160]) for x in sorted(missing, key=lambda x: -x.weight)[:40]] + [('given up ' + e.kind, e.weight, (e.gone or e.come)[:160]) for e in marks if not e.shown][:40],
     }
-    res['pass'] = not final and not res['wrong'] and res['not shown'] <= CAP
+    res['pass'] = not final and not res['wrong'] and res['not shown'] <= CAP and not res['pages']
     res['sec'] = round(time.time() - started)
     return res
 
@@ -128,7 +101,7 @@ def line(r: dict[str, Any]) -> str:
         return f"{r['id']} left out: {r['excluded']}"
     return (f"{r['id']} {'pass' if r['pass'] else 'FAIL'} errors {r['errors']} wrong {r['wrong']} not shown {r['not shown']:.1%} (never tried {r['never tried']:.1%})"
             f" rounds {r['rounds']} edits {r['edits']} lowered {r['lowered']} given up {r['given up']} formulas in parts {r['formulas']} ({r['formulas off']} off)"
-            f" list {r['list']}{'' if r['list in the PDF'] else ' (own file)'}{f" pages counted by {r['pages counted']}" if r['pages counted'] else ''} words off {r['words off']}/{r['words']} source kept {r['new source kept']}"
+            f" list {r['list']}{'' if r['list in the PDF'] else ' (own file)'}{f" pages counted by {r['pages counted']}" if r['pages counted'] else ''} words off {r['words off']}/{r['words']} faults on the pages {len(r['pages'])} source kept {r['new source kept']}"
             f" {r['engine sec']}+{r['sec']} s {r['first'] or ''}")
 
 
@@ -141,7 +114,7 @@ def table(results: list[dict[str, Any]]) -> None:
         return sum(r[key] for r in ok)
 
     print(f"\n{len(results)} papers, {len(used)} used, {len(used) - len(ok)} crashed; compiles {sum(not r['errors'] for r in ok)}, "
-          f"numbers right too {sum(not r['errors'] and not r['wrong'] for r in ok)}, PASS {total('pass')} of {len(used)}")
+          f"numbers right too {sum(not r['errors'] and not r['wrong'] for r in ok)}, shown too {sum(not r['errors'] and not r['wrong'] and r['not shown'] <= CAP for r in ok)}, pages right too: PASS {total('pass')} of {len(used)}")
     print(f"not shown: median {shares[len(shares) // 2]:.1%}, largest {shares[-1]:.1%}; all papers together {sum(r['not shown'] * r['change'] for r in ok) / max(1, total('change')):.1%}; "
           f"new source kept in {total('new source kept')}; words off {total('words off')} of {total('words')}; formulas in parts {total('formulas')}, off {total('formulas off')}; "
           f"lists put into the marked source {total('list in the PDF')}")
@@ -152,7 +125,7 @@ def against(results: list[dict[str, Any]], name: str) -> None:
     """Prints the papers that are worse than in a saved table, and the totals of both."""
     before = json.loads((DATA / 'runs' / f'{name}.json').read_text())
     both = [(before[r['id']], r) for r in results if r['id'] in before and 'rounds' in r and 'rounds' in before[r['id']]]
-    worse = [(b['id'], {k: (a[k], b[k]) for k in TRACKED if a[k] != b[k]}) for a, b in both
+    worse = [(b['id'], {k: (a.get(k), b[k]) for k in TRACKED if a.get(k) != b[k]}) for a, b in both
              if (a['pass'] and not b['pass']) or b['rounds'] > a['rounds'] + 1 or b['given up'] > a['given up'] or b['not shown'] > a['not shown'] + .003]
     print(f'\nagainst {name}, {len(both)} papers in both: ' + '; '.join(f"{k} {sum(a[k] for a, _ in both)} -> {sum(b[k] for _, b in both)}" for k in ('pass', 'rounds', 'lowered', 'given up')))
     for paper, changed in worse:

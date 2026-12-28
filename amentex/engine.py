@@ -434,6 +434,11 @@ def inside(s: str) -> tuple[int, int, str, str] | None:
     return m.end(), s.rfind('\\end'), name, ''
 
 
+COUNTED = re.compile(r'\\begin\s*\{(?!displaymath\})[A-Za-z]+\}')  # a displayed formula with a number: no star, and not \[
+# What says nothing by itself: the end of a group or an environment, a column, a row, and a label, which is not printed.
+CLOSER = re.compile(r'[{}\]&]|\\end(?![A-Za-z])|\\\\|\\label(?![A-Za-z])')
+
+
 class Marker:
     """Turns the pairing into edits, and keeps a list of the changes that no edit shows."""
 
@@ -463,8 +468,7 @@ class Marker:
             if i is not None and j is not None:
                 if j in ready:
                     self.out.append(ready[j])
-                else:
-                    self.arguments(self.old[i], self.new[j])
+                self.arguments(self.old[i], self.new[j])
                 seen, k = j, k + 1
                 continue
             gone: list[int] = []
@@ -478,6 +482,13 @@ class Marker:
                 elif j is not None:
                     come.append(j)
                 k += 1
+            # Where only structure changed, such as \\section to \\subsection around the same words, no mark stands.
+            if all(self.old[i].kind == 'struct' for i in gone) and all(self.new[j].kind == 'struct' for j in come):
+                at = self.new[come[0]].start if come else self.new[seen + 1].start if seen + 1 < len(self.new) else self.new[-1].end
+                for kind, text, atoms, run in (('del', self.old_text, self.old, gone), ('add', self.new_text, self.new, come)):
+                    self.missing += [Missing(kind, opened(text[atoms[x].start:atoms[x].end]), lost(atoms[x]), at) for x in run if not CLOSER.match(atoms[x].key)]
+                seen = come[-1] if come else seen
+                continue
             if gone and self.deletions:
                 # The text of an item and the next \item: rather that item with its own \item, before the one that stays.
                 first = gone[0] - 1
@@ -490,12 +501,14 @@ class Marker:
                 seen = come[-1]
 
     def arguments(self, a: Atom, b: Atom) -> None:
-        """What two paired pieces of structure hide in their keys: an argument of \\begin{...} that is not text, such as a
-        width, and an overlay of beamer. No mark shows a change in it. It is listed without a weight, since most of it is
-        not text."""
+        """What two paired atoms hide in their keys: an argument of \\begin{...} that is not text, such as a width, an overlay
+        of beamer, and whether a displayed formula has a number. No mark shows a change in it. It is listed without a
+        weight, since most of it is not text."""
         old, new = self.old_text[a.start:a.end], self.new_text[b.start:b.end]
         if a.kind == 'struct' and plain(old) != plain(new) and (old.startswith('\\begin') and new.startswith('\\begin') or OVERLAID.match(old) or OVERLAID.match(new)):
             self.missing += [Missing('del', old, 0, b.start), Missing('add', new, 0, b.start)]
+        if a.kind == 'display' and bool(COUNTED.match(old)) != bool(COUNTED.match(new)):
+            self.missing += [Missing(kind, s[:s.index('}') + 1] if s.startswith('\\begin') else s[:2], 0, b.start) for kind, s in (('del', old), ('add', new))]
 
     def change(self, a: Atom, b: Atom, allowed: bool) -> Edit | None:
         """A formula marked in parts; the next levels mark it as a whole."""
@@ -555,7 +568,7 @@ class Marker:
                 box = a.kind == 'display' and a.flow == 'text' and rows(text[a.start:a.end]) <= TALL
                 out.append(Edit('add', [Piece(a.start, ('\\TCopen ' if box else wrap, wrap)), Piece(a.end, ('\\TCclose ' if box else shut, shut))], a.weight, come=text[a.start:a.end]))
             elif a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and j == lone:
-                missing.append(Missing('add', text[a.start:a.end], a.weight or weigh(a.key.split('{')[-1]), a.start))
+                missing.append(Missing('add', text[a.start:a.end], lost(a), a.start))
         if run:
             close()
 
@@ -596,7 +609,7 @@ class Marker:
                 missing.append(Missing('del', raw, a.weight, here))
             else:
                 if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
-                    missing.append(Missing('del', raw, a.weight or weigh(a.key.split('{')[-1]), here))
+                    missing.append(Missing('del', raw, lost(a), here))
                 item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
                 if HEADING.match(a.key):
                     heading = a.place
@@ -645,6 +658,16 @@ def deleted_display(source: str) -> tuple[str, str]:
     shown = re.sub(r'\n\s*(?=\n)', '', shown)
     box = one_box(shown)
     return f'\\[\\TCblock{{{box}}}\\]' if box and rows(box) <= TALL else shown, shown
+
+
+def lost(a: Atom) -> int:
+    """What a piece of structure counts when no mark shows it: an environment by its name."""
+    return a.weight or (weigh(a.key.split('{')[-1]) if a.key.startswith(('\\begin', '\\item')) else 0)
+
+
+def opened(raw: str) -> str:
+    """A piece of structure as the list shows it, with a sign for the text that follows in its last argument."""
+    return raw + {'{': '...}', '[': '...]'}.get(raw[-1], '')
 
 
 def starts_block(atoms: list[Atom], i: int) -> bool:

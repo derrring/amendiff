@@ -408,7 +408,7 @@ class Reader:
             return after
         if name in TEXT and len(braces) == TEXT[name] + 1 or name not in TEXT and not REFERENCE.fullmatch(name) and braces and self.is_text(braces[-1]):
             a, b = braces[-1]
-            self.add('struct', i, a + 1, place, flow, None, 0)
+            self.add('struct', i, a + 1, place, flow, None, 0 if name in TEXT else weigh(s[after:a]))
             self.inside(a + 1, b - 1, 'arg')
             self.add('struct', b - 1, b, place, flow)
             return b

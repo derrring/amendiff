@@ -23,13 +23,13 @@ temporary folder.
 | step | module | runs TeX |
 |---|---|---|
 | Put the inputs of each version in place, in a new work folder, and compile the new one clean | `pipeline.py`, `tex.py` | yes |
-| Compile the old version for the numbers it printed | `tex.py`, `old_aux()` | yes |
+| Compile the old version for the numbers and the words it printed | `tex.py`, `old_aux()` | yes |
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
 | Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part | no |
 | Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py` | no |
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
-| Find the page of each change, write the list of changes, and run the last passes | `report.py` | yes |
+| Compare the pages with those of the new version, find the page of each change, write the list of changes, and run the last passes | `report.py`, with `check.py` and `pdf.py` | yes |
 
 Before the first step, `git.fetch()` writes a version that is given as a revision to a temporary folder, with all files
 of that revision. It uses an index file of its own, so the repository stays as it was.
@@ -59,10 +59,23 @@ displayed formula has *one box crossed out*, *as it was, in colour*, *out*. `Edi
 `Edit.drop()` to the last.
 
 A change that no edit can show goes to the list `missing`. An edit that the repair took out is no longer `shown`. Both
-are printed in the list of changes under *Not marked in the PDF*. An `\item` is in `missing` only when its text carries no
-mark. An argument of `\begin{...}` that is not text, such as a width or a placement, and an overlay of `beamer` are left out
-of the key of their atom, so that the text around them is paired as if nothing had changed there; when they differ in
-a pair, both forms are listed (`Marker.arguments()`).
+are in the list of changes under *Other changes, shown as LaTeX source*, as source with `-` and `+`. So is a block
+that is coloured whole, such as a listing: under the name of its environment, by the lines that changed when two thirds of
+them stayed, and else by its beginning. `changes.md` has them always, and the PDF with
+`--source-changes` only (decided 2026-12-28). The command line says how many changes have no mark.
+
+Where nothing but structure changed, as with `\section` that became `\subsection` around the same words, no mark can stand,
+and both forms are in `missing` (`Marker.run()`). The end of a group, a column or a row, and a label are not listed. In the
+71 papers of the evaluation this gives 1966 places without a mark in place of 1672.
+
+The list is compiled with the marked file, and each entry is one line of it. What does not compile costs the entry that it
+stands in: first the commands of the document in it are printed as source, and then the entry in words only. Until
+2026-12-28 one such entry turned every formula of the list into the word "formula", in 26 of the 71 papers, and nothing
+said so (`report.finish()`).
+
+An `\item` is in `missing` only when its text carries no mark. An argument of `\begin{...}` that is not text, such as a
+width or a placement, and an overlay of `beamer` are left out of the key of their atom, so that the text around them is
+paired as if nothing had changed there; when they differ in a pair, both forms are listed (`Marker.arguments()`).
 
 ## What the reader knows
 
@@ -147,15 +160,29 @@ level, each with the text around it, and is where such a cause is looked for.
 |---|---|---|---|
 | With every edit out, the file is the new source and the definitions, byte for byte | an edit that altered the new source | `check.source_kept()`, in `tests/test_laws.py` and the evaluation | no |
 | A formula marked in parts gives the old formula back, as a bag of symbols, when the added parts go and the deleted ones stay | a part marked on the wrong side, or lost | `check.undone()`, same places | no |
-| The words of the new source, less the added, plus the deleted, are the words of the old source | text paired wrongly or dropped by the reader, or an old version read as empty | `bench/evaluate.py`, `words_off()` | no |
+| The words of the new source, less the added, plus the deleted, are the words of the old source | text paired wrongly or dropped by the reader, a change that is neither marked nor listed, an old version read as empty | `check.unexplained()`, in every run | no |
+| The marked PDF prints the words of the clean PDF beside those in the colour of deletions, all of them on the page, and the list is there | whatever gives no error and no wrong number: a table off the page, a setting without its effect, marks printed as code | `check.printed()`, in every run | yes |
+| The words of the PDFs of the two versions differ only in those that a mark, the list, or the references hold | a changed macro, an address that the class prints, a change that the reader did not see | `check.silent()`, in every run | yes |
+| The lists of references have the same entries | a changed `.bib` file | `check.references()`, in every run | yes |
 | Damaged sources are compared without an exception | a reader or engine that assumes well-formed input | `tests/test_laws.py` | no |
 | A planted word is printed in the colour of its mark | a mark that compiles and prints nothing, or prints in black | `tests/made.py`, read back from the PDF with `mutool` | yes |
 | The marked file compiles, every labelled number is that of the clean compile | the two conditions of a pass | `repair.py` during the run, `bench/evaluate.py` after it | yes |
 | Marked passages of real papers are printed in their colour | the same as the planted words, on other people's classes | `bench/visible.py` | yes |
 
-The first and the third do not use the pairing of the engine, and the second takes from it only which old formula
-belongs to which new one. The word count reads the sources with a few patterns of its own, and takes from the reader
-only where the body and the title commands stand.
+The first, the third and the fourth do not use the pairing of the engine, and the second takes from it only which old
+formula belongs to which new one. The word count reads the sources with a few patterns of its own. From the reader it takes
+only where the body and the title commands stand, and the names of the commands whose arguments are not printed.
+
+The four that run every time name no class and no package. What they find is no error: it is printed on the command line and
+stands at the end of `changes.md`, and the exit status stays 0. `pdf.py` reads the PDFs with the standard library, and only
+those that pdfTeX, LuaTeX and `xdvipdfmx` write. In the PDFs, words that are only split or joined in another way are not reported, nor are
+running heads. About four of the 71 papers of the evaluation have a report without a fault.
+
+`check.silent()` takes what is told from the pages: a word that `marked.pdf` prints in the colour of a mark. A first form
+took it from the source of the marks, and called a marked `\cref` or macro unmarked, since these print other letters than
+the source has (review of 2026-12-28). It says nothing of a change that prints the same words, such as another colour or
+font, and it leaves Chinese and Japanese out, where a changed letter makes another word of the whole passage. Letters of
+formulas and accents that a font draws by themselves can come out as words.
 
 `tests/made.py` makes up papers from a seed: sections, theorems, displayed formulas of many kinds, tables, pictures
 drawn in TeX, lists, footnotes, citations and macros of its own, under `article`, `amsart` or `report`. A second

@@ -19,8 +19,9 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 import made
 
-from amentex import engine, pipeline, repair
+from amentex import engine, pdf, pipeline, repair, report
 from amentex.check import source_kept
+from amentex.report import LIST_HEAD
 from amentex.tex import ENGINES, labels, overfull
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
@@ -57,19 +58,10 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
             listed = (r.tex.d / 'changes.md').read_text()
-            self.assertEqual((r.errors, r.unmarked), ([], 0))
+            self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 0, []))
             self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
             self.assertIn('formula (1): added "$= 1 + 4 + \\dots + n^2$"', listed)
             self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
-
-    def test_the_list_has_a_bookmark_and_no_line_in_the_contents(self) -> None:
-        old = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\tableofcontents\n\\part{One}\n\\section{First}\nThe old text.\n'
-               '\\subsection{Second}\nMore text.\n\\end{document}\n')
-        with tempfile.TemporaryDirectory() as t:
-            r = marked(Path(t), old, old.replace('old', 'new'))
-            shown = subprocess.run(['mutool', 'show', r.tex.d / 'marked.pdf', 'outline'], capture_output=True, text=True, check=True).stdout.splitlines()
-            self.assertEqual([(x.count('\t'), x.split('"')[1]) for x in shown], [(2, 'I One'), (3, 'First'), (4, 'Second'), (2, 'Changes')])
-            self.assertNotIn('Changes', (r.tex.d / 'marked.toc').read_text())
 
     def test_every_engine_gives_the_same_marks(self) -> None:
         levels = {}
@@ -83,6 +75,150 @@ class Build(unittest.TestCase):
                     levels[name] = [e.level for e in marked(Path(t), old, new, engine=name).marks]
         for name, reached in levels.items():
             self.assertEqual(reached, levels['pdflatex'], name)
+
+    def test_the_letters_of_a_pdf_are_those_that_mutool_reads(self) -> None:
+        examples = Path(__file__).resolve().parents[1] / 'examples'
+        for name in filter(shutil.which, ENGINES):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work', engine=name)
+                read = ''.join(g.text for page in pdf.read(r.tex.d / 'marked.pdf') for g in page.glyphs)
+                other = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', str(r.tex.d / 'marked.pdf')], capture_output=True, text=True, check=True).stdout
+                for x, y in pdf.LIGATURES.items():
+                    other = other.replace(x, y)
+                letters = [sorted(c for c in s if c.isascii() and c.isalpha()) for s in (read, other)]
+                self.assertGreater(len(letters[1]), 500)
+                self.assertEqual(*letters)
+
+    def test_faults_that_give_no_error_are_reported(self) -> None:
+        page = '\\documentclass{article}\n%s\\begin{document}\n%s\n\\end{document}\n'
+        row = ' & '.join(f'%s{x}aaaa' for x in 'abcdefgh')
+        table = page % ('', '\\noindent\\begin{tabular}{llllllll}\n' + row + '\n\\end{tabular}')
+        parts = page % ('\\usepackage{hyperref,cleveref}\n', 'See \\cref{b}.\n\\appendix\n%s\\section{One}\\label{b}\nText.')
+        code = page % ('\\usepackage{fancyvrb}\n\\newenvironment{mycode}{\\Verbatim}{\\endVerbatim}\n', 'Text.\n\\begin{mycode}\nprint %s\n\\end{mycode}')
+        ended = page % ('', 'Some %s words.') + 'More text.\n\\end{document}\n'
+        for name, old, new, said in (
+            ('a table that the marks make wider than the page', table % (('old',) * 8), table % (('new',) * 8), 'off the page in marked.pdf on p. 1'),
+            ('a setting that has no effect inside a mark', parts % '', parts % '\\crefalias{section}{appendix}\n', 'does not print, or prints as deleted: appendix'),
+            ('marks printed as code', code % 'alpha', code % 'beta', 'the new version does not: TCdel'),
+            ('a list behind the end of the document', ended % 'old', ended % 'new', 'the list of changes is not in marked.pdf'),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), old, new)
+                self.assertEqual(r.errors, [])
+                self.assertIn(said, ' '.join(r.pages))
+                self.assertIn(said, (r.tex.d / 'changes.md').read_text())
+
+    def test_the_list_in_the_pdf_leaves_nothing_out(self) -> None:
+        # It said "(and 4 more)" of a paragraph, and of the changes without a mark only how many there are, although who
+        # gets the PDF does not have changes.md. A reference by a command of the document was not in it at all.
+        source = ('\\documentclass{article}\n\\newcommand{\\ours}[1]{Theorem~\\ref{#1} of ours}\n\\begin{document}\n\\section{One}\\label{a}\n'
+                  '%s\n\n\\begin{%s}\\item See %s.\\end{%s}\n\\end{document}\n')
+        words = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda omega'.split()
+        old = source % (' stays '.join(words), 'itemize', 'nothing', 'itemize')
+        new = source % (' stays '.join(x.upper() for x in words), 'enumerate', '\\ours{a}', 'enumerate')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, new, source_changes=True)
+            listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
+        self.assertEqual((r.errors, r.unmarked), ([], 2))
+        for said in (*words, *(x.upper() for x in words), 'nothingTheorem1ofours', 'p.1,Section1:-\\begin{itemize}+\\begin{enumerate}'):
+            self.assertIn(said, listed.replace(' ', ''))
+
+    def test_what_the_list_cannot_print_costs_no_formula(self) -> None:
+        # \\verb does not stand in an argument. For one such entry every formula of the list became the word "formula", in 26
+        # of the 71 evaluated papers (2026-12-28). The others are a label in a heading, which the list set again, and a
+        # comment in a command, which took the rest of the line with it.
+        old = ('\\documentclass{article}\n\\newcommand{\\own}[1]{#1}\n\\begin{document}\n\\section{\\label{a}One}\nSee \\ref{a}. On the set $a \\in B$ here.\n\n'
+               'Then \\own{%\nall}.\n\nCall \\verb|run_all| last.\n\\end{document}\n')
+        new = old.replace('all|', 'some|').replace('B$', 'C$').replace('all}', 'some}')
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(report, 'write_list', wraps=report.write_list) as written:
+            r = marked(Path(t), old, new)
+            listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
+        self.assertEqual((r.errors, r.faults + r.pages), ([], []))
+        self.assertNotIn('formula', listed)
+        for said in ('\\verb|run_some|', 'Section1:a∈Ba∈C', 'Section1:allsome'):
+            self.assertIn(said, listed)
+        self.assertEqual(written.call_count, 2)
+
+    def test_the_list_tells_two_references_apart(self) -> None:
+        # Both forms of each pair were the same in the list, an address with a percent sign was cut there, and what followed
+        # a comment in a heading was not in the PDF (review of 2026-12-28).
+        old = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section*{Notes % todo\nhere}\nBy \\cite[Theorem 2]{x} it holds.\n\n'
+               'See \\href{https://example.org/a/long/address/of/an/article/on/balls/0022}{Lions and Jones, a long time ago}.\n\nAlso.\n'
+               '\\begin{thebibliography}{9}\\bibitem{x} One.\\end{thebibliography}\n\\end{document}\n')
+        link = '\\href{https://example.org/article%20on/balls}{Lions\nand others}'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, old.replace('Theorem 2', 'Theorem 3').replace('0022', '0033').replace('Also', f'Also {link}'))
+            listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
+            markdown = (r.tex.d / 'changes.md').read_text()
+        for said in ('Noteshere:[1,Theorem2][1,Theorem3]', 'balls/0022}', 'balls/0033}'):
+            self.assertIn(said, listed)
+        self.assertIn(' '.join(link.split()), markdown)
+
+    def test_a_change_of_a_definition_or_a_reference_is_reported(self) -> None:
+        # The text stayed, so there is no mark, and the command said that there are none and no more (2026-12-28).
+        source = ('\\documentclass{article}\n\\newcommand{\\method}{%s}\n\\begin{document}\n\\%s{One}\nWe use \\method{} here \\cite{abel}.\n'
+                  '\\bibliographystyle{plain}\n\\bibliography{%s}\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            for name, title in (('first', 'On balls'), ('second', 'On cubes')):
+                (Path(t) / f'{name}.bib').write_text(f'@misc{{abel, author = {{N. Abel}}, title = {{{title}}}, year = 2001}}\n')
+            r = marked(Path(t), source % ('Alpha', 'section', 'first'), source % ('Beta', 'subsection', 'second'))
+        self.assertEqual([(x.kind, x.text) for x in r.missing], [('del', '\\section{...}'), ('add', '\\subsection{...}'), ('del', '\\bibliography{first}'), ('add', '\\bibliography{second}')])
+        self.assertEqual(r.faults, ['the references are not marked: 1 changed (abel)',
+                                    'words that only the PDF of the old version prints, and that are neither marked nor listed: Alpha',
+                                    'words that only the PDF of the new version prints, and that are neither marked nor listed: Beta'])
+
+    def test_nothing_is_called_unmarked_that_is_marked(self) -> None:
+        # What a macro or a reference prints is not in the source of its mark, a list of references can stand in the document
+        # beside a .bbl file, and without deletions nothing says what is gone (review of 2026-12-28).
+        old = ('\\documentclass{article}\n\\usepackage{hyperref,cleveref}\n\\newcommand{\\sys}{FastSolver}\n\\begin{document}\n\\section{One}\\label{a}\nSome older words.\n'
+               '\\begin{thebibliography}{9}\\bibitem[Abel]{x} One.\\end{thebibliography}\n\\end{document}\n')
+        new = old.replace('older words.', 'words on \\sys{}, by \\cref{a} and \\cite{x}.').replace('One.\\end', 'Two.\\end')
+        for deletions in (True, False):
+            with self.subTest(deletions=deletions), tempfile.TemporaryDirectory() as t:
+                (Path(t) / 'new.bbl').write_text('\\begin{thebibliography}{9}\\bibitem{y} Of another day.\\end{thebibliography}\n')
+                r = marked(Path(t), old, new, deletions=deletions)
+                self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
+
+    def test_changed_code_is_in_the_list_line_by_line(self) -> None:
+        source = '\\documentclass{article}\n\\usepackage{listings}\n\\begin{document}\nText.\n\\begin{lstlisting}\nfor x in all:\n    keep(x)\n%s    last(x)\n\\end{lstlisting}\n%s\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), source % ('    use(x_1)  # "50%"\n', ''), source % ('    use(x_2)\n    more(x)\n', '\\begin{lstlisting}\nnew\n\\end{lstlisting}\n'), source_changes=True)
+            listed = [x for x in (r.tex.d / 'changes.md').read_text().partition('LaTeX source\n')[2].splitlines() if x.strip(' `dif')]
+            shown = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).replace(' ', '')
+        self.assertEqual(r.errors, [])
+        self.assertEqual(listed, ['- p. 1, lstlisting:', '  -     use(x_1)  # "50%"', '  +     use(x_2)', '  +     more(x)', '- p. 1, lstlisting:', '  + \\begin{lstlisting} new \\end{lstlisting}'])
+        self.assertIn('p.1,lstlisting:-use(x_1)#"50%"+use(x_2)+more(x)p.1,lstlisting:+\\begin{lstlisting}new\\end{lstlisting}', shown)
+
+    def test_the_pdf_has_changes_shown_as_source_only_when_asked(self) -> None:
+        source = '\\documentclass{article}\n\\begin{document}\n%s text.\n\n\\begin{%s}\\item One.\\end{%s}\n\\end{document}\n'
+        for word, asked, shown, listed in (('new', False, True, False), ('new', True, True, True), ('old', False, False, False), ('old', True, True, True)):
+            with self.subTest(word=word, asked=asked), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), source % ('old', 'itemize', 'itemize'), source % (word, 'enumerate', 'enumerate'), source_changes=asked)
+                end = (r.tex.d / 'marked.tex').read_text().partition('One.')[2]
+                self.assertEqual((r.errors, r.faults + r.pages), ([], []))
+                self.assertEqual((LIST_HEAD in end, 'Other changes' in end), (shown, listed))
+                self.assertIn('+ \\begin{enumerate}', (r.tex.d / 'changes.md').read_text())
+
+    def test_a_heading_before_a_deletion_is_not_printed_as_deleted(self) -> None:
+        # amsart prints the heading of a subsection when the text after it begins, and that was inside the mark.
+        source = '\\documentclass{amsart}\n\\begin{document}\n\\subsection{Kept heading}\n%sThe text goes on.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), source % 'Gone words stood here. ', source % '')
+            self.assertEqual((r.errors, len(r.marks), r.faults + r.pages), ([], 1, []))
+
+    def test_a_link_in_a_mark_has_the_colour_of_the_mark(self) -> None:
+        # A deleted citation in the colour of links looked like one that is still there.
+        # With ocgcolorlinks a link is a box, whose end was left alone, and the repair took the marks out.
+        source = ('\\documentclass{article}\n\\usepackage[%s]{hyperref}\n\\begin{document}\nWords%s.\n\\begin{thebibliography}{9}\n'
+                  '\\bibitem[Gone]{x} One.\\bibitem[Come]{y} Two.\n\\end{thebibliography}\n\\end{document}\n')
+        for name, option in [(x, 'colorlinks') for x in ENGINES if shutil.which(x)] + [('pdflatex', 'ocgcolorlinks')]:
+            with self.subTest(name, option=option), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), source % (option, ' of \\cite{x}'), source % (option, ' in \\cite{y}'), engine=name)
+                glyphs = pdf.read(r.tex.d / 'marked.pdf')[0].glyphs
+                self.assertEqual(r.errors, [])
+                for letter, colour in (('G', (176, 58, 72)), ('C', (38, 96, 164))):
+                    first = next(g for g in glyphs if g.text == letter)
+                    self.assertEqual(tuple(round(255 * x) for x in first.colour), colour)
 
     def test_a_missing_bibliography_is_built(self) -> None:
         # Without it every citation is a question mark in the PDF, and the marked file compiles all the same.
@@ -152,9 +288,9 @@ class Build(unittest.TestCase):
         old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{description}\n\\item<2-> A point.\n\\item<2->[Name] A point.\n\\end{description}\n\\end{frame}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('<2->', '<4->'))
-            listed = (r.tex.d / 'changes.md').read_text()
-            self.assertIn('- added: `\\item<4->`', listed)
-            self.assertIn('- added: `\\item<4->[`', listed)
+            listed = (r.tex.d / 'changes.md').read_text().splitlines()
+            self.assertIn('  + \\item<4->', listed)
+            self.assertIn('  + \\item<4->[', listed)
 
     def test_without_rounds_or_places_only_the_edits_that_fail_go_out(self) -> None:
         # Eight separate faults: a stretch that grew with each of them took every mark of a set of slides out.
@@ -186,8 +322,8 @@ class Build(unittest.TestCase):
             self.assertTrue((r.tex.d / 'marked.pdf').exists())
             self.assertFalse([e for e in r.marks if e.shown])
             self.assertTrue(source_kept(r.new, r.marks, r.extra))
-            listed = (r.tex.d / 'changes.md').read_text().partition('## Not marked in the PDF')[2]
-            self.assertGreaterEqual(listed.count('\n- '), len(r.marks))
+            listed = (r.tex.d / 'changes.md').read_text().partition('## Other changes, shown as LaTeX source')[2]
+            self.assertGreaterEqual(sum(x.startswith(('  - ', '  + ')) for x in listed.splitlines()), len(r.marks))
 
     def test_a_count_of_the_pages_is_not_a_wrong_number(self) -> None:
         # totpages writes the number of pages as the number of a label. Every edit that adds a page was taken out for it.

@@ -126,6 +126,12 @@ class Tex:
                 to.unlink(missing_ok=True)
 
 
+def count(log: Path) -> int:
+    """How many pages a run wrote."""
+    m = re.search(r'Output written on .*? \((\d+) page', log.read_text(errors='replace'), re.DOTALL)
+    return int(m[1]) if m else 0
+
+
 def labels(aux: Path) -> dict[str, str]:
     """The number of each label, without the entries that change with the line or repeat another one."""
     found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', aux.read_text(errors='replace')) if aux.exists() else []
@@ -144,7 +150,8 @@ def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
 
 
 def old_aux(tex: Tex, bbl: Path | None) -> str:
-    """The .aux file of the old version, compiled as before.tex; what an error leaves of it is used too."""
+    """The .aux file of the old version, compiled as before.tex; what an error leaves of it is used too. The last run
+    leaves its pages in before.pdf."""
     d = tex.d
     for e in CARRIED:
         (d / f'before.{e}').unlink(missing_ok=True)
@@ -154,7 +161,7 @@ def old_aux(tex: Tex, bbl: Path | None) -> str:
     tex.run('before', draft=True)
     if tex.bibliography('before'):
         tex.run('before', draft=True)
-    tex.run('before', draft=True)
+    tex.run('before')
     return (d / 'before.aux').read_text(errors='replace') if (d / 'before.aux').exists() else ''
 
 

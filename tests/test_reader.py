@@ -124,10 +124,20 @@ class Reading(unittest.TestCase):
             marks, missing, _ = engine.compare(page, page.replace(old, new))
             self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('del', old), ('add', new)]))
 
+    def test_a_changed_command_around_text_that_stayed_is_listed(self) -> None:
+        # The command said that there are no changes (reviews of 2026-12-27 and 2026-12-28).
+        for old, new in (('\\section{', '\\subsection{'), ('\\textbf{', '\\emph{'), ('\\While{$k<10$}{', '\\While{$k<20$}{')):
+            page = f'\\documentclass{{article}}\n\\begin{{document}}\n{old}Compute the next value of the solution.}}\n\\end{{document}}\n'
+            marks, missing, _ = engine.compare(page, page.replace(old, new))
+            self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('del', old + '...}'), ('add', new + '...}')]))
+        page = '\\documentclass{article}\n\\begin{document}\n\\begin{equation} x=1 \\end{equation}\n\\end{document}\n'
+        _, missing, _ = engine.compare(page, page.replace('{equation}', '{equation*}'))
+        self.assertEqual([x.text for x in missing], ['\\begin{equation}', '\\begin{equation*}'])
+
     def test_an_item_is_listed_only_when_no_mark_shows_it(self) -> None:
         page = '\\documentclass{article}\n\\begin{document}\n\\begin{itemize}\n\\item First point.\n\nSecond point.\n\\end{itemize}\n\\end{document}\n'
         for new, shown, listed in ((page.replace('\n\nSecond', '\n\\item A new point here.\n\nSecond'), ['add'], []), (page.replace('\n\nSecond', '\n\n\\item Second'), [], ['\\item']),
-                                   (page.replace('Second point', '\\item \\textbf{Second} point'), [], ['\\item'])):
+                                   (page.replace('Second point', '\\item \\textbf{Second} point'), [], ['\\item', '\\textbf{...}'])):
             marks, missing, _ = engine.compare(page, new)
             self.assertEqual(([e.kind for e in marks], [x.text for x in missing]), (shown, listed))
 

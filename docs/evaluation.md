@@ -1,14 +1,19 @@
 # Evaluation
 
-The state of 2026-12-27: **17 of 19 papers that were not looked at before pass**, in the first run on the third set. Of
-the first set 33 of 34 pass and of the second all 18. Those two are development data, so their counts say what the tool
-does on papers it was improved on. So is the third set since that run: version 0.1.1 was improved on it, and 18 of its
-19 papers pass now.
+The state of 2026-12-28: **35 of 71 papers pass**. The marked file of all 71 compiles with every labelled number right, and
+69 show at least nine tenths of the change. On the pages of 34 of these 69 a fault is reported, mostly text that runs off the
+page. Until this day a pass did not include the pages, and the count was 69.
+
+All three sets are development data: the tool was improved on them.
 
 ## Rules, fixed before the first run of the engine
 
 - A paper **passes** when the marked file compiles without an error, every labelled number is that of the clean new
-  version, and at most a tenth of the change is not shown.
+  version, at most a tenth of the change is not shown, and, since 2026-12-28, the pages are right.
+- The pages are right when the marked PDF prints the words of the clean one beside those in the colour of deletions, no text
+  stands off the page that does not in the clean PDF, and the list is there (`check.printed()`). In four papers the
+  only report is of one to three words and probably false: a document that prints the name of its own file, or letters of
+  formulas that are read as words. They count as not passed.
 - The papers are taken in listing order from arXiv, with a second version, from math.NA, math.AP, math.OC and math.PR,
   and for the third set from ten other categories, chosen before any paper was opened.
   None is dropped for its result. A paper is left out only when its new version does not compile cleanly here, its
@@ -39,16 +44,19 @@ The first set is 40 papers, of which 6 are left out by the rules, and were 7 bef
 of which 2 are left out, and the third is 20, of which 1 is left out. The files named are in `bench/`, with a line per
 paper.
 
-| run | papers | compiles | numbers right too | passes |
-|---|---|---|---|---|
-| latexdiff 1.4.0 as it comes (`results-20261227.txt`) | 33 | 14 | 13 | |
-| latexdiff with marks taken out until it compiles | 33 | 28 | 22 | |
-| the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 |
-| the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 |
-| the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 |
-| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 |
-| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 |
-| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 |
+| run | papers | compiles | numbers right too | shown too | pages right too |
+|---|---|---|---|---|---|
+| latexdiff 1.4.0 as it comes (`results-20261227.txt`) | 33 | 14 | 13 | | |
+| latexdiff with marks taken out until it compiles | 33 | 28 | 22 | | |
+| the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | |
+| the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | |
+| the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 | 18 |
+| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 11 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 6 |
+
+An empty cell was not measured. The first runs were judged without the pages, and "pass" below means that rule where it is
+about them.
 
 - **First run, first set.** The count of passes was 29. One of them, 2603.02459, was false: the engine had read its old
   version as empty, and the count of words showed it.
@@ -65,27 +73,32 @@ paper.
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
-  | first | 0.4% | 13.0% | 1.3% |
+  | first | 0.4% | 13.1% | 1.3% |
   | second | 0.3% | 3.6% | 0.7% |
   | third | 0.8% | 30.8% | 5.0% |
 
-  Two papers do not pass. Most of what 2603.03498 does not show is the old form of TikZ pictures and algorithms, and most
+  Two papers show less than nine tenths. Most of what 2603.03498 does not show is the old form of TikZ pictures and algorithms, and most
   of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 109 rounds for the
-  52 papers of the first two sets, 140 before, and gives up 23 of 27,994 edits. For the 19 of the third set it takes 101 in
+  52 papers of the first two sets, 140 before, and gives up 23 of 27,994 edits. For the 19 of the third set it takes 99 in
   place of 265, and gives up 63 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
   worse than with version 0.1.0. 1727 formulas are marked in parts, and each gives its old formula back. The new source
-  comes back from all 71. The words differ by 705 of 457,418. The list of changes is at the end of 69 of the 71 PDFs:
+  comes back from all 71. The words differ by 333 of 456,117.
+  Definitions and names of colours are left out since 2026-12-28; the count was 705 before. The list of changes is at the end of 69 of the 71 PDFs:
   2603.02459 and 2603.04190 have it only in `changes.md`.
-- **A pass does not look at the page.** 2603.02474 passes, and five columns of a table that its marks made wider are off
-  the page. 2603.01367 passes, and its references print "Section A" for "Appendix A". Both were found on 2026-12-27 by a
-  comparison of the printed words, which is not part of the evaluation yet (`docs/roadmap.md`, § *Checks in every run*).
+- **What only a message says.** In 38 of the 71 papers the references from a `.bib` file changed, and in 51 the PDFs of the two
+  versions differ in words that no mark and no entry has: dates, addresses, key words and headings that a class prints,
+  and beside them pieces of broken or accented words. Before 2026-12-28 nothing said so.
+- **What is wrong on the pages.** Text runs off the page in 28 papers. The largest part are citations with many authors and
+  long formulas in a line, which `ulem` cannot break, and then tables. In 5 papers a word is really missing
+  or added, in 3 of them the names of commands in the address block. In 2 the list is not in the PDF. Before two repairs of this day, a heading in the
+  line of its text was printed as deleted in 12 papers, and a deleted citation had the colour of links.
 
 Two more checks on these papers, both of 2026-12-27, with their output kept outside git as
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:
 
 - `bench/visible.py` reads the marked PDFs of the three sets back. Of 6,299 marked passages of plain words with 12 letters
-  or more, 6,188 are printed in the colour of their mark. 23 are printed in another colour, most of them addresses that
-  the class sets from its own store. The other 88 were not found on the page and were not looked at one by one. An
+  or more, 6,189 are printed in the colour of their mark. 23 are printed in another colour, most of them addresses that
+  the class sets from its own store. The other 87 were not found on the page and were not looked at one by one. An
   earlier count, 12,061 of 12,138, took in the list at the end, which repeats the changes in their colours.
 - `bench/damage.py` cuts each of the 59 prepared sources at random places, 12 times, and compares the damaged copy with
   the source both ways. The 1416 pairs give no exception, and the new source comes back from every one.

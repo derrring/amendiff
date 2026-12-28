@@ -15,7 +15,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 from made import Paper
 
 from amentex import engine
-from amentex.check import source_kept, undone
+from amentex.check import source_kept, undone, unexplained, words
 from amentex.reader import begin_document
 
 SEEDS = range(1, 13)
@@ -62,6 +62,21 @@ class Laws(unittest.TestCase):
                     seen += 1
                     self.assertTrue(undone(e, new), f'seed {seed}: {e.before!r}')
         self.assertGreater(seen, 20, 'the made-up papers no longer have formulas that are marked in parts')
+
+    def test_a_change_that_is_neither_marked_nor_listed_is_found(self) -> None:
+        for seed in SEEDS:
+            old, new = versions(seed)
+            marks, missing, _ = engine.compare(old, new)
+            self.assertEqual(unexplained(old, new, marks, missing), ({}, {}), f'seed {seed}')
+            for kind in ('del', 'add'):
+                lost = next(e for e in marks if e.kind == kind and words(e.gone + e.come))
+                gone, come = unexplained(old, new, [e for e in marks if e is not lost], missing)
+                self.assertEqual((gone, come), (words(lost.gone), words(lost.come)), f'seed {seed}')
+
+    def test_a_word_that_holds_the_old_one_is_not_taken_for_a_split_one(self) -> None:
+        # An algorithm is not marked, and "stable" that became "unstable" passed without a word (review of 2026-12-28).
+        old = '\\begin{document}It is stable.\\end{document}'
+        self.assertEqual(unexplained(old, old.replace('stable', 'unstable'), [], []), ({'stable': 1}, {'unstable': 1}))
 
     def test_only_new_shows_nothing_that_was_deleted(self) -> None:
         for seed in SEEDS:

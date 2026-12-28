@@ -1,56 +1,56 @@
 # Roadmap
 
-What is not built yet, by the part of the design it belongs to, and the order proposed for it. Only the third point of
-the order is decided. `docs/architecture.md` describes what exists.
+What is not built yet, by the part of the design it belongs to, and the order for it. `docs/architecture.md` describes
+what exists.
 
-## Proposed order
+## Order
 
-1. **A build that follows the document**: done on 2026-12-27 for the engine and the bibliography. The number of passes
-   is fixed: two, and one more for a new bibliography.
-2. **Input from git**: done on 2026-12-27.
-3. **Two checks in every run** (§ *Checks in every run*): the first work for 0.2, decided on 2026-12-27.
-4. **Facts from one compile, and the user's own macros**: the engine, the loaded packages, the arity of the macros
-   that the document defines, the line width.
-5. **Tables** compared by rows and columns.
-6. **Bibliography and figures** that changed.
-7. **Moved text** as a kind of edit.
+Decided on 2026-12-28, after the first run of the two checks. Until then a paper passed when it compiled with the right
+numbers, and 69 of 71 did. The checks report a fault on the pages of 34 of these 69, about four of them falsely. A pass did
+not look at the page, and every version had been improved against that count.
 
-The fourth changes what the reader knows about a document, and the three after it are easier to build on a reader that
-knows the macros of the document than before it.
+1. **Two checks in every run** (§ *Checks in every run*): done. The page is part of a pass now.
+2. **No change without a word**: done. Before, amentex said "0 marks" of a changed macro, a changed `.bib` file, and
+   `\section` that became `\subsection`. Now what the text cannot show is listed, and the words that differ between the PDFs
+   of the two versions are reported (decided 2026-12-28, after a look at the whole tool).
+3. **Marks that a line can be broken in**: a citation with many authors and a long formula in a line are one box each inside
+   `ulem`, and run off the page. This is about half of the papers with text off the page.
+4. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
+   up when it is met in use.
+5. **Tests of the command line, and a run of all tests on Linux** for each push.
+6. **CTAN** (§ *Packaging*), after the use on our own documents.
+
+Later, in this order: facts from one compile and the user's own macros, tables compared by rows and columns, bibliography and
+figures that changed, moved text. The first changes what the reader knows about a document, and the others are easier to
+build on it.
 
 ## Open work on what exists
-
-The items that give a wrong result without a word are not repaired one by one before the two checks exist. They are the
-sample on which the checks are tried.
 
 - **An option of one word is taken for a title.** In an added `\begin{theo}[breakable]{Title}{label}` of `tcolorbox` the
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
-- **A command around text that stayed is not compared.** With `\section` that became `\subsection`, `\textbf` that became
-  `\emph`, or `equation` that became `equation*`, amentex says that there are no changes. Headings of 2603.03943 and
-  2603.04104 are such cases (found by the review of 2026-12-27). `struct` atoms in `Marker.addition()` and `deletion()`.
-- **Text in `<...>` right after a command is lost on slides.** In a `beamer` document `\hfill<name@example.org>` is read as an
-  overlay, and a change in it is neither marked nor listed. After a blank it is text, also in `\only <2>{...}` and
-  `\begin{block} <2>{...}`, where `beamer` takes an overlay (review of 2026-12-27).
 - **What stands after the first `\end{document}` is read as text.** TeX stops there, and `reader.read()` and
   `report.finish()` take the last one. In 2603.04190 the changes in 59,000 letters of such text are marked and counted,
-  and the PDF has no list, since the list stands behind the end. Nothing reports it (2026-12-27).
+  and the PDF has no list, since the list stands behind the end. The missing list is reported.
 - **A document that ends by a macro of its own has no list in the PDF** (`\endddoc` in 2603.02459). The list is in
   `changes.md`. With the list in a file that `\AtEndDocument` reads, the place of the end would not matter.
 - **Addresses in the title block can be printed without the colour of their mark**, as in 2603.01555, 2603.04724 and
   2603.05271, where the class sets them from its own store. The list has them.
 - **A table that its marks make wider than the page runs off it.** A changed cell holds the old and the new number. In
-  2603.02474 five columns of a table are not on the page, and nothing reports it (seen on the page, 2026-12-27).
+  2603.02474 five columns of a table are not on the page (seen on the page, 2026-12-27). It is reported.
 - **An added command that sets something for the rest of the text loses its effect** when `HIDDEN` in `reader.py` does not
   name it, since the mark puts it in a group. With `\crefalias{section}{appendix}` added, the marked file prints
-  "Section A" where the new version prints "Appendix A", and nothing reports it (2603.01367, 2026-12-27). The kind of a
+  "Section A" where the new version prints "Appendix A" (2603.01367, 2026-12-27). It is reported. The kind of a
   reference is the first field of its `@cref` entry.
 - **Some environments for code are read as text**, and the marks are printed as code: those that a package of the author
   defines, and those that a document defines with `\newenvironment` around `Verbatim` or `verbatim` (seen on 2026-12-27).
   `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
-- **An added block has no place in the list.** A code listing or a TikZ picture that changed is coloured whole, and its
-  old form is listed as deleted, but no entry says on which page it stands (`report.Quotes.text()`).
+- **A changed short title is neither marked nor listed**: the option of `\title[...]{...}`, or `\runtitle`, in six papers of
+  the evaluation (found by the check of the source, 2026-12-28).
+- **A running head with both titles is wider than the page**, on 26 pages of 2603.03245 (2026-12-28).
+- **The engine is not known when a class wants LuaLaTeX and there is no `.log` file beside the document.** pdfLaTeX is taken,
+  and the message that follows does not name `--engine` (2026-12-28).
 - **Many separate faults take long.** Each one is sifted by itself, and only the number of edits bounds the trials. A
   made-up deck of 40 slides, with new columns in 28 of them, took ten minutes where version 0.1.0 took one, and it keeps
   316 of 353 marks where that kept 195. A made-up paper of 300 paragraphs with `lineno` and `\linelabel` took 655 runs of
@@ -71,35 +71,42 @@ sample on which the checks are tried.
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
   environment, graphics file, `algorithmic` block or TikZ picture is listed or coloured whole.
+- **Decimals are split at the point.** 0.8512 that became 0.8612 prints as "0. 85128612" and is listed as "8512" changed
+  to "8612". `WORD` in `reader.py` (review of 2026-12-28).
+- **Text that runs over the other column is not reported.** `Page.holds()` knows the edge of the paper only. The overfull
+  lines in the logs of the two versions show it (review of 2026-12-28).
+- **No test sees a wrong old number.** With the prefix `TCold:` taken out, deleted references print the new number, and
+  every test passes (review of 2026-12-28).
+- **`-o` with the name of a file ends in a traceback after all the work** (`pipeline.build()`, review of 2026-12-28).
+- **False alarms of the page check**: with `[cmyk]{xcolor}` every deleted word, since `check.printed()` knows the colour
+  of deletions in RGB only, and links with `ocgcolorlinks`, which are printed twice (review of 2026-12-28).
+- **Code that changed in more than a third of its lines** is listed by its first 90 characters, which can be the same for
+  the old and the new form (review of 2026-12-28).
 - **Not decided**: for the release on CTAN, the layout of the modules (§ *Packaging*).
 
 ## By part of the design
 
 ### Checks in every run
 
-An error or a wrong number starts the repair, whatever its cause. A fault without either has had no such check, so each one
-was found by a reader or by chance, and several were closed by a table entry or a special case in the reader. Two checks are to
-report them, without a class or a package named:
+Built on 2026-12-28 (`docs/architecture.md`, § *Checks*). Conjecture, written down before: they report more than half of the
+ten items of the ledger that were wrong without a word, and with five or fewer the direction is wrong. Tried on a made-up
+document or a paper for each:
 
-- **The print.** The words of the marked PDF, without the deleted ones and without the list, are those of the clean PDF,
-  and the list is there. A difference is reported first. Whether the repair can act on it, as on a wrong number, is to be
-  tried.
-- **The source.** The words of the new source, less the added, plus the deleted, are those of the old one. The evaluation
-  has this check (`words_off()` in `bench/evaluate.py`), and a user of the tool never sees it.
+| item | expected | outcome |
+|---|---|---|
+| a table off the page; an added setting that loses its effect; marks printed as code; no list, for either reason | reported | reported, all five |
+| an address without its colour | not reported | reported, when the address block prints the names of commands |
+| text in `<...>` on slides | reported | the item was wrong: such a change is listed, in version 0.1.0 too |
+| a command around text that stayed; an added block without a place in the list (it has one since); the key of a deleted citation | not reported | not reported |
 
-Conjecture, written down before the work: they report more than half of the items above that are wrong without a word.
+That is six of the nine that were real. On the 71 papers they found three faults that nobody had seen, each with one cause
+in many papers: text off the page in 29, a heading in the line of its text printed as deleted in 12, and names of
+commands printed in the address block in 3. The second is repaired.
 
-| item | expected |
-|---|---|
-| a table off the page; an added setting that loses its effect; marks printed as code; no list, for either reason | the print reports it |
-| text in `<...>` on slides | the source reports it |
-| a command around text that stayed; an address without its colour; an added block without a place in the list; the key of a deleted citation | neither does |
+What they do not see is a fault of the list itself. The first marked document of our own showed one, by reading it: references
+made by a command of the document were missing in the list.
 
-That is six of ten. With five or fewer the direction is wrong.
-
-Open: a first comparison by words on 2026-12-27 found the first two in 2603.02474 and 2603.01367, but broken words, running
-heads and numbers differ in every paper, and no threshold is set. It read the PDFs with `mutool`, and the tool needs only
-Python and TeX today. TeX can write what it sets to its log, but that holds what runs off the page as well.
+Open: whether the repair can act on what the check of the pages finds, as it does on a wrong number.
 
 ### Input
 

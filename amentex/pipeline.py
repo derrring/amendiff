@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TypedDict, Unpack
 
 from . import engine
+from .check import said, unexplained
 from .reader import BODY, Failure
 from .repair import Repair, Step
 from .report import finish
@@ -32,6 +33,7 @@ class How(TypedDict, total=False):
     deletions: bool  # False: what was deleted is left out, and only what is new is marked
     bbl: Path | None  # the bibliography of the new version, when it is not the .bbl file beside its main file
     old_bbl: Path | None
+    source_changes: bool  # True: the list in the PDF has what the text does not mark as well, as LaTeX source
     engine: str | None  # a name of tex.ENGINES for both versions; without it each version tells (tex.engine_of)
 
 
@@ -46,9 +48,13 @@ class Result:
     extra: str
     fixed: dict[str, str]  # the labels whose number the marked file has to keep
     compare_sec: float
+    source_changes: bool = False  # as in How
     rounds: int = 0
     log: list[Step] = field(default_factory=list)
     errors: list[Error] = field(default_factory=list)  # of the marked file as build() left it
+    deletions: bool = True  # as in How
+    faults: list[str] = field(default_factory=list)  # changes that no mark and no entry of the list tells, in words
+    pages: list[str] = field(default_factory=list)  # what is wrong on the pages of the marked PDF, in words
 
     @property
     def unmarked(self) -> int:
@@ -105,15 +111,23 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     names = undefined(tex, text['old'], text['new'])
     started = time.monotonic()
     marks, missing, extra = engine.compare(text['old'], text['new'], how.get('style', 'line'), aux, how.get('deletions', True), names)
-    return Result(tex, text['old'], text['new'], marks, missing, extra, fixed, round(time.monotonic() - started, 1))
+    r = Result(tex, text['old'], text['new'], marks, missing, extra, fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), deletions=how.get('deletions', True))
+    gone, come = unexplained(r.old, r.new, marks, missing)
+    r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
+                 for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
+    return r
 
 
 def build(r: Result) -> None:
-    """Compiles the marked file, lowers the edits that do not compile, and adds the list of changes."""
+    """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
     fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed)
     fix.run()
     r.rounds, r.log = fix.rounds, fix.log
-    r.errors = finish(r.tex, r.new, r.marks, r.missing, r.fixed)
+    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.deletions)
+    r.faults += faults
+    if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
+        with changes.open('a') as f:
+            f.write('\n## To check by eye\n\n' + ''.join(f'- {x}\n' for x in r.faults + r.pages))
 
 
 def mark(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:

@@ -3,6 +3,11 @@
 ulem breaks lines at blanks only, so a marked passage without blanks, as Chinese is written, ran off the page. The
 packages for Chinese bring a patch of ulem for that, and under LuaLaTeX lua-ul takes the place of ulem.
 
+A mark that begins a paragraph begins it before it sets its colour: TeX prints a heading that shares the line with its text
+at that moment, and it would be printed as deleted or added with it.
+
+A link inside a mark has the colour of the mark and not its own, or a deleted citation would look like one that is there.
+
 Every command that is written into a document is \\protected: a class that expands its title block, or a heading on its way to the table of contents,
 leaves it alone.
 """
@@ -20,14 +25,19 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@struck}{\sout}
 \@ifpackageloaded{xeCJK}{\RequirePackage{xeCJKfntef}}{}\@ifpackageloaded{CJK}{\RequirePackage{CJKulem}}{}
 \@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}}{}
-\protected\long\def\TCadd#1{{\color{tcadd}\TC@wavy{#1}}}
-\protected\long\def\TCdel#1{{\color{tcdel}\TC@struck{#1}}}
+\def\TC@plainlink{\begingroup\let\Hy@endcolorlink\endgroup}
+\def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
+\AtBeginDocument{\ifdefined\Hy@colorlink\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup
+\let\TC@link\Hy@colorlink\let\Hy@colorlink\TC@colorlink\fi}
+\protected\long\def\TCadd#1{\ifvmode\leavevmode\fi{\color{tcadd}\TC@wavy{#1}}}
+\protected\long\def\TCdel#1{\ifvmode\leavevmode\fi{\color{tcdel}\TC@struck{#1}}}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
 \@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}
 \makeatother
 '''
+ADDED, DELETED = ([int(x) for x in MARKS.partition(f'{{{name}}}{{RGB}}{{')[2].partition('}')[0].split(',')] for name in ('tcadd', 'tcdel'))
 
 
 # Displayed formulas. A deleted one is drawn as one box, an added one keeps its source and its numbers inside a box as wide

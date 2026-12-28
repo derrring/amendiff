@@ -7,8 +7,14 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_left, bisect_right
+from collections import Counter
+from difflib import SequenceMatcher
+from itertools import groupby
 from pathlib import Path
+from textwrap import dedent
 
+from . import pdf
+from .check import printed, references, said, silent
 from .engine import CALL, Edit, Missing, Names, blocks
 from .reader import (
     COMMENT,
@@ -19,8 +25,9 @@ from .reader import (
     Reader,
     group_end,
     read,
+    without_comments,
 )
-from .tex import Error, Tex, labels, pages
+from .tex import Error, Tex, count, labels, pages
 
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -47,7 +54,7 @@ def headings(new: list[Atom], text: str, aux: str) -> list[tuple[int, str]]:
         for a, name, star in found:
             if name == level:
                 number = numbers[level][mine.index(a)] if fits and not star else ''
-                title = text[a.end:max(a.end, group_end(text, a.end - 1) - 1)]
+                title = re.sub(r'\\label\s*\{[^{}]*\}', '', without_comments(text[a.end:max(a.end, group_end(text, a.end - 1) - 1)]))
                 out.append((a.start, f'{WORD.get(level, "Section")} {number}' if number else ' '.join(title.split())))
     return sorted(out)
 
@@ -68,7 +75,7 @@ class Quotes:
         if not m:
             return ''
         cite = 'cite' in m[1]
-        numbers = ', '.join(self.number(kind, k, cite) for k in m[4].split(','))
+        numbers = ', '.join([*(self.number(kind, k, cite) for k in m[4].split(',')), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
         return f'[{numbers}]' if cite else f'({numbers})' if m[2] == 'eq' else numbers
 
     def formula(self, kind: str, raw: str) -> str:
@@ -85,12 +92,14 @@ class Quotes:
             if a.kind not in INLINE and a.kind != 'display':
                 continue
             raw = source[a.start:a.end]
+            if '\n' in raw and not raw.startswith(('\\href', '\\url')):  # the extract is one line; an address can have a %
+                raw = without_comments(raw)
             if a.kind == 'display':
                 raw = self.formula(kind, raw)
             elif a.kind == 'math':
                 raw = raw if len(raw) <= 40 and raw[0] == '$' else 'formula'
             elif a.kind == 'call':
-                raw = self.reference(kind, raw.replace('TCold:', ''))
+                raw = self.reference(kind, raw.replace('TCold:', '')) or f'\ue000{raw}\ue001'
             count += a.start != end
             if count > most:
                 return ' '.join(out.split()) + ' ...'
@@ -99,13 +108,47 @@ class Quotes:
         return ' '.join(out.split())
 
 
-Entry = tuple[str, str, list[tuple[str, str]], int]
-# A bookmark of the list, for hyperref, beside those of the highest headings. The printed contents stay those of the document.
-BOOKMARK = '\\ifdefined\\pdfbookmark\\pdfbookmark[-1]{Changes}{TCchanges}\\fi'
+Entry = tuple[str, str, list[tuple[str, str]]]  # where; the page in the marked file if another, or the kind of block; what changed
+COMMAND = re.compile('\ue000([^\ue001]*)\ue001')  # a command of the document in an extract, between two characters that no text has
+LONG = 60  # letters of a command of the document that the list prints; a longer one can hold a whole figure
+TRIALS = 12  # how often the list is compiled at most; the last time with words only
+LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the list begins here
 
 
-def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
-    """One entry for each changed paragraph: where it is, its page in the marked file, what changed, and how much more."""
+def code(s: str) -> str:
+    """A piece of source as TeX prints it, with places to break the line. Only letters, digits and a few signs stand as they
+    are: a package can make any other character a command, and a font can join two of them."""
+    return ''.join(chr(92) + ' ' if c == ' ' else c if c.isalnum() or c in '.()/' else f'{"" if c in "{}" else chr(92) + "allowbreak "}\\char{ord(c)}{{}}' if c.isascii() else c for c in s)
+
+
+def shown(kind: str, q: str, plain: bool) -> str:
+    """An extract in its mark. A command of the document stands there as it is, and as source where it does not compile
+    (plain), is long, or has a percent sign, which would begin a comment. Source has the colour only, so that a line can be
+    broken in it."""
+    mark, colour = ('TCdel', 'tcdel') if kind == 'del' else ('TCadd', 'tcadd')
+    out = []
+    for k, x in enumerate(COMMAND.split(q)):
+        if k % 2 == 0:
+            out.append(f'\\{mark}{{{x}}}' if x else '')
+        elif plain or len(x) > LONG or '%' in x:
+            out.append(f'{{\\color{{{colour}}}\\texttt{{{code(x)}}}}}')
+        else:
+            out.append(f'\\{mark}{{\\mbox{{{x}}}}}')
+    return ''.join(out)
+
+
+def in_lines(old: str, new: str) -> list[tuple[str, str]]:
+    """The lines that differ between two forms of a block, or none when less than two thirds of its lines stayed."""
+    a, b = ([x.rstrip() for x in (head + end + dedent(rest)).splitlines()] for head, end, rest in (s.expandtabs(4).partition('\n') for s in (old, new)))
+    match = SequenceMatcher(None, a, b, autojunk=False)
+    if match.ratio() < 2 / 3:
+        return []
+    return [(kind, x) for op, i, j, p, q in match.get_opcodes() if op != 'equal' for kind, xs in (('del', a[i:j]), ('add', b[p:q])) for x in xs if x]
+
+
+def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path) -> tuple[list[Entry], list[Entry]]:
+    """One entry for each changed paragraph, and one for each place with a change that is shown as source: one that the text
+    does not mark, or of which it marks only that the whole block changed."""
     new, begin = read(new_text)
     starts = [new[b[0]].start for b in blocks(new)]
     tables = {job: pages(d, job) for job in ('numbered', 'marked')}
@@ -127,6 +170,11 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
             return ''
         return str(table[lines[min(bisect_left(lines, line), len(lines) - 1)]])
 
+    def where(at: int) -> str:
+        k = bisect_left([p for p, _ in parts], at) - 1
+        here = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
+        return ', '.join(x for x in (f'p. {here}' if here else 'title' if at < front else '', parts[k][1] if k >= 0 else '') if x)
+
     # What was deleted before a paragraph is an entry of its own.
     groups: dict[tuple[int, bool], list[Edit]] = {}
     for e in sorted((e for e in marks if e.shown), key=lambda e: e.at):
@@ -135,54 +183,107 @@ def entries(new_text: str, marks: list[Edit], d: Path) -> list[Entry]:
         alone = e.kind == 'del' and k < len(starts) and starts[k] == at
         groups.setdefault((k if alone else bisect_right(starts, at), not alone), []).append(e)
     out: list[Entry] = []
+    source = [(x.at, x.kind, x.text) for x in missing] + [(e.at, k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
     for group in groups.values():
         at = group[0].at
-        k = bisect_left([p for p, _ in parts], at) - 1
-        here = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
-        where = ', '.join(x for x in (f'p. {here}' if here else 'title' if at < front else '', parts[k][1] if k >= 0 else '') if x)
         items: list[tuple[str, str]] = []
         for e in group:
             if e.kind == 'change':
                 items.append(('formula', quotes.formula('add', new_text[e.at:e.pieces[-1].at])))
                 for step in dict.fromkeys(e.steps):
-                    items += [(kind, f'${" ".join(s.split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
+                    items += [(kind, f'${" ".join(without_comments(s).split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
             elif q := quotes.text(e.kind, e.gone or e.come):
                 items.append((e.kind, q))
+            else:
+                source.append((e.at, e.kind, e.gone or e.come))
         if items:
-            there = page('marked', group[0].lines[0][0], at < front)
-            out.append((where, there if there != here else '', items[:8], max(0, len(items) - 8)))
-    return out
+            there, place = page('marked', group[0].lines[0][0], at < front), where(at)
+            out.append((place, there if place.split(',')[0] != f'p. {there}' else '', items))
+    changed: list[Entry] = []
+    for at, found in groupby(sorted(source, key=lambda x: (x[0], x[1] == 'add')), key=lambda x: x[0]):
+        # Each block stands by itself, under the name of its environment; the rest of a place goes together.
+        parts_of: dict[str, list[tuple[str, str]]] = {'': []}
+        for _, kind, s in found:
+            m = re.match(r'\s*\\begin\{([^{}]*)\}', s) if '\n' in s.strip() else None
+            parts_of.setdefault(m[1] if m else '', []).append((kind, s))
+        for name, texts in parts_of.items():
+            lines = in_lines(texts[0][1], texts[1][1]) if name and [kind for kind, _ in texts] == ['del', 'add'] else []
+            items = lines or [(kind, s if len(s) <= 90 else s[:90] + ' ...') for kind, s in ((kind, ' '.join(s.split())) for kind, s in texts)]
+            if changed and not name and changed[-1][:2] == (where(at), ''):
+                changed[-1][2].extend(items)
+            elif items:
+                changed.append((where(at), name, items))
+    return out, changed
 
 
-def write_list(found: list[Entry], marks: list[Edit], missing: list[Missing], to: Path, plain: bool = False) -> str:
-    """Writes the list as Markdown, and returns it as LaTeX for the end of the marked file; plain: with words only."""
-    word = {'del': 'deleted', 'add': 'added'}
-    text, tex = ['# Changes', ''], ['\n\\clearpage' + BOOKMARK + '\\par\\noindent{\\large\\bfseries Changes}\\par\\medskip\n{\\small\\raggedright\n']
-    for where, page, items, more in found:
-        tail = f' (and {more} more)' if more else ''
+def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: bool, level: Counter[int]) -> str:
+    """Writes the list as Markdown, and returns it as LaTeX for the end of the marked file, where the changes shown as source
+    stand only when they are asked for. An entry is one line there, and `level` says how plainly to print it, by the number
+    of that line: 0 as it is, though a long command of the document is shown as source, 1 with all of these commands as
+    source, 2 with words only."""
+    word, sign = {'del': 'deleted', 'add': 'added'}, {'del': '-', 'add': '+'}
+    text, tex = ['# Changes', ''], ['', f'\\clearpage\\par{LIST_HEAD}\\par\\medskip', '{\\small\\raggedright']
+    for where, page, items in found:
         said: list[str] = []
         for (kind, q), (before, p) in zip(items, [('', ''), *items]):
             if (before, kind) == ('del', 'add'):
                 said[-1] = f'"{p}" changed to "{q}"'
             else:
                 said.append(f'{q}:' if kind == 'formula' else f'{word[kind]} "{q}"')
-        text.append('- ' + (f'{where}: ' if where else '') + '; '.join(said).replace(':;', ':') + tail)
-        if plain:
-            items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~]', ' ', re.sub(r'\$[^$]*\$', 'formula', q))) for kind, q in items]
+        text.append('- ' + (f'{where}: ' if where else '') + COMMAND.sub(r'\1', '; '.join(said).replace(':;', ':')))
+        if level[len(tex)] > 1:
+            items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', re.sub(r'\$[^$]*\$', 'formula', q))) for kind, q in items]
             where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
-        shown = ' '.join({'del': '\\TCdel{%s}', 'add': '\\TCadd{%s}', 'formula': '%s'}[kind] % q for kind, q in items)
+        line = ' '.join(q if kind == 'formula' else shown(kind, q, level[len(tex)] > 0) for kind, q in items)
         place = where + (f' (here p. {page})' if page else '')
-        tex.append(f'\\par\\noindent {f"{place}: " if place else ""}{shown}{tail}\n')
-    lost = [(x.kind, x.text) for x in missing] + [(k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
-    if lost:
-        text += ['', '## Not marked in the PDF', ''] + [f'- {word[k]}: `{" ".join(s.split())[:90]}`' for k, s in lost]
-        tex.append(f'\\par\\medskip\\noindent Changes that are not marked here: {len(lost)}; they are in the separate list.\n')
+        tex.append(f'\\noindent {f"{place}: " if place else ""}{line}\\par')
+    if source:
+        title = 'Other changes, shown as LaTeX source'
+        text += ['', f'## {title}', '']
+        rule = '\\medskip\\noindent\\rule{\\linewidth}{.4pt}\\par\\nobreak' if found else ''
+        below = [f'{rule}\\medskip\\noindent{{\\bfseries {title}}}\\par\\nobreak']
+        for where, name, items in source:
+            text += [f'- {", ".join(x for x in (where, name) if x) or "in the source"}:', '', '  ````diff', *(f'  {sign[kind]} {s}' for kind, s in items), '  ````', '']
+            if level[len(tex) + len(below)]:
+                items = [(kind, s.encode('ascii', 'replace').decode()) for kind, s in items]
+                where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
+            named = ', '.join(x for x in (where, name and f'\\texttt{{{code(name)}}}') if x)
+            below.append(f'\\smallskip\\noindent {named or "in the source"}:\\par\\nobreak' + ''.join(
+                f'\\noindent\\hangindent3em{{\\color{{tc{kind}}}\\texttt{{{code(f"{sign[kind]} {s}")}}}}}\\par' for kind, s in items))
+        tex += below if with_source else []
     to.write_text('\n'.join(text) + '\n', errors='replace')
-    return ''.join(tex) + '\\par}\n'
+    return '\n'.join([*tex, '}\n']) if len(tex) > 3 else ''
 
 
-def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str]) -> list[Error]:
-    """The last runs: the page numbers, the list, and the marked file with the list at its end."""
+def look(clean: list[pdf.Page], marked: list[pdf.Page]) -> list[str]:
+    """What is wrong on the pages of the marked PDF, before the list is added."""
+    gone, come, off = printed(clean, marked)
+    return ([f'text runs off the page in marked.pdf on p. {", ".join(map(str, off))}'] if off else []) + [
+        f'{what}: {said(words)}' for what, words in (('words of the new version that marked.pdf does not print, or prints as deleted', gone),
+                                                     ('words that marked.pdf prints and the new version does not', come)) if words]
+
+
+def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool) -> list[str]:
+    """What the two versions print differently although no mark and no entry of the list says so."""
+    bbl = [f.read_text(errors='replace') if (f := d / f'{x}.bbl').exists() else '' for x in ('before', 'clean')]
+    written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
+    first, second = (references(s if here else b) for s, b, here in zip((old, new), bbl, written))
+    out = []
+    if any(bbl) and not written[1] and first != second:
+        kinds = (('new', [k for k in second if k not in first]), ('gone', [k for k in first if k not in second]), ('changed', [k for k in second if first.get(k, second[k]) != second[k]]))
+        out.append('the references are not marked: ' + '; '.join(f'{len(keys)} {kind} ({", ".join(keys[:8])}{" ..." if len(keys) > 8 else ""})' for kind, keys in kinds if keys))
+    if not (d / 'before.pdf').exists():
+        return [*out, 'the pages of the two versions are not compared, since the old one gave no PDF']
+    # The list has \\begin{thm}, and the page has the title that both versions give to it.
+    titles = set.intersection(*(set(re.findall(r'\\newtheorem\*?\s*\{[^{}]*\}\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}', s)) for s in (old, new)))
+    gone, come = silent(pdf.read(d / 'before.pdf'), clean, marked, [old, new, *bbl], [*listed, *bbl, *titles])
+    return out + [f'words that only the PDF of the {which} version prints, and that are neither marked nor listed: {said(words)}'
+                  for which, words in (('old', gone if deletions else None), ('new', come)) if words]
+
+
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool) -> tuple[list[Error], list[str], list[str]]:
+    """The last runs: the page numbers, the list, and the marked file with the list at its end. The errors that are left,
+    what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
     # The pages of the new version come from one run of it. That run needs the contents of the clean version as well as
     # its references: without them the table of contents is empty, and every page after it has too low a number.
@@ -191,17 +292,31 @@ def finish(tex: Tex, new: str, marks: list[Edit], missing: list[Missing], fixed:
     tex.run('numbered', synctex=True)
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := tex.run('marked', synctex=True):
-        return found
-    listed, before = entries(new, marks, d), labels(d / 'marked.aux')
+        return found, [], []
+    listed, before = entries(new, marks, missing, d), labels(d / 'marked.aux')
+    length = count(d / 'marked.log')
+    try:
+        clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
+        texts = [x.text for x in missing] + [s for e in marks for s in (e.gone, e.come)]
+        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions), look(clean, now_marked)
+    except ValueError as e:
+        faults, pages_wrong = [], [f'the pages are not checked: {e}']
     end = marked.rfind('\\end{document}')
     if m := re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', marked[:end]):  # after it there are no Chinese characters
         end = m.start()
-    for plain in (False, True):
-        tail = write_list(listed, marks, missing, d / 'changes.md', plain)
+    # What does not compile in the list costs the entry it stands in, and all of them only when that does not help.
+    level, first = Counter[int](), marked[:end].count('\n') + 1
+    for trial in range(TRIALS):
+        tail = write_list(*listed, d / 'changes.md', with_source, level)
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
         found, now = tex.run('marked'), labels(d / 'marked.aux')
         if not found and all(now.get(k) == before.get(k) for k in fixed):
-            return tex.run('marked') if (d / 'marked.out').exists() else []  # a bookmark shows in the run after its own
+            return found, faults, pages_wrong + ['the list of changes is not in marked.pdf'] * (tail != '' and count(d / 'marked.log') <= length)
+        lines = range(3, tail.count('\n') - 1)
+        failed = {n for e in found if (n := e[1] - first) in lines and level[n] < 2}
+        if all(level[n] > 1 for n in lines):
+            break
+        level.update(failed if failed and trial < TRIALS - 2 else dict.fromkeys(lines, 2))
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')
-    return tex.run('marked')
+    return tex.run('marked'), faults, [*pages_wrong, 'the list of changes is not in marked.pdf, where it does not compile']

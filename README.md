@@ -39,9 +39,13 @@ amentex HEAD~3:paper.tex paper.tex -o out
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number.
-- **The list** gives the page and the section of each change. A change that was found and could not be marked is under
-  *Not marked in the PDF*, in `changes.md`. Some changes are not found at all: they are the first of the
-  [Known limits](#known-limits).
+- **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. What the text does
+  not mark, or marks only as a whole, as a listing of code, is in `changes.md` under *Other changes, shown as LaTeX
+  source*, with `-` and `+` as in a diff. With `--source-changes` the PDF has it as well. Some changes are not found at
+  all: see the [Known limits](#known-limits).
+- **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
+  after a change of a macro, which references changed, on which pages of the marked PDF text runs off the page, and which
+  words are missing there because of a mark. It reports this and does not repair it.
 - **`--only-new`** marks what is new and leaves out what was deleted.
 
 The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
@@ -58,14 +62,15 @@ worked on.
 
 ## Known limits
 
-Wrong without a message:
+Wrong without a message, or with one under *to check by eye*:
 
-- **The bibliography is not compared** when it comes from a `.bib` file. One that is written in the document is.
-- **Commands around text that stayed** are not compared: a `\section` that became a `\subsection`, `\textbf` that became
-  `\emph`, an `equation` that lost its number, a changed colour or space.
-- A changed picture whose file kept its name is not noticed, and neither is a change in the preamble other than the
-  title, the authors and the date.
-- A table whose changed cells hold the old and the new number can become wider than the page and run off it.
+- **Text runs off the page** where a mark cannot be broken over two lines: a citation with many authors, a long formula in a
+  line, a table whose changed cells hold the old and the new number.
+- **The bibliography is not marked** when it comes from a `.bib` file: a message names the entries that are new, gone or
+  changed. One that is written in the document is marked.
+- **A change in the preamble** other than the title, the authors and the date has no mark. A message gives the words that
+  print differently for it, and nothing says so when only a colour, a font or a space changed.
+- A changed picture whose file kept its name is not noticed.
 - An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
   `\crefalias`, after which references print "Section A" for "Appendix A".
 - In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of
@@ -75,7 +80,7 @@ Wrong without a message:
 
 Shown less well than one would like:
 
-- A TikZ picture, an algorithm or a listing that changed is coloured whole, and its old form is only listed.
+- A TikZ picture, an algorithm or a listing that changed is coloured whole, and the lines that changed are in the list.
 - A table is compared cell by cell in reading order, so that a new column gives many marks.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.
@@ -93,15 +98,18 @@ The full list, with what is planned, is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How well it does
 
-On 2026-12-27 it was run for the first time on twenty papers from arXiv that nobody had looked at, two from each of ten
-fields such as machine learning, astronomy and economics. 19 of them can be used. The marked file compiles for all 19 with
-every labelled number right, and for 17 of them at most a tenth of the change is not shown. In one of the other two no
-change was marked at all: they were only listed. Version 0.1.1 was improved on these papers. Now 18 of the 19 are within
-that tenth, and the last one shows two thirds of its change.
+It was developed on 71 papers from arXiv with two versions each, 52 in mathematics and 19 from ten other fields (2026-12-28):
 
-On 52 papers in mathematics, on which amentex was improved, the marked file compiles for all 52 with every labelled number
-right, and 51 are within that tenth. For comparison, on 33 of these the output of latexdiff 1.4.0 with its default options
-compiled for 14.
+- The marked file of all 71 compiles, with every labelled number right. This is by design: a mark that does not compile is
+  taken out, and the change is listed. For comparison, on 33 of them the output of latexdiff 1.4.0 compiled for 14 as it
+  comes, and for 28 when marks were taken out of it in the same way.
+- 69 show at least nine tenths of the change. The other two show 87% and 69%.
+- **Only 35 have pages without a reported fault as well.** In 28 papers some text runs off the page. amentex says on which
+  pages. It does not see text that runs over the other column of a page.
+
+The last 19 of these papers were first run when nobody had looked at them: all 19 compiled, and 17 showed nine tenths of
+the change. The pages were not checked then.
+
 [`docs/evaluation.md`](docs/evaluation.md) has the rules, the results paper by paper, and what differs between the two.
 
 ## What is here
