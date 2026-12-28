@@ -6,6 +6,15 @@ packages for Chinese bring a patch of ulem for that, and under LuaLaTeX lua-ul t
 A mark that begins a paragraph begins it before it sets its colour: TeX prints a heading that shares the line with its text
 at that moment, and it would be printed as deleted or added with it.
 
+ulem sets a formula or a command as one box, and no line can be broken in it. So each has a mark of its own, \\TCaddbox or
+\\TCdelbox, which has the line of ulem when it is short, and only the colour when it is wider than three tenths of a line.
+To be measured, it is set as a paragraph of one endless line, where TeX puts the places for a break into a formula, and that
+line goes into the text. Setting it a second time would step its counters twice. What is not one line, such as a displayed
+formula in a command, is an error, so that the repair takes the simpler mark. A footnote is kept back until the line is out;
+a second one is an error, since both would have its number.
+
+The words that ulem sets cannot be hyphenated, so a line gets some more stretch where TeX would let it run too wide.
+
 A link inside a mark has the colour of the mark and not its own, or a deleted citation would look like one that is there.
 
 Every command that is written into a document is \\protected: a class that expands its title block, or a heading on its way to the table of contents,
@@ -23,18 +32,27 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
 \newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple{2.4\p@}}\ULon}
 \newcommand{\TC@struck}{\sout}
+\newsavebox{\TC@held}
+\let\TC@notes\@empty
+\def\TC@later#1#{\TC@keep{#1}}
+\newcommand{\TC@keep}[2]{\ifx\TC@notes\@empty\else\@latex@error{A mark holds two notes}\@ehc\fi\g@addto@macro\TC@notes{\insert#1{#2}}}
+\newcommand{\TC@boxed}[3]{{\color{#1}\setbox\z@\vbox{\hsize\maxdimen\everypar{}\leftskip\z@skip\rightskip\z@skip\parfillskip\z@ plus1fil\relax\hbadness\@M\let\insert\TC@later\noindent\kern\z@{#3}\ifhmode\kern\z@\fi\endgraf
+\setbox\z@\lastbox\ifnum\lastnodetype=\m@ne\else\@latex@error{A mark holds more than a line}\@ehc\fi\global\setbox\TC@held\hbox{\unhbox\z@\unskip\unskip\unpenalty}}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}
 \@ifpackageloaded{xeCJK}{\RequirePackage{xeCJKfntef}}{}\@ifpackageloaded{CJK}{\RequirePackage{CJKulem}}{}
-\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}}{}
+\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[3]{{\color{#1}#2{#3}}}}{}
 \def\TC@plainlink{\begingroup\let\Hy@endcolorlink\endgroup}
 \def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
+\AtBeginDocument{\ifdim\emergencystretch<3em\emergencystretch3em\fi}
 \AtBeginDocument{\ifdefined\Hy@colorlink\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup
 \let\TC@link\Hy@colorlink\let\Hy@colorlink\TC@colorlink\fi}
 \protected\long\def\TCadd#1{\ifvmode\leavevmode\fi{\color{tcadd}\TC@wavy{#1}}}
 \protected\long\def\TCdel#1{\ifvmode\leavevmode\fi{\color{tcdel}\TC@struck{#1}}}
+\protected\long\def\TCaddbox#1{\ifvmode\leavevmode\fi\TC@boxed{tcadd}\TC@wavy{#1}}
+\protected\long\def\TCdelbox#1{\ifvmode\leavevmode\fi\TC@boxed{tcdel}\TC@struck{#1}}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
-\@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}
+\@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCaddbox#1{#1}\def\TCdelbox#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}
 \makeatother
 '''
 ADDED, DELETED = ([int(x) for x in MARKS.partition(f'{{{name}}}{{RGB}}{{')[2].partition('}')[0].split(',')] for name in ('tcadd', 'tcdel'))

@@ -118,7 +118,7 @@ LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the l
 def code(s: str) -> str:
     """A piece of source as TeX prints it, with places to break the line. Only letters, digits and a few signs stand as they
     are: a package can make any other character a command, and a font can join two of them."""
-    return ''.join(chr(92) + ' ' if c == ' ' else c if c.isalnum() or c in '.()/' else f'{"" if c in "{}" else chr(92) + "allowbreak "}\\char{ord(c)}{{}}' if c.isascii() else c for c in s)
+    return ''.join(chr(92) + ' ' if c == ' ' else c if c.isalnum() or c in '.()' else f'{chr(92)}allowbreak /' if c == '/' else f'{"" if c in "{}" else chr(92) + "allowbreak "}\\char{ord(c)}{{}}' if c.isascii() else c for c in s)
 
 
 def shown(kind: str, q: str, plain: bool) -> str:

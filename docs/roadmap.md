@@ -13,21 +13,31 @@ not look at the page, and every version had been improved against that count.
 2. **No change without a word**: done. Before, amentex said "0 marks" of a changed macro, a changed `.bib` file, and
    `\section` that became `\subsection`. Now what the text cannot show is listed, and the words that differ between the PDFs
    of the two versions are reported (decided 2026-12-28, after a look at the whole tool).
-3. **Marks that a line can be broken in**: a citation with many authors and a long formula in a line are one box each inside
-   `ulem`, and run off the page. This is about half of the papers with text off the page.
-4. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
-   up when it is met in use.
+3. **Marks that a line can be broken in**: done. A citation with many authors and a long formula in a line were one box each
+   inside `ulem`, and ran off the page. 28 of the 71 papers had text off the page, and 13 have it now.
+4. **Tables that their marks do not make wider** (§ *Comparison*), with numbers compared whole.
 5. **Tests of the command line, and a run of all tests on Linux** for each push.
-6. **CTAN** (§ *Packaging*), after the use on our own documents.
+6. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
+   up when it is met in use.
+7. **CTAN** (§ *Packaging*), after the use on our own documents.
 
-Later, in this order: facts from one compile and the user's own macros, tables compared by rows and columns, bibliography and
-figures that changed, moved text. The first changes what the reader knows about a document, and the others are easier to
+Later, in this order: facts from one compile and the user's own macros, bibliography and figures that changed, moved text. The first changes what the reader knows about a document, and the others are easier to
 build on it.
 
 ## Open work on what exists
 
 - **An option of one word is taken for a title.** In an added `\begin{theo}[breakable]{Title}{label}` of `tcolorbox` the
   option gets a mark that does not compile, and the repair takes the mark of the title out with it. All of it is listed.
+- **A deleted `\href{address}{text}` prints "??" before its text** when the new version has no `\href`. `CALL` in `engine.py`
+  takes every name that ends in `ref` for a reference to a label (review of 2026-12-28).
+- **The keys of `\footcites{b}{c}` after the first are read as text**, and printed as that when they are deleted.
+- **From right to left under XeLaTeX** a mark that goes over the end of a line colours words that did not change, and a long
+  formula in a mark leaves a hole in its line. One box for every piece where `bidi` is loaded was tried and taken back: notes
+  lost their text, and long formulas ran off the page.
+- **Two blanks for one** where a macro that ends in a blank stands in a mark before a blank, as in `\ie the`: TeX drops the
+  second one after a command, and not after the end of a mark.
+- **With `\DocumentMetadata{tagging=on}` no text beside a formula or a citation in a mark has a line of `ulem`.** It has the
+  colour. The tagging puts something behind every paragraph, and the mark takes that for a second line.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
 - **What stands after the first `\end{document}` is read as text.** TeX stops there, and `reader.read()` and
@@ -137,8 +147,13 @@ star first, and their definition does not say. The macros of a document were not
 
 ### Comparison
 
-- **Tables.** A changed table is coloured whole. A table is a grid, as a formula in several lines is, so the two can
-  share one comparison by rows and cells. In the latexdiff issue list "error with booktabs" (#111) has the most
+- **Tables.** A table is compared cell by cell in reading order, and a changed cell holds the old and the new value side by
+  side. In the 71 papers 123 of 236 tables have marks, and 732 of their 5,246 changed cells hold both. Decided on 2026-12-28,
+  on sample pages: rows and columns are paired first, and no mark makes a table wider. With the same columns and few changed
+  cells, the old value stands small above the new one, and a deleted row stays a row. Otherwise the new table has its changes
+  in colour, and the old one stands below it, whole and crossed out like a deleted formula. The limit between the two, a third
+  of the cells at first, has to be tried on these tables, and so has the height, which grows. A table is a grid, as a formula
+  in several lines is, so the two can share one comparison by rows and cells. In the latexdiff issue list "error with booktabs" (#111) has the most
   reactions, 11, and "Table layout breaks when removing a row" (#5) has 16 comments (read on 2026-12-26).
 - **Moved text.** A paragraph that moved is shown as deleted in one place and added in another. Pairing a deleted block
   with an added one that reads the same gives a third kind of edit, with its own colour and a pointer to the other

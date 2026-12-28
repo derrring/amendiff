@@ -53,7 +53,7 @@ def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]], b
     seen, other = {k: letters(v) for k, v in seen.items()}, letters(other)
     counts = {k: [0, 0, 0] for k in COLOUR}
     lost = []
-    for m in re.finditer(r'\\(TCadd|TCdel)(?=\{)', source):
+    for m in re.finditer(r'\\(TCadd|TCdel)(?:box)?(?=\{)', source):
         text = source[m.end() + 1:group_end(source, m.end()) - 1]
         if re.search(r'[\\$]', text) or len(wanted := letters(text)) < 12:
             continue

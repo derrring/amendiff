@@ -435,6 +435,7 @@ def inside(s: str) -> tuple[int, int, str, str] | None:
 
 
 COUNTED = re.compile(r'\\begin\s*\{(?!displaymath\})[A-Za-z]+\}')  # a displayed formula with a number: no star, and not \[
+BOXES = ('math', 'call')  # ulem makes one box of each
 # What says nothing by itself: the end of a group or an environment, a column, a row, and a label, which is not printed.
 CLOSER = re.compile(r'[{}\]&]|\\end(?![A-Za-z])|\\\\|\\label(?![A-Za-z])')
 
@@ -523,10 +524,8 @@ class Marker:
         if inline:
             cut = ['', '']
             if self.deletions:
-                whole = f'\\mbox{{{old}}}' if old.startswith('\\(') else old
-                cut = [f'\\TCdel{{{whole}}} ', f'{{\\color{{tcdel}}{whole}}} ']
-            mbox = ('\\mbox{', '}') if new.startswith('\\(') else ('', '')
-            first, last = ('', cut[0] + '\\TCadd{' + mbox[0], cut[1] + '{\\color{tcadd}'), ('', mbox[1] + '}', '}')
+                cut = [f'\\TCdelbox{{{old}}} ', f'{{\\color{{tcdel}}{old}}} ']
+            first, last = ('', cut[0] + '\\TCaddbox{', cut[1] + '{\\color{tcadd}'), ('', '}', '}')
         else:
             cut = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup ' for x in deleted_display(old)] if self.deletions else ['', '']
             wrap = '\\begingroup\\color{tcadd}'
@@ -548,10 +547,12 @@ class Marker:
         def close() -> None:
             if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
                 a, b = new[run[0]].start, new[run[-1]].end
-                pieces = [Piece(a, ('\\TCadd{', '{\\color{tcadd}'))]
+                marks = {a: 'TCadd'}  # the mark that begins at a place: of words, or of a formula or a command
                 for j in run:
-                    if new[j].kind == 'call' or text.startswith('\\(', new[j].start):
-                        pieces += [Piece(new[j].start, ('\\mbox{', '')), Piece(new[j].end, ('}', ''))]
+                    if new[j].kind in BOXES:
+                        marks |= {new[j].start: 'TCaddbox', new[j].end: 'TCadd'}
+                marks.pop(b, None)
+                pieces = [Piece(at, (f'\\{x}{{', '{\\color{tcadd}') if at == a else (f'}}\\{x}{{', '')) for at, x in sorted(marks.items())]
                 out.append(Edit('add', [*pieces, Piece(b, ('}', '}'))], sum(new[j].weight for j in run), come=text[a:b]))
             run.clear()
 
@@ -590,7 +591,7 @@ class Marker:
                 missing.append(Missing('del', raw, a.weight, here))
             elif a.kind in INLINE:
                 raw = self.names.rename(raw)
-                raw = f'\\mbox{{{raw}}}' if a.kind == 'call' or raw.startswith('\\(') else raw
+                raw = f'\ue000{raw}\ue001' if a.kind in BOXES else raw
                 gap, spaced = ' ' if spaced else '', False
                 kind = 'text' if heading is None else 'heading'
                 position = len(parts)
@@ -624,17 +625,17 @@ class Marker:
         if 0 in items and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
             for n, (kind, body, weight, _) in enumerate(parts):
                 lead = '\\item[] ' if n in items else '\\par '
-                texts = deleted_display(body) if kind == 'display' else (f'\\TCdel{{{body}}}', body)
-                out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=body))
+                texts = deleted_display(body) if kind == 'display' else (struck(body), bare(body))
+                out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=bare(body)))
             return
         if len(parts) == 1 and parts[0][0] == 'text' and not (parts[0][3] and gone[0] > 0 and old[gone[0]].par):
             spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
             if spot:
                 body, weight = parts[0][1], parts[0][2]
-                side = (self.new_text[spot.end - 1], body[0]) if spot is after else (body[-1], self.new_text[spot.start])
+                side = (self.new_text[spot.end - 1], bare(body)[0]) if spot is after else (bare(body)[-1], self.new_text[spot.start])
                 gap = '' if any(map(CJK_LINE.match, side)) else ' '
                 lead, trail = (gap, '') if spot is after else ('', gap)
-                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}\\TCdel{{{body}}}{trail}', f'{lead}{{\\color{{tcdel}}{body}}}{trail}'))], weight, gone=body))
+                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}{struck(body)}{trail}', f'{lead}{{\\color{{tcdel}}{bare(body)}}}{trail}'))], weight, gone=bare(body)))
                 return
         # What stood in the title goes below it.
         title = gone[0] <= self.front and old[gone[0]].flow == 'arg'
@@ -646,10 +647,19 @@ class Marker:
                 shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
                 levels = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
             elif kind == 'heading':
-                levels = [f'\\par\\noindent{{\\bfseries {x}{{{body}}}}}{shut}' for x in ('\\TCdel', '\\color{tcdel}')]
+                levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\color{{tcdel}}{bare(body)}')]
             else:
-                levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (f'\\TCdel{{{body}}}', f'{{\\color{{tcdel}}{body}}}')]
-            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=body))
+                levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (struck(body), f'{{\\color{{tcdel}}{bare(body)}}}')]
+            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=bare(body)))
+
+
+def struck(body: str) -> str:
+    """Deleted text with its marks. A formula or a command stands between two characters that no text has."""
+    return ''.join(f'\\TCdelbox{{{x[1:-1]}}}' if x[0] == '\ue000' else f'\\TCdel{{{x}}}' for x in re.split('(\ue000[^\ue001]*\ue001)', body) if x)
+
+
+def bare(body: str) -> str:
+    return re.sub('[\ue000\ue001]', '', body)
 
 
 def deleted_display(source: str) -> tuple[str, str]:

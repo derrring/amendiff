@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -166,6 +167,47 @@ class Build(unittest.TestCase):
         self.assertEqual(r.faults, ['the references are not marked: 1 changed (abel)',
                                     'words that only the PDF of the old version prints, and that are neither marked nor listed: Alpha',
                                     'words that only the PDF of the new version prints, and that are neither marked nor listed: Beta'])
+
+    def test_a_long_piece_is_broken_over_lines_and_set_once(self) -> None:
+        # ulem sets a formula or a command as one box. A piece that was measured in one box and set again counted twice:
+        # "Case 2" for "Case 1", and the short form of an acronym in place of the long one.
+        old = ('\\documentclass[twocolumn]{article}\n\\usepackage[hidelinks]{hyperref}\n\\newcounter{k}\n'
+               '\\newcommand{\\case}[1]{\\stepcounter{k}Case \\arabic{k} of the long list of all the cases that we know: #1}\n'
+               '\\newcommand{\\remark}[1]{#1\\footnote{A remark on #1.}}\n\\begin{document}\nWe begin here. The last\\footnote{Old.} word.\n\\end{document}\n')
+        new = old.replace('here.', 'here, at \\url{https://example.org/a/very/long/address/of/a/page/that/must/break/somewhere.html} with \\case{one}, '
+                          'the \\remark{stability} and $a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} = b_1 + b_2 + b_3$.')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, new)
+            printed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs)
+            wide = [float(x) for x in re.findall(r'Overfull .hbox .([0-9.]+)pt', (r.tex.d / 'marked.log').read_text(errors='replace'))]
+        self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
+        for said in ('Case1of', '1Aremarkonstability.', '2Old.'):
+            self.assertIn(said, printed.replace(' ', ''))
+        self.assertLess(max(wide, default=0), 20)
+
+    def test_a_mark_keeps_a_last_blank_and_the_numbers_of_its_notes(self) -> None:
+        # TeX drops the last blank of a paragraph, and two notes that were kept back both had the number of the last one.
+        # Line numbers put a penalty behind every paragraph, and no formula had a line under it (review of 2026-12-28).
+        old = ('\\documentclass{article}\n\\usepackage{lineno}\\linenumbers\n\\newcommand{\\Sec}{Section~}\n'
+               '\\newcommand{\\both}[1]{#1\\footnote{Of old.}\\footnote{Of new.}}\n\\begin{document}\n\\section{One}\\label{s}\nWe begin.\n\nThen it ends.\n\\end{document}\n')
+        new = old.replace('begin.', 'begin with $q$, \\Sec\\ref{s}, here.').replace('ends.', 'ends by \\both{all}.')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, new)
+            glyphs = [g for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs if g.text.strip()]
+        printed = ''.join(g.text for g in glyphs)
+        self.assertEqual((r.errors, [e.level for e in r.marks]), ([], [0, 1]))
+        self.assertRegex(printed, '1Ofold.*2Ofnew')
+        before, number = glyphs[printed.index('Section1,') + 6:][:2]
+        self.assertGreater(number.x - before.x - before.width, 2)
+
+    def test_a_mark_loses_nothing_that_is_not_one_line(self) -> None:
+        old = '\\documentclass{article}\n\\usepackage{amsmath}\n\\newcommand{\\own}[1]{#1}\n\\begin{document}\nWe begin here.\n\\end{document}\n'
+        new = old.replace('begin here', 'begin \\own{with \\begin{align*} a&=b \\end{align*} and then} here')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, new)
+            printed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs)
+        self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
+        self.assertIn('Webeginwitha=bandthenhere.', printed.replace(' ', ''))
 
     def test_nothing_is_called_unmarked_that_is_marked(self) -> None:
         # What a macro or a reference prints is not in the source of its mark, a list of references can stand in the document

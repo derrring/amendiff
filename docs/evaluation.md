@@ -51,9 +51,9 @@ paper.
 | the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | |
 | the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | |
 | the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | |
-| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 | 18 |
-| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 11 |
-| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 6 |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 | 25 |
+| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 14 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 9 |
 
 An empty cell was not measured. The first runs were judged without the pages, and "pass" below means that rule where it is
 about them.
@@ -73,33 +73,36 @@ about them.
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
-  | first | 0.4% | 13.1% | 1.3% |
-  | second | 0.3% | 3.6% | 0.7% |
-  | third | 0.8% | 30.8% | 5.0% |
+  | first | 0.4% | 12.8% | 1.3% |
+  | second | 0.3% | 3.6% | 0.6% |
+  | third | 0.6% | 30.8% | 4.9% |
 
   Two papers show less than nine tenths. Most of what 2603.03498 does not show is the old form of TikZ pictures and algorithms, and most
-  of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 109 rounds for the
-  52 papers of the first two sets, 140 before, and gives up 23 of 27,994 edits. For the 19 of the third set it takes 99 in
-  place of 265, and gives up 63 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
-  worse than with version 0.1.0. 1727 formulas are marked in parts, and each gives its old formula back. The new source
+  of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 103 rounds for the
+  52 papers of the first two sets, 140 before, and gives up 16 of 27,994 edits. For the 19 of the third set it takes 80 in
+  place of 265, and gives up 51 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
+  worse than with version 0.1.0; 2603.02823 has 2.4% not shown in place of 1.8%, since hidden arguments count now. 1727 formulas are marked in parts, and each gives its old formula back. The new source
   comes back from all 71. The words differ by 333 of 456,117.
   Definitions and names of colours are left out since 2026-12-28; the count was 705 before. The list of changes is at the end of 69 of the 71 PDFs:
   2603.02459 and 2603.04190 have it only in `changes.md`.
 - **What only a message says.** In 38 of the 71 papers the references from a `.bib` file changed, and in 51 the PDFs of the two
   versions differ in words that no mark and no entry has: dates, addresses, key words and headings that a class prints,
   and beside them pieces of broken or accented words. Before 2026-12-28 nothing said so.
-- **What is wrong on the pages.** Text runs off the page in 28 papers. The largest part are citations with many authors and
-  long formulas in a line, which `ulem` cannot break, and then tables. In 5 papers a word is really missing
+- **What is wrong on the pages.** Text runs off the page in 13 papers. In at least 6 of them it is a table. It was 28 papers
+  until 2026-12-28, when a line could not be broken inside a citation or a formula that is marked; the marked files had 540
+  lines that run more than 20 pt too wide and that the clean files do not have, and have 55 now. 2603.04065 passed before and
+  does not now: a formula that no page can break stands at the foot of another page. In 5 papers a word is really missing
   or added, in 3 of them the names of commands in the address block. In 2 the list is not in the PDF. Before two repairs of this day, a heading in the
   line of its text was printed as deleted in 12 papers, and a deleted citation had the colour of links.
 
-Two more checks on these papers, both of 2026-12-27, with their output kept outside git as
+Two more checks on these papers, of 2026-12-28 and 2026-12-27, with their output kept outside git as
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:
 
-- `bench/visible.py` reads the marked PDFs of the three sets back. Of 6,299 marked passages of plain words with 12 letters
-  or more, 6,189 are printed in the colour of their mark. 23 are printed in another colour, most of them addresses that
-  the class sets from its own store. The other 87 were not found on the page and were not looked at one by one. An
-  earlier count, 12,061 of 12,138, took in the list at the end, which repeats the changes in their colours.
+- `bench/visible.py` reads the marked PDFs of the three sets back. Of 28,134 marked passages of plain words with 12 letters
+  or more, 27,773 are printed in the colour of their mark. 90 are printed in another colour. 66 of these are in 2603.01346, which
+  writes a proof twice and prints one of the two by `\ifthenelse`: the marks are in the other. Most of the rest are addresses
+  that the class sets from its own store. The other 271 were not found on the page and were not looked at one by one. There
+  were 6,299 passages while a mark went over formulas and citations, and those with a formula were not looked for.
 - `bench/damage.py` cuts each of the 59 prepared sources at random places, 12 times, and compares the damaged copy with
   the source both ways. The 1416 pairs give no exception, and the new source comes back from every one.
 

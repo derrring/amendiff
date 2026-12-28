@@ -64,8 +64,7 @@ worked on.
 
 Wrong without a message, or with one under *to check by eye*:
 
-- **Text runs off the page** where a mark cannot be broken over two lines: a citation with many authors, a long formula in a
-  line, a table whose changed cells hold the old and the new number.
+- **Text runs off the page**, most often in a table whose changed cells hold the old and the new number.
 - **The bibliography is not marked** when it comes from a `.bib` file: a message names the entries that are new, gone or
   changed. One that is written in the document is marked.
 - **A change in the preamble** other than the title, the authors and the date has no mark. A message gives the words that
@@ -104,7 +103,8 @@ It was developed on 71 papers from arXiv with two versions each, 52 in mathemati
   taken out, and the change is listed. For comparison, on 33 of them the output of latexdiff 1.4.0 compiled for 14 as it
   comes, and for 28 when marks were taken out of it in the same way.
 - 69 show at least nine tenths of the change. The other two show 87% and 69%.
-- **Only 35 have pages without a reported fault as well.** In 28 papers some text runs off the page. amentex says on which
+- **Only 48 have pages without a reported fault as well.** In 13 papers some text runs off the page, in at
+  least 6 of them in a table. amentex says on which
   pages. It does not see text that runs over the other column of a page.
 
 The last 19 of these papers were first run when nobody had looked at them: all 19 compiled, and 17 showed nine tenths of
