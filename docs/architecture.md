@@ -91,8 +91,9 @@ an error in the old version, nothing is known of what comes after it, and the fi
 
 Each version runs in its own folder, writes to its own work folder, and does not look into those of the other. A chapter that only one
 version has, or a file that a document writes for itself, was taken from the other version before (review of 2026-12-28). Two old
-versions are lent the files of the new one: a main file that was put away without any of its chapters, and one at which TeX stops
-without them, such as a revision in git without a style that git does not follow. A message names what was taken. Pictures that
+versions are lent the files of the new one: one with no chapters beside its main file, which may have been put away alone, and one
+at which TeX stops without them, such as a revision in git without a style that git does not follow. A message names what TeX took,
+but for pictures; a `.bib` file, which BibTeX takes, is not named. Pictures that
 only the old version has are copied to `gone/` in the work folder, since an old table that is printed again can hold them.
 
 **A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an

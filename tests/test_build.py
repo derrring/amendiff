@@ -283,6 +283,20 @@ class Build(unittest.TestCase):
             read = {x.name for x in Path(d / 'work').rglob('*.png')} if 'gone/fig/gone.png' in (d / 'work/marked.fls').read_text() else set()
         self.assertEqual((r.errors, [e.level for e in r.marks if e.level], read), ([], [], {'gone.png'}))
 
+    def test_a_document_that_reads_what_its_last_run_wrote(self) -> None:
+        # As beamer does for the number of slides: the joined source read the file of the run before it, printed another page
+        # than that run, and so was not taken.
+        text = ('\\documentclass{article}\n\\begin{document}\n\\IfFileExists{\\jobname.own}{Of 9 slides.}{Of some slides.}\n'
+                '\\newwrite\\own\\immediate\\openout\\own=\\jobname.own \\immediate\\write\\own{9}\\immediate\\closeout\\own\n\n\\input{one}\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, word in (('old', 'works'), ('new', 'fails')):
+                (d / version).mkdir()
+                (d / version / 'main.tex').write_text(text)
+                (d / version / 'one.tex').write_text(f'The first part {word}.\n')
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+        self.assertEqual((len(r.marks), r.faults), (2, []))
+
     def test_an_old_main_file_without_its_chapters_gets_the_new_ones(self) -> None:
         with tempfile.TemporaryDirectory() as t:
             d = Path(t).resolve()

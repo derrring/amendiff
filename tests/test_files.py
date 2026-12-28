@@ -52,12 +52,12 @@ class Joined(unittest.TestCase):
     def test_the_ways_to_read_a_file(self) -> None:
         files = {'x.tex': 'X\n', 'd/y.tex': 'Y\n\\endinput no\nmore\n', 'z.txt': 'Z\n', 'e f/z.tex': 'Z\n', 'c/one.tex': 'One.\n\\input{more}\n', 'c/more.tex': 'More.\n', 'c/p.tex': 'P\n\\input x\nQ\n\\input{x}\n',
                  'c/rows.tex': 'a & b\n', 's.tex': '\\documentclass[main]{subfiles}\n\\begin{document}\nS\n\\end{document}\n', 'l.tex': 'L\n\\begin{verbatim}\n\\begin{document}\nM\n\\end{document}\n\\end{verbatim}\nN\n'}
-        head = '\\newcommand{\\sect}[2]{\\section{#1}\\input{c/#2}}\\newcommand\\both{\\input{x}\\input{c/more}}\n% \\newcommand\\both{\\input{none}}\n\\newcommand\\here{c}\\includeonly{x, % the first\n  d/y,e f/z}\n'
+        head = '\\newcommand{\\sect}[2]{\\section{#1}\\input{c/#2}}\\newcommand\\both{\\input{x}\\input{c/more}}\n% \\newcommand\\both{\\input{none}}\n\\newcommand\\here{c}\\newcommand\\plain[1]{% \\input{#1}\n  \\input{#1}\\unskip}\\includeonly{x, % the first\n  d/y,e f/z}\n'
         for command, text in {'\\input{x} \\input{z.txt}!': 'X\n Z\n!', '\\input x !': 'X\n!', '\\input{d/y}.': 'Y\n no\n.', '% \\input{x}': '% \\input{x}', '\\verb|\\input{x}| \\input{l}': '\\verb|\\input{x}| L',
                               '\\include{d/y}\\include{c/more}': '\\clearpage{}\nY\n no\n\n\\clearpage{}\\include{c/more}', '\\input{c/p}': 'P\nX\nQ\nX', '\\iffalse\\input{x}\\fi': '\\iffalse\\input{x}\\fi',
                               '\\InputIfFileExists {x}% as here\n {[}\n {]}': '[X', '\\InputIfFileExists{none}{[}{]}': '\\InputIfFileExists{none}{[}{]}', '\\input{s}': 'S', '\\subfile{s}': 'S', '\\import{c/}{one}': 'One.\nMore.',
                               '\\noindent\\input{x}': '\\noindent X', '\\input{\\here/more}': 'More.', '\\include{e f/z}': '\\clearpage{}\nZ\n\\clearpage{}',
-                              '\\makeatletter\\@@input x \\makeatother': '\\makeatletter\\@@input x \\makeatother', '\\both!': 'X\nMore.\n!',
+                              '\\makeatletter\\@@input x \\makeatother': '\\makeatletter\\@@input x \\makeatother', '\\both!': 'X\nMore.\n!', '\\plain{x} of': '% \\input{x}\n  X\n\\unskip{} of',
                               '\\sect{First}{more}\\label{more}': '\\section{First}More.\n\\label{more}', '\\label{x}\\ref{x} \\input{x}\\ref{x}': '\\label{x}\\ref{x} X\n\\ref{x}',
                               '\\begin{tabularx}{3cm}{lX}\n\\input{c/rows}\n\\end{tabularx}': '\\begin{tabularx}{3cm}{lX}\na & b\n\\end{tabularx}',
                               '\\makeatletter\\@for\\y:=x,s\\do{\\input{\\y}}\\ref{x}': '\\makeatletter\\@for\\y:=x,s\\do{\\input{\\y}}\\ref{x}'}.items():

@@ -12,7 +12,7 @@ from collections.abc import Collection, Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from .reader import BODY, COMMENT, group_end, past, without_comments
+from .reader import BODY, COMMENT, group_end, past
 
 # Before the first line of a source: each file that is read writes a line into the log when it begins and when it ends.
 # \input without braces is the primitive, of which only the place can be told.
@@ -29,7 +29,7 @@ PAGES = re.compile(r'(?:sub)?(?:file)?include(?:from)?')  # and of those that be
 WORD = re.compile(r'(?<!\\)(?:\\\\)*\\[A-Za-z@]+$')  # a command, which the first letter of a file would lengthen
 LATEX = ('input', 'include', 'InputIfFileExists')
 # A macro of the document whose definition reads a file: its name, how many arguments it has, and where its text begins.
-MACRO = re.compile(r'\\(?:(?:re|provide)?newcommand|providecommand)\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[(\d)\])?\s*(?=\{)|\\def\s*\\([A-Za-z@]+)((?:#\d)*)(?=\{)')
+MACRO = re.compile(COMMENT + r'|\\(?:(?:re|provide)?newcommand|providecommand)\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[(\d)\])?\s*(?=\{)|\\def\s*\\([A-Za-z@]+)((?:#\d)*)(?=\{)')
 BLANK = r'(?:\s|%[^\n]*\n)*'
 ALONE = re.compile(BLANK + r'\\(?:documentclass|begin\s*\{document\})')
 # What ends the reading of a file at the end of its line, but not in a test, such as one that lets a file be read only once.
@@ -139,10 +139,9 @@ class Join:
         """The pieces of a text that begins at a line of a file. seen: what TeX read from there on; when it is shared, the
         rest from the first one that the text does not name belongs to the text around this one. Not exact: the text of a
         macro, all of which is read at the line of the call, and whose end is the end of a line only with ends_line."""
-        bare = without_comments(text)
-        for m in MACRO.finditer(bare):
-            name, inside = m[1] or m[3], bare[m.end() + 1:group_end(bare, m.end()) - 1]
-            if '\\' in inside and re.search('input|include|import|file', inside) and not re.search(rf'\\{name}(?![A-Za-z@])', inside):
+        for m in MACRO.finditer(text):
+            name, inside = m[1] or m[3], text[m.end() + 1:group_end(text, m.end()) - 1]
+            if name and '\\' in inside and re.search('input|include|import|file', inside) and not re.search(rf'\\{name}(?![A-Za-z@])', inside):
                 self.macros[name] = int(m[2] or 0) if m[1] else len(m[4]) // 2, inside
         lines = [0, *(m.end() for m in re.finditer('\n', text)), len(text) + 1]
         at = 0
@@ -164,6 +163,8 @@ class Join:
             closes = ends_line and not text[at:].strip(' \t') or bool(re.match(r'[ \t]*\n', text[at:]))
             if not call.file:
                 yield from self.pieces(call.text, file, here, seen, shared=True, exact=False, ends_line=closes)
+                if WORD.search(call.text) and text[at:at + 1].isspace():  # the blank would only end the name of the command
+                    yield Piece('{}', file, here)
                 continue
             seen.popleft()
             inside, first = body(call.file)

@@ -71,6 +71,11 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
   writes, with 0.12 that became 0.77, is one case (same review).
 - **`\input{gen}` of a file that `filecontents` wrote** is refused, and `\input{gen.tex}` works: TeX does not add the ending in the
   folder where it writes (same review).
+- **An old version that lacks a file without which TeX goes on** is compared as it prints: a `.bib` file leaves [?] for its
+  citations, and a picture that git does not follow leaves its name in a frame, which is then reported as a word that only the old PDF
+  prints. Only a version without chapters is lent these files (same review).
+- **An old version at which TeX stops, with chapters read by `\subfile`**, has them as new text: `files.guess()` knows `\input` and
+  `\include` (same review).
 - **A word directly after `\\`, as in `\\Old line`, is read as a command** by the count of the words, which then reports words that are
   marked (same review).
 - **An added command that sets something for the rest of the text loses its effect** when `HIDDEN` in `reader.py` does not

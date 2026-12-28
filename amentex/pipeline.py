@@ -110,13 +110,14 @@ class Look(NamedTuple):
 
 def look(v: Version, text: str) -> Look:
     tex, pdf_file = v.tex, v.tex.d / f'{v.job}.pdf'
-    tex.start(v.job, '')
+    for left in tex.d.glob(f'{v.job}.*'):  # a document can read what any package wrote in the run before
+        left.unlink()
     if v.bbl:
         shutil.copy(v.bbl, tex.d / f'{v.job}.bbl')
     (tex.d / f'{v.job}.tex').write_text(WATCH + text, errors='surrogateescape')
     errors, files = len(tex.run(v.job)), tex.inputs(v.job) - {v.main.resolve()}
     log = (tex.d / f'{v.job}.log').read_text(errors='surrogateescape')
-    seen, ended = reads(log), pdf_file.exists() and 'Output written' in log and 'Fatal error occurred' not in log
+    seen, ended = reads(log), pdf_file.exists() and 'Output written' in log and 'Fatal error occurred' not in log and 'Emergency stop' not in log
     return Look(seen, every_file(seen, files, tex.home), files, errors, ended, [[(g.text, g.size, g.colour) for g in page.glyphs] for page in pdf.read(pdf_file)] if ended else [])
 
 
@@ -200,11 +201,10 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     here, there = new.resolve().parent, old.resolve().parent
     tex = Tex(d, here, engine=how.get('engine') or engine_of(text[new], new))
     # Each version has a folder for what its runs write, which may be a file that the document writes and reads. The old one
-    # looks into the folder of the new one only when none of its chapters is there, or when TeX stops without that: a main file
+    # looks into the folder of the new one only when it has no chapters beside it, or when TeX stops without that: a main file
     # that was put away alone, or a revision in git without the files that git does not follow.
-    own, lent = (guess(old, [x])[1] for x in (there, here))
     (d / 'before').mkdir()
-    old_tex = Tex(d / 'before', there, [here] if lent and not own else (), how.get('engine') or engine_of(text[old], old, tex.engine))
+    old_tex = Tex(d / 'before', there, () if guess(old, [there])[1] else [here], how.get('engine') or engine_of(text[old], old, tex.engine))
     tex.limit = old_tex.limit = CLEAN_LIMIT
     versions = Version(old_tex, 'before', old, how.get('old_bbl') or beside(old), here), Version(tex, 'clean', new, how.get('bbl') or beside(new))
     (before, flat), out = gather(versions)
@@ -225,12 +225,15 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         slowest = max(slowest, tex.took)
     tex.limit = old_tex.limit = max(LIMIT, SLACK * slowest)
     aux = old_aux(old_tex)
-    for left in old_tex.d.glob('before.*'):
-        shutil.copy(left, d)
-    # An old table that is printed again can have a picture that the new version does not have.
+    # An old table that is printed again can have a picture that the new version does not have, or one that was converted. One
+    # that the new version has with another ending is not taken, since TeX could find it in place of the new one.
+    for left in [*old_tex.d.glob('before.*'), *old_tex.d.glob('*.pdf')]:
+        if not (d / left.name).exists():
+            shutil.copy(left, d)
+    drawn = {Path(versions[1].name(x)).with_suffix('') for x in tex.inputs('clean')}
     for picture in old_tex.inputs('before'):
         name = versions[0].name(picture)
-        if picture.suffix.lower() in PICTURES and not name.startswith('..') and not (here / name).exists():
+        if picture.suffix.lower() in PICTURES and not name.startswith('..') and Path(name).with_suffix('') not in drawn and not (here / name).exists():
             (to := d / 'gone' / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(picture, to)
             tex.also = [d / 'gone']
