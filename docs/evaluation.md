@@ -1,8 +1,8 @@
 # Evaluation
 
-The state of 2026-12-28: **35 of 71 papers pass**. The marked file of all 71 compiles with every labelled number right, and
-69 show at least nine tenths of the change. On the pages of 34 of these 69 a fault is reported, mostly text that runs off the
-page. Until this day a pass did not include the pages, and the count was 69.
+The state of 2026-12-28: **56 of 71 papers pass**. The marked file of all 71 compiles with every labelled number right, and
+70 show at least nine tenths of the change. On the pages of 15 papers a fault is reported. Until this day a pass did not include the
+pages, and the count was 69; it was 35 when the pages were first looked at.
 
 All three sets are development data: the tool was improved on them.
 
@@ -51,9 +51,9 @@ paper.
 | the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | |
 | the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | |
 | the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | |
-| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 33 | 25 |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 28 |
 | the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 14 |
-| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 9 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 14 |
 
 An empty cell was not measured. The first runs were judged without the pages, and "pass" below means that rule where it is
 about them.
@@ -73,38 +73,39 @@ about them.
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
-  | first | 0.4% | 12.8% | 1.3% |
+  | first | 0.4% | 7.4% | 1.1% |
   | second | 0.3% | 3.6% | 0.6% |
-  | third | 0.6% | 30.8% | 4.9% |
+  | third | 0.6% | 30.7% | 4.8% |
 
-  Two papers show less than nine tenths. Most of what 2603.03498 does not show is the old form of TikZ pictures and algorithms, and most
-  of what 2603.01463 does not show is deleted listings of code. Both are listed only. The repair takes 103 rounds for the
-  52 papers of the first two sets, 140 before, and gives up 16 of 27,994 edits. For the 19 of the third set it takes 80 in
-  place of 265, and gives up 51 of 11,635 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
-  worse than with version 0.1.0; 2603.02823 has 2.4% not shown in place of 1.8%, since hidden arguments count now. 1727 formulas are marked in parts, and each gives its old formula back. The new source
+  One paper shows less than nine tenths, 2603.01463: most of what it does not show is deleted listings of code, which are listed only.
+  The repair takes 104 rounds for the 52 papers of the first two sets, 140 before, and gives up 16 of 26,169 edits. For the 19
+  of the third set it takes 70 in place of 265, and gives up 45 of 8,680 edits in place of 967. The aim was fewer than 100 rounds. No paper of the 71 is
+  worse than with version 0.1.0; 2603.02823 has 2.4% not shown in place of 1.8%, since hidden arguments count now. 1719 formulas are marked in parts, and each gives its old formula back. The new source
   comes back from all 71. The words differ by 333 of 456,117.
   Definitions and names of colours are left out since 2026-12-28; the count was 705 before. The list of changes is at the end of 69 of the 71 PDFs:
   2603.02459 and 2603.04190 have it only in `changes.md`.
 - **What only a message says.** In 38 of the 71 papers the references from a `.bib` file changed, and in 51 the PDFs of the two
   versions differ in words that no mark and no entry has: dates, addresses, key words and headings that a class prints,
   and beside them pieces of broken or accented words. Before 2026-12-28 nothing said so.
-- **What is wrong on the pages.** Text runs off the page in 13 papers. In at least 6 of them it is a table. It was 28 papers
-  until 2026-12-28, when a line could not be broken inside a citation or a formula that is marked; the marked files had 540
-  lines that run more than 20 pt too wide and that the clean files do not have, and have 55 now. 2603.04065 passed before and
-  does not now: a formula that no page can break stands at the foot of another page. In 5 papers a word is really missing
-  or added, in 3 of them the names of commands in the address block. In 2 the list is not in the PDF. Before two repairs of this day, a heading in the
+- **What is wrong on the pages.** Text runs off the page in 3 papers: the caption beside a figure in 2603.01331, the title of a
+  theorem that the class sets in one line in 2603.04190, and a formula that no page can break, now at the foot of a page, in
+  2603.04065 (seen on the pages, 2026-12-28). It was 28 papers while a line could not be broken inside a marked citation or formula,
+  13 while a changed cell of a table held its two values side by side, and 9 while the line through deleted words and the head of
+  a page could not be broken either. The marked files had 540 lines that run more than 20 pt too wide and that the clean files do not
+  have, and have 4 now. In 11 papers words differ. In 3 of them the names of commands are printed in the address block. In 2 the list is not in the PDF. Before two repairs of this day, a heading in the
   line of its text was printed as deleted in 12 papers, and a deleted citation had the colour of links.
 
-Two more checks on these papers, of 2026-12-28 and 2026-12-27, with their output kept outside git as
+Two more checks on these papers, of 2026-12-28, with their output kept outside git as
 `data/visible-last-run.txt` and `data/damage-last-run.txt`:
 
-- `bench/visible.py` reads the marked PDFs of the three sets back. Of 28,134 marked passages of plain words with 12 letters
-  or more, 27,773 are printed in the colour of their mark. 90 are printed in another colour. 66 of these are in 2603.01346, which
-  writes a proof twice and prints one of the two by `\ifthenelse`: the marks are in the other. Most of the rest are addresses
-  that the class sets from its own store. The other 271 were not found on the page and were not looked at one by one. There
+- `bench/visible.py` reads the marked PDFs of the three sets back. Of 27,857 marked passages of plain words with 12 letters
+  or more, 27,726 are printed in the colour of their mark. 21 are printed in another colour, most of them addresses that the
+  class sets from its own store. The other 110 were not found on the page and were not looked at one by one. There
   were 6,299 passages while a mark went over formulas and citations, and those with a formula were not looked for.
-- `bench/damage.py` cuts each of the 59 prepared sources at random places, 12 times, and compares the damaged copy with
-  the source both ways. The 1416 pairs give no exception, and the new source comes back from every one.
+- `bench/damage.py` cuts each of the 78 prepared sources at random places, 12 times, and compares the damaged copy with
+  the source both ways. Two of the 1872 pairs gave an exception, both from one copy, in which `\nonumber` stood in a table
+  beside a cell. That is repaired, and the 24 pairs of its paper were run again without a failure. The new source came back
+  from every other pair.
 
 latexdiff's failures are not all repairable. In five of the 33 papers its output does not compile with every mark
 taken out. Four were traced in its output with default options:
@@ -121,11 +122,11 @@ with that of the engine and is not in the table.
 
 ## Made-up papers
 
-`python3 tests/made.py 40` builds forty papers and marks them: 844 of 846 planted changes are printed in the colour of
-their mark (2026-12-27). The other two are in formulas of paper 26 that run off the page, in the new version without marks
-as well. This page said 846 before, when the check took the list at the end for text in some papers.
+`python3 tests/made.py 40` builds forty papers and marks them: 843 of 846 planted changes are printed in the colour of
+their mark (2026-12-28). The other three are in formulas of papers 20 and 26 that are wider than the page or the column in the new
+version without marks as well. This page said 846 before, when the check took the list at the end for text in some papers.
 
-23,206 letters are coloured in these papers, and the words in which the two versions differ have 18,053. The rest is
+23,174 letters are coloured in these papers, and the words in which the two versions differ have 18,053. The rest is
 what is marked beyond the change itself, mostly formulas marked whole.
 
 ## Running it

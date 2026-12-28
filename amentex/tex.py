@@ -60,21 +60,24 @@ class Tex:
     """
 
     def __init__(self, d: Path, home: Path, also: Sequence[Path] = (), engine: str = 'pdflatex') -> None:
-        self.d, self.home, self.engine = d, home, engine
+        self.d, self.home, self.also, self.engine = d, home, also, engine
         self.limit: float = LIMIT
         self.took = 0.0  # seconds of the last run
+        (d / 'epstopdf.cfg').write_text(EPS % d.as_posix())
+
+    @property
+    def env(self) -> dict[str, str]:
         # After these come the user's own search paths. An empty entry stands for the paths of the installation. BibTeX
         # reads the .bib file that biblatex writes for it into the work folder.
-        folders = os.pathsep.join(['.', *(str(x) for x in also), ''])
-        paths = {name: first + os.environ.get(name, '') for name, first in (('TEXINPUTS', folders), ('BIBINPUTS', f'{d}{os.pathsep}{folders}'), ('BSTINPUTS', folders))}
+        folders = os.pathsep.join(['.', *(str(x) for x in self.also), ''])
+        paths = {name: first + os.environ.get(name, '') for name, first in (('TEXINPUTS', folders), ('BIBINPUTS', f'{self.d}{os.pathsep}{folders}'), ('BSTINPUTS', folders))}
         # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT.
-        self.env = dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(d), shell_escape_commands=PROGRAMS)
-        (d / 'epstopdf.cfg').write_text(EPS % d.as_posix())
+        return dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(self.d), shell_escape_commands=PROGRAMS)
 
     def run(self, job: str, draft: bool = False, halt: bool = False, synctex: bool = False) -> list[Error]:
         """The errors of one run; [] when it ended without any. draft: no PDF is written. halt: the run ends at the first
         error. synctex: the places of the lines are written too, for pages()."""
-        how = ['-shell-restricted', '-file-line-error', '-interaction=nonstopmode', f'-output-directory={self.d}']
+        how = ['-shell-restricted', '-file-line-error', '-interaction=nonstopmode', '-recorder', f'-output-directory={self.d}']
         how += ['-no-pdf' if self.engine == 'xelatex' else '-draftmode'] * draft + ['-halt-on-error'] * halt + ['-synctex=1'] * synctex
         command = [self.engine, *how, str(self.d / f'{job}.tex')]
         started = time.monotonic()
@@ -86,6 +89,9 @@ class Tex:
             raise Failure(f'{self.engine} was not found; amentex needs a TeX installation') from None
         self.took = time.monotonic() - started
         log = (self.d / f'{job}.log').read_text(errors='replace')
+        if (m := re.search(r"I can't write on file `\"?(.+)/[^/]*'", log)) and '..' not in m[1] and not (self.d / m[1]).exists():
+            (self.d / m[1]).mkdir(parents=True)  # TeX makes no folder, and \\include writes beside the name of its file
+            return self.run(job, draft, halt, synctex)
         lines = log.split('\n')
         found: list[Error] = []
         for k, text in enumerate(lines):
@@ -96,6 +102,13 @@ class Tex:
                 found.append((m[1], int(m[2]), m[3], before.removeprefix('...')))
         found = found or [('?', 0, x, '') for x in re.findall(r'^! (.*)', log, re.MULTILINE)]
         return found or ([] if draft or 'Output written' in log else [('?', 0, 'no PDF', '')])
+
+    def inputs(self, job: str) -> set[Path]:
+        """The files of the document that a run read. What TeX found in the installation has a full path in its record."""
+        record = self.d / f'{job}.fls'
+        names = re.findall(r'(?m)^INPUT (.+)$', record.read_text(errors='surrogateescape')) if record.exists() else []
+        return {f for x in set(names) if not (f := (self.home / x).resolve()).is_relative_to(self.d)
+                and (not Path(x).is_absolute() or any(f.is_relative_to(y) for y in (self.home, *self.also)))}
 
     def bibliography(self, job: str) -> bool:
         """Runs biber or BibTeX when the first run of a job asked for one and the job has no .bbl file. Whether there is
@@ -149,16 +162,10 @@ def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
     return {k: v for k, v in good.items() if not v.isdecimal() or paged.get(k) != str(int(v) + 2)}
 
 
-def old_aux(tex: Tex, bbl: Path | None) -> str:
-    """The .aux file of the old version, compiled as before.tex; what an error leaves of it is used too. The last run
-    leaves its pages in before.pdf."""
+def old_aux(tex: Tex) -> str:
+    """The .aux file of the old version, of which before.tex was run once; what an error leaves of it is used too. The last
+    run leaves its pages in before.pdf."""
     d = tex.d
-    for e in CARRIED:
-        (d / f'before.{e}').unlink(missing_ok=True)
-    shutil.copy(d / 'old.tex', d / 'before.tex')
-    if bbl:
-        shutil.copy(bbl, d / 'before.bbl')
-    tex.run('before', draft=True)
     if tex.bibliography('before'):
         tex.run('before', draft=True)
     tex.run('before')
@@ -204,16 +211,3 @@ def pages(d: Path, job: str) -> dict[int, int]:
             elif line[0] in 'xkg$hv' and (m := re.match(r'.(\d+),(\d+):', line)) and m[1] == tag:
                 out.setdefault(int(m[2]), page)
     return out
-
-
-def flatten(source: Path) -> bytes:
-    """A source with the files that it inputs in their places."""
-    try:
-        run = subprocess.run(['latexpand', '--keep-comments', source.name], cwd=source.parent, capture_output=True, timeout=60, check=False)
-    except FileNotFoundError:
-        raise Failure('latexpand was not found; it comes with TeX Live') from None
-    except subprocess.TimeoutExpired:
-        raise Failure(f'{source}: latexpand did not end') from None
-    if run.returncode:
-        raise Failure(f'{source}: {run.stderr.decode(errors="replace").strip().splitlines()[-1:] or "latexpand failed"}')
-    return run.stdout

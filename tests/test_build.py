@@ -1,9 +1,10 @@
-"""The whole way to a PDF, on made-up papers. Needs pdflatex, latexpand and mutool; skipped without them.
+"""The whole way to a PDF, on made-up papers. Needs pdflatex and mutool; skipped without them.
 
 Run with: python3 -m unittest discover -s tests
 """
 from __future__ import annotations
 
+import base64
 import os
 import random
 import re
@@ -25,8 +26,10 @@ from amentex.check import source_kept
 from amentex.report import LIST_HEAD
 from amentex.tex import ENGINES, labels, overfull
 
-TOOLS = all(shutil.which(x) for x in ('pdflatex', 'latexpand', 'mutool'))
+TOOLS = all(shutil.which(x) for x in ('pdflatex', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
+
+PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='  # a picture
 
 
 def poisoned(d: Path, seed: int, step: int) -> tuple[pipeline.Result, list[engine.Edit]]:
@@ -47,7 +50,7 @@ def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> pipeline
     return pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', **how)
 
 
-@unittest.skipUnless(TOOLS, 'needs pdflatex, latexpand and mutool')
+@unittest.skipUnless(TOOLS, 'needs pdflatex and mutool')
 class Build(unittest.TestCase):
     def test_planted_changes_are_printed_in_the_colour_of_their_mark(self) -> None:
         for seed in (1, 2, 3):
@@ -95,7 +98,7 @@ class Build(unittest.TestCase):
         row = ' & '.join(f'%s{x}aaaa' for x in 'abcdefgh')
         table = page % ('', '\\noindent\\begin{tabular}{llllllll}\n' + row + '\n\\end{tabular}')
         parts = page % ('\\usepackage{hyperref,cleveref}\n', 'See \\cref{b}.\n\\appendix\n%s\\section{One}\\label{b}\nText.')
-        code = page % ('\\usepackage{fancyvrb}\n\\newenvironment{mycode}{\\Verbatim}{\\endVerbatim}\n', 'Text.\n\\begin{mycode}\nprint %s\n\\end{mycode}')
+        code = page % ('\\usepackage{fancyvrb}\n\\newenvironment{mycode}{\\csname Verbatim\\endcsname}{\\endVerbatim}\n', 'Text.\n\\begin{mycode}\nprint %s\n\\end{mycode}')
         ended = page % ('', 'Some %s words.') + 'More text.\n\\end{document}\n'
         for name, old, new, said in (
             ('a table that the marks make wider than the page', table % (('old',) * 8), table % (('new',) * 8), 'off the page in marked.pdf on p. 1'),
@@ -208,6 +211,187 @@ class Build(unittest.TestCase):
             printed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs)
         self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
         self.assertIn('Webeginwitha=bandthenhere.', printed.replace(' ', ''))
+
+    def test_changed_tables_print_both_versions_and_are_no_wider_than_these(self) -> None:
+        head, rows = 'Name & One & Two', ['alpha & 1.5 & 2.5', 'beta & 3.5 & 4.5', 'gamma & 5.5 & 6.5', 'delta & 7.5 & 8.5']
+        now = [head, rows[0], 'beta & 3.5 & 4.7', rows[3], 'omega & 9.5 & 9.7']
+        for name, extra in (('tabular}{lrr', ''), ('tabularx}{\\textwidth}{lrX', 'tabularx'), ('longtable}{lrr', 'longtable'), ('tabular}{l|r|p{2cm}', '')):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                old, new = ((f'\\documentclass{{article}}\n\\usepackage{{{extra}}}\n' if extra else '\\documentclass{article}\n') + '\\begin{document}\nWords.\n\n'
+                            + f'\\begin{{{name}}}\n' + ''.join(f'{r} \\\\\n' for r in x) + f'\\end{{{name.split("}")[0]}}}\n\nMore words.\n\\end{{document}}\n' for x in ([head, *rows], now))
+                r = marked(Path(t), old, new)
+                self.assertEqual((r.errors, [e.kind for e in r.marks if e.level]), ([], []))
+                before, clean, shown = (pdf.read(Path(t) / 'work' / x)[0].glyphs for x in ('before.pdf', 'clean.pdf', 'marked.pdf'))
+                text = ''.join(g.text for g in shown)
+                self.assertEqual([x for x in ('4.5', '4.7', 'gamma', '5.5', 'omega', '9.7') if x not in text], [])
+                right, most = (max(g.x + g.width for g in x if g.text and g.text in '57') for x in (shown, [*before, *clean]))
+                self.assertLess(right, most + (1 if name.endswith('lrr') else 20))  # in a paragraph the two values stand side by side
+
+    def test_chapters_that_a_package_reads_are_compared_and_named(self) -> None:
+        # subfiles reads them; the document gave "0 marks" while only the files of \\input were followed. Each chapter has
+        # a picture and a command of the same name for itself, so that its text needs a group and its folder.
+        def project(home: Path, one: str, two: str) -> Path:
+            for name, word in (('one', one), ('two', two)):
+                (home / name).mkdir(parents=True)
+                (home / name / 'text.tex').write_text('\\documentclass[../main]{subfiles}\n\\begin{document}\n\\section{Part}\n\\newcommand{\\own}{Own}\\own\n\\includegraphics{fig}\n\\input{more}\n\\end{document}\n')
+                (home / name / 'more.tex').write_text(f'The method of this part {word}.\n')
+                (home / name / 'fig.png').write_bytes(base64.b64decode(PIXEL))
+            (home / 'main.tex').write_text('\\documentclass{article}\n\\usepackage{subfiles,graphicx}\n\\begin{document}\n\\subfile{one/text}\n\\subfile{two/text}\n\\input{a}\n\\input{b}\n\\end{document}\n')
+            for name in 'ab':
+                (home / f'{name}.tex').write_text(f'Part {name} of one paragraph {two}.\n')
+            return home / 'main.tex'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            r = pipeline.mark(project(d / 'old', 'stalls', 'works'), project(d / 'new', 'stalls', 'fails'), d / 'work')
+            listed = (d / 'work/changes.md').read_text()
+        self.assertEqual((r.errors, r.pages, r.faults), ([], [], []))
+        self.assertEqual(listed, '# Changes\n\n' + ''.join(f'- p. 1, Section 2, {x}.tex:1: "works" changed to "fails"\n' for x in ('two/more', 'a', 'b')))
+
+    def test_each_version_has_its_own_files(self) -> None:
+        # Both ran in one folder and looked into that of the other version: a new chapter that both main files name was in both,
+        # and the new version printed the text that filecontents had written for the old one. TeX stopped in the third old
+        # version, and all that came after the place was new text.
+        main = '\\documentclass{article}\n%s\\begin{document}\n%s\\input{one}\n\\include{two}\n\\end{document}\n'
+        data = '\\begin{filecontents}{own.txt}\nThis %s here.\n\\end{filecontents}\n'
+        one = {'one.tex': 'The first part stays as it is.\n'}
+        for name, old, new, listed in (
+            ('a new chapter', {'main.tex': main % ('', ''), **one}, {'main.tex': main % ('', ''), **one, 'two.tex': 'The second part.\n'}, '- p. 2, two.tex:1: added "The second part."\n'),
+            ('a file that the document writes', {'main.tex': main % (data % 'works', '\\input{own.txt}\n'), **one}, {'main.tex': main % (data % 'fails', '\\input{own.txt}\n'), **one}, 'of the new version prints, and that are neither marked nor listed: fails'),
+            ('an old version with an error', {'main.tex': main % ('\\usepackage{nosuchstyle}\n', 'It works.\n\n'), **one}, {'main.tex': main % ('', 'It fails.\n\n'), **one}, '- p. 1, main.tex:3: "works" changed to "fails"\n'),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                d = Path(t).resolve()
+                for version, files in (('old', old), ('new', new)):
+                    (d / version).mkdir()
+                    for file, text in files.items():
+                        (d / version / file).write_text(text)
+                r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+                changes = (d / 'work/changes.md').read_text()
+                self.assertEqual(r.errors, [])
+                self.assertIn(listed, changes)
+                self.assertNotIn('stays as it is', changes)
+
+    def test_an_old_table_keeps_a_picture_that_the_new_version_does_not_have(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, cell in (('old', ' & \\includegraphics[width=1cm]{fig/gone}'), ('new', '')):
+                (d / version / 'fig').mkdir(parents=True)
+                (d / version / 'main.tex').write_text('\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nWords that stay.\n\n\\begin{tabular}{lll}\n'
+                                                      + ''.join(f'{x} & 1{cell} \\\\\n' for x in ('alpha', 'beta', 'gamma')) + '\\end{tabular}\n\\end{document}\n')
+            (d / 'old/fig/gone.png').write_bytes(base64.b64decode(PIXEL))
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+            read = {x.name for x in Path(d / 'work').rglob('*.png')} if 'gone/fig/gone.png' in (d / 'work/marked.fls').read_text() else set()
+        self.assertEqual((r.errors, [e.level for e in r.marks if e.level], read), ([], [], {'gone.png'}))
+
+    def test_an_old_main_file_without_its_chapters_gets_the_new_ones(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, word in (('old', 'works'), ('new', 'fails')):
+                (d / version).mkdir()
+                (d / version / 'main.tex').write_text(f'\\documentclass{{article}}\n\\begin{{document}}\nIt {word}.\n\n\\input{{one}}\n\\end{{document}}\n')
+            (d / 'new/one.tex').write_text('The first part stays.\n')
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+            self.assertEqual((len(r.marks), r.faults), (2, ['one.tex: not found beside the old version, and taken from the new one']))
+            # A revision in git does not have a style that git does not follow, and TeX stops without it.
+            for version in ('old', 'new'):
+                main = d / version / 'main.tex'
+                main.write_text(main.read_text().replace('\n', '\n\\usepackage{ours}\n', 1))
+            (d / 'old/one.tex').write_text('The first part stays.\n')
+            (d / 'new/ours.sty').write_text('\\newcommand\\ours{Ours}\n')
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work2')
+            self.assertEqual((len(r.marks), r.faults), (2, ['ours.sty: not found beside the old version, and taken from the new one']))
+
+    def test_a_changed_file_that_is_not_followed_is_named(self) -> None:
+        # The new version reads it in a loop, and the old one by \\input: put in its place there alone, it was deleted text.
+        loop = '\\makeatletter\\@for\\x:=a,b\\do{\\input{\\x}}\\makeatother'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, word, how in (('old', 'works', '\\input{a}\n\\input{b}'), ('new', 'fails', loop)):
+                (d / version).mkdir()
+                (d / version / 'main.tex').write_text(f'\\documentclass{{article}}\n\\begin{{document}}\n{how}\n\\end{{document}}\n')
+                (d / version / 'a.tex').write_text('The first part stays.\n')
+                (d / version / 'b.tex').write_text(f'The second part {word}.\n')
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+            self.assertNotIn('part stays', (d / 'work/changes.md').read_text())
+        self.assertEqual((r.errors, r.faults[0]), ([], 'b.tex: changed, and not compared, since the document reads it in a way that amentex does not follow'))
+
+    def test_a_table_that_changed_as_a_whole_is_one_entry_of_the_list(self) -> None:
+        def table(label: str, rows: str) -> str:
+            return f'\\begin{{table}}[h]\\caption{{One}}\\label{{{label}}}\n\\begin{{tabular}}{{lrr}}\n{rows}\\end{{tabular}}\n\\end{{table}}\n'
+        begin, end = '\\documentclass{article}\n\\begin{document}\nWords that stay as they are.\n\n', '\nMore words that stay.\n\\end{document}\n'
+        first = table('t:a', 'Name & Two & One \\\\\nalpha & 7.5 & 1.5 \\\\\nbeta & 8.5 & 2.5 \\\\\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), begin + first + end, begin + first.replace(' & One', '').replace(' & 1.5', '').replace(' & 2.5', '') + '\nBetween the two.\n\n' + table('t:b', 'Case & Size \\\\\nx & 9 \\\\\n') + end)
+            listed = (r.tex.d / 'changes.md').read_text()
+        self.assertEqual((r.errors, r.pages, r.faults), ([], [], []))
+        self.assertIn('- p. 1: Table 1 changed in many places; its old form follows it\n', listed)
+        self.assertRegex(listed, r'- p. 1: .*Table 2 is new')
+        self.assertNotRegex(listed.split('## ')[0], r'alpha|1\.7|Case')
+        first = table('t:a', ''.join(f'r{n} & {n}.5 \\\\\n' for n in range(9)))
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), begin + first + end, begin + first.replace('.5', '.7') + end)
+            self.assertEqual((r.errors, r.pages, r.faults, (r.tex.d / 'changes.md').read_text()), ([], [], [], '# Changes\n\n- p. 1: Table 1 changed in 9 cells\n'))
+
+    def test_old_cells_leave_the_numbers_and_the_mathematics_of_the_new_table(self) -> None:
+        # A column in mathematics printed "<0.001" as an exclamation mark upside down, and a deleted \\footnotemark or
+        # \\caption gave every later note or table a number that was one too high.
+        begin = '\\documentclass{article}\n\\usepackage{array,longtable}\n\\begin{document}\nWords that stay as they are.\n\n'
+        end = '\n\nA note\\footnote{The note.} in the text.\n\\begin{table}[h]\\caption{Last}\\begin{tabular}{l}z\\end{tabular}\\end{table}\n\\end{document}\n'
+        rows = 'alpha & 0.1 \\\\\nbeta & 0.2 \\\\\ngamma\\footnotemark & 0.3 \\\\\ndelta & 0.4 \\\\\n'
+        long = '\\begin{longtable}{lr}\\caption{Long}\\\\\n' + rows.replace('\\footnotemark', '') + '\\end{longtable}'
+        cases = {'mathematics': (f'\\begin{{tabular}}{{l>{{$}}r<{{$}}}}\n{rows}\\end{{tabular}}', ('0.2', '<0.05'), '<0.05'),
+                 'a deleted mark of a note': (f'\\begin{{tabular}}{{lr}}\n{rows}\\end{{tabular}}', ('gamma\\footnotemark', 'gamma'), 'Table1'),
+                 'a deleted table with a caption': (long, (long, ''), 'Table1')}
+        for name, (table, (gone, come), printed) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), begin + table + end, begin + table.replace(gone, come) + end)
+                self.assertEqual((r.errors, r.faults), ([], []))
+                clean, shown = (''.join(g.text for q in pdf.read(Path(t) / 'work' / x) for g in q.glyphs).replace(' ', '') for x in ('clean.pdf', 'marked.pdf'))
+                self.assertIn(printed, shown)
+                for x in ('Table1:Last', 'Anote1', 'Anote2'):
+                    self.assertEqual(x in clean, x in shown, x)
+
+    def test_marks_leave_the_line_its_breaks(self) -> None:
+        # Each of these ran off the page in a paper: the class has a \\sout of its own, a box; formulas that cannot be broken leave
+        # few places for a break; a deleted formula is wider than the line; the head of a page has the old title and the new one.
+        text = 'The method keeps the mass and the order of the scheme at every step of time and in every cell of the mesh. '
+        maths = ' and '.join('$\\left(' + '+'.join(['u^2'] * n) + '\\right)$' for n in (6, 9, 7, 5, 9, 6, 8, 9, 7)) + '. '
+        long = ' + '.join(f'\\int_0^T u_{{{n}}}(t,x)\\,dt' for n in range(9))
+        wide = f'\\[{long}\\]\nand\n\\[\\begin{{aligned}}{long}\\\\ &= 0.\\end{{aligned}}\\]\n'  # the first is broken, the second made smaller
+        head = '\\documentclass{article}\n\\usepackage{amsmath,graphicx}\n\\usepackage[normalem]{ulem}\n\\def\\sout#1{\\hbox{#1}}\n\\pagestyle{myheadings}\n\\begin{document}\n'
+        old = head + '\\markright{A long title that the first version of this document had}\nWords.\n\n' + text * 4 + '\n\nMore words.\n' + wide + '\nLast words.\n\\end{document}\n'
+        new = head + '\\markright{Another title of the same length for the second version}\nWords.\n\nMore words.\n\nWith ' + maths + 'Last words.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), old, new)
+            self.assertEqual((r.errors, r.faults, [e.shown for e in r.marks if e.kind == 'del'].count(False)), ([], [], 0))
+            log = (Path(t) / 'work/marked.log').read_text(errors='replace')
+            self.assertEqual([x for x in re.findall(r'Overfull .hbox \(([\d.]+)pt', log) if float(x) > 5], [])
+
+    def test_the_pages_are_counted_on_after_a_deleted_table_that_goes_over_pages(self) -> None:
+        begin, end = '\\documentclass{article}\n\\usepackage{longtable}\n\\begin{document}\nWords that stay as they are.\n\n', '\nMore words that stay.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), begin + '\\begin{longtable}{lr}\n' + ''.join(f'r{n} & {n}.5 \\\\\n' for n in range(120)) + '\\end{longtable}\n' + end, begin + end)
+            feet = [''.join(g.text for g in q.glyphs)[-1] for q in pdf.read(Path(t) / 'work/marked.pdf')]
+        self.assertEqual((r.errors, feet), ([], [str(n + 1) for n in range(len(feet))]))
+        self.assertGreater(len(feet), 2)
+
+    def test_an_old_table_that_is_too_wide_is_made_smaller(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            old, new = ('\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nWords.\n\n\\begin{tabular}{' + 'l' * n + '}\n'
+                        + ''.join(' & '.join(f'{x}value{k}' for k in range(n)) + ' \\\\\n' for x in 'abc') + '\\end{tabular}\n\nMore words.\n\\end{document}\n' for n in (12, 3))
+            r = marked(Path(t), old, new)
+            self.assertEqual((r.errors, r.pages), ([], []))
+            self.assertIn('cvalue11', ''.join(g.text for q in pdf.read(Path(t) / 'work/marked.pdf') for g in q.glyphs))
+
+    def test_a_tall_old_table_does_not_stay_in_the_float(self) -> None:
+        # Under the new one it ran off the foot of the page, and a paragraph for it inside the float did so too (2603.02474).
+        def paper(less: str) -> str:
+            rows = ''.join(f'Row{n} & {n}.5 & {n}.7{less} \\\\\n' for n in range(19))
+            return ('\\documentclass[12pt]{article}\n\\renewcommand{\\arraystretch}{1.3}\n\\begin{document}\nWords that stay as they are.\n\\begin{table}\n\\caption{Results}\n'
+                    f'\\begin{{tabular}}{{lrrr}}\n{rows}\\end{{tabular}}\n\nA note.\n\\end{{table}}\nMore words that stay.\n\\end{{document}}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), paper(' & 1'), paper(''))
+            self.assertEqual((r.errors, r.pages, r.faults, [e.shown for e in r.marks].count(False)), ([], [], [], 0))
 
     def test_nothing_is_called_unmarked_that_is_marked(self) -> None:
         # What a macro or a reference prints is not in the source of its mark, a list of references can stand in the document
@@ -392,7 +576,9 @@ class Build(unittest.TestCase):
     def test_a_number_that_equals_its_page_is_still_compared(self) -> None:
         # One problem on each page. The deleted one is longer than a page, so with its mark every later problem has a number
         # and a page too high by one. Taken for a count of pages, that passed without a word, however the label is written.
-        head = ('\\documentclass{article}\n\\newcounter{problem}\n\\newcommand{\\problem}{\\refstepcounter{problem}\\textbf{Problem \\theproblem.} }\n'
+        # The number is one of TeX, since those of LaTeX are given back after a deleted text.
+        head = ('\\documentclass{article}\n\\newcount\\num\n\\makeatletter\\newcommand{\\problem}{\\global\\advance\\num1 '
+                '\\edef\\@currentlabel{\\the\\num}\\textbf{Problem \\the\\num.} }\\makeatother\n'
                 '\\newcommand{\\lab}[1]{\\label{p:#1}}\n\\begin{document}\n')
         body = [f'\\problem{x} Find the value.\n\n' for x in ('\\label{p:a}', '\\label {p:b}', '\\lab{c}')]
         long = '\\problem ' + 'Many words of a problem that goes out. ' * 130 + '\n\n'
@@ -449,7 +635,7 @@ class Build(unittest.TestCase):
             r = marked(Path(t), old, new)
             listed = (r.tex.d / 'changes.md').read_text().splitlines()
         self.assertEqual(r.errors, [])
-        self.assertEqual(listed[2:4], ['- title: "An" changed to "Another"', '- p. 2: "old" changed to "new"'])
+        self.assertEqual(listed[2:4], ['- title: "An" changed to "Another"', '- p. 2: "the old value of this cell" changed to "the new value of this cell"'])
         old = ('\\documentclass{article}\n\\usepackage{algorithm}\n\\begin{document}\n\\listofalgorithms\n\\clearpage\n'
                + '\\addcontentsline{loa}{algorithm}{A step}\n' * 60 + 'The old end.\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:

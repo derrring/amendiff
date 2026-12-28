@@ -28,6 +28,8 @@ HIDDEN |= dict.fromkeys('label vspace hspace input include bibliography bibliogr
 HIDDEN |= {'markboth': 2, 'addcontentsline': 3, 'setcounter': 2, 'addtocounter': 2, 'setlength': 2, 'addtolength': 2, 'specialrule': 3, 'fontsize': 2, 'counterwithin': 2, 'numberwithin': 2, 'crefname': 3, 'Crefname': 3, 'newtheorem': 2, 'pdfbookmark': 2, 'addlinespace': 0}
 # Environments for code that a document defines. \\newminted{c}{...} defines ccode, unless a name in brackets comes first.
 CODE_DEFINED = re.compile(r'\\(?:lstnewenvironment|(?:Define|Custom)VerbatimEnvironment|(?:re)?newtcblisting|(?:New|Declare)TCBListing)\s*(?:\[[^\]]*\])?\s*\{([^{}*]+)\*?\}|\\newminted\s*(?:\[([^][]+)\]|\{([^{}]+)\})')
+ENV_DEFINED = re.compile(r'\\(?:re)?newenvironment\*?\s*\{([^{}*]+)\}(?:\s*\[[^\]]*\])*(?:\s|%.*\n)*\{')
+BEGINS_CODE = re.compile(rf'\\(?:begin\s*\{{)?(?:{"|".join(sorted(CODE_ENV))})(?![A-Za-z])')
 VERBATIM = {'verb', 'Verb', 'lstinline', 'mintinline'}  # code in a line, between two equal characters or in braces
 LENGTHS = {'vskip', 'hskip', 'kern', 'lower', 'raise'}  # a length follows, without braces
 GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
@@ -50,7 +52,7 @@ ACCENT = r'''\\[`'^"~=.](?:\{\\?[A-Za-z]\}|\\?[A-Za-z])|\\[cvuHkrbdt](?:\{\\?[A-
 CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff'
 CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
 LETTER = rf'(?![{CJK}])[^\W_]'
-WORD = re.compile(rf"[{CJK}]|(?:{LETTER}|{ACCENT})(?:{LETTER}|{ACCENT}|['’-](?={LETTER}))*")
+WORD = re.compile(rf"[{CJK}]|\d+(?:\.\d+)+(?!{LETTER})|(?:{LETTER}|{ACCENT})(?:{LETTER}|{ACCENT}|['’-](?={LETTER}))*")
 # A percent sign begins a comment unless a backslash escapes it. After \\\\, which ends a row or a line, it begins one, so
 # the backslashes before it are counted in pairs. For use inside a larger pattern; without_comments() takes them out.
 COMMENT = r'(?<!\\)(?:\\\\)*%[^\n]*'
@@ -63,7 +65,7 @@ NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 
 @dataclass(frozen=True)
 class Atom:
-    """A piece of the source. 'word', 'math', 'call', 'display' and 'block' are content, 'struct' is not."""
+    """A piece of the source. 'word', 'math', 'call', 'display', 'block' and 'table' are content, 'struct' is not."""
     kind: str
     key: str
     start: int
@@ -72,6 +74,7 @@ class Atom:
     flow: str    # 'text' where paragraphs are allowed, 'arg' inside an argument, 'cell' inside a table
     par: bool    # a paragraph starts here
     weight: int  # letters and digits a reader would miss
+    inner: tuple[Atom, ...] = ()  # of a 'table': what it holds, from its \\begin to its \\end
 
 
 INLINE = {'word', 'math', 'call'}
@@ -168,7 +171,7 @@ class Reader:
         self.atoms: list[Atom] = []
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
-        self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)}
+        self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
         # Environments written as \\proof ... \\endproof.
         self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(rf'\\{x}(?![A-Za-z])', text)} - NOT_PLAIN
 
@@ -442,7 +445,7 @@ class Reader:
                     inner = plain(re.sub(r'^\{\d+\}', '', s[j:stop - len(name) - 6]))
                     self.add('display' if bare in MATH_ENV else 'block', i, stop, place, flow, inner)
                 return stop
-        j = self.overlay(j, end)
+        j, first_atom = self.overlay(j, end), len(self.atoms)
         if bare in CELL_ENV:
             found, inner_flow = self.groups(j, CELL_ENV[bare]), 'cell'
         else:
@@ -469,8 +472,13 @@ class Reader:
         stop = self.closing(name, j, end)
         if stop < 0:
             return j
+        home = self.places + 1
         self.inside(j, stop, inner_flow)
         self.add('struct', stop, stop + len(name) + 6, place, flow, f'\\end{{{name}}}', 0)
+        # What has cells and rows is a table, whatever its name is.
+        held = self.atoms[first_atom:]
+        if bare != 'tabbing' and {'&', '\\\\'} <= {a.key for a in held if a.place == home}:
+            self.atoms[first_atom:] = [Atom('table', plain(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
         return stop + len(name) + 6
 
     def closing(self, name: str, i: int, end: int) -> int:

@@ -17,7 +17,7 @@ send a marked PDF to somebody.
 uv tool install git+https://github.com/derrring/amentex    # or: pipx install git+https://github.com/derrring/amentex
 ```
 
-It needs Python 3.12 or later, no further Python packages, and a TeX Live with `latexpand` and the engine that the
+It needs Python 3.12 or later, no further Python packages, and a TeX Live with the engine that the
 document is written for. Without installing, `python3 -m amentex` does the same from a copy of this repository.
 
 ## Use
@@ -39,10 +39,10 @@ amentex HEAD~3:paper.tex paper.tex -o out
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number.
-- **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. What the text does
-  not mark, or marks only as a whole, as a listing of code, is in `changes.md` under *Other changes, shown as LaTeX
-  source*, with `-` and `+` as in a diff. With `--source-changes` the PDF has it as well. Some changes are not found at
-  all: see the [Known limits](#known-limits).
+- **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. For a document in
+  several files `changes.md` gives the file and the line too. What the text does not mark, or marks only as a whole, as a
+  listing of code, is in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With
+  `--source-changes` the PDF has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
 - **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
   after a change of a macro, which references changed, on which pages of the marked PDF text runs off the page, and which
   words are missing there because of a mark. It reports this and does not repair it.
@@ -64,7 +64,7 @@ worked on.
 
 Wrong without a message, or with one under *to check by eye*:
 
-- **Text runs off the page**, most often in a table whose changed cells hold the old and the new number.
+- **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
 - **The bibliography is not marked** when it comes from a `.bib` file: a message names the entries that are new, gone or
   changed. One that is written in the document is marked.
 - **A change in the preamble** other than the title, the authors and the date has no mark. A message gives the words that
@@ -80,7 +80,7 @@ Wrong without a message, or with one under *to check by eye*:
 Shown less well than one would like:
 
 - A TikZ picture, an algorithm or a listing that changed is coloured whole, and the lines that changed are in the list.
-- A table is compared cell by cell in reading order, so that a new column gives many marks.
+- A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.
 
@@ -102,10 +102,10 @@ It was developed on 71 papers from arXiv with two versions each, 52 in mathemati
 - The marked file of all 71 compiles, with every labelled number right. This is by design: a mark that does not compile is
   taken out, and the change is listed. For comparison, on 33 of them the output of latexdiff 1.4.0 compiled for 14 as it
   comes, and for 28 when marks were taken out of it in the same way.
-- 69 show at least nine tenths of the change. The other two show 87% and 69%.
-- **Only 48 have pages without a reported fault as well.** In 13 papers some text runs off the page, in at
-  least 6 of them in a table. amentex says on which
-  pages. It does not see text that runs over the other column of a page.
+- 70 show at least nine tenths of the change. The other one shows 69%.
+- **56 have pages without a reported fault as well.** In most of the others a few words are missing, or the name of a command is
+  printed; in 3 some text runs off the page. amentex says which words, and on which pages. It does not see text that runs over the other column
+  of a page.
 
 The last 19 of these papers were first run when nobody had looked at them: all 19 compiled, and 17 showed nine tenths of
 the change. The pages were not checked then.

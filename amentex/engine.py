@@ -16,7 +16,7 @@ from difflib import SequenceMatcher
 from functools import cached_property
 from typing import NamedTuple
 
-from . import formula
+from . import formula, table
 from .marks import MARKS, for_formulas
 from .reader import (
     BODY,
@@ -45,7 +45,7 @@ def blocks(atoms: list[Atom]) -> list[Block]:
     out: list[Block] = []
     fresh = True
     for i, a in enumerate(atoms):
-        alone = a.kind in ('display', 'block') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\includegraphics')) and not a.key.endswith('[')
+        alone = a.kind in ('display', 'block', 'table') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\includegraphics')) and not a.key.endswith('[')
         if alone or fresh or a.par or a.kind == 'struct' and (HEADING.match(a.key) or a.key.startswith(('\\caption', '\\begin', '\\item'))):
             out.append([])
         out[-1].append(i)
@@ -65,7 +65,7 @@ def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None
     i = j = 0
     for x, y in [*increasing(anchors), (len(A), len(B))]:
         for p, q in match_blocks([A[k] for k in range(i, x)], [B[k] for k in range(j, y)], old, new):
-            single = len(p) == 1 == len(q) and old[p[0]].kind == 'display' == new[q[0]].kind
+            single = len(p) == 1 == len(q) and old[p[0]].kind == new[q[0]].kind in ('display', 'table')
             out += [(p[0], q[0])] if single else words(p, q, old, new)
         if x < len(A):
             out += zip(A[x], B[y])
@@ -102,7 +102,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
         a, b = P[x], Q[y]
         ka, kb = old[a[0]].kind, new[b[0]].kind
         single = len(a) == 1 == len(b) and 'struct' in (ka, kb)
-        if single or 'display' in (ka, kb) or 'block' in (ka, kb):
+        if single or {'display', 'block', 'table'} & {ka, kb}:
             if ka != kb:
                 return 0
             if single:
@@ -136,6 +136,8 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
 
 
 def words_of(atoms: list[Atom], block: Block) -> list[str]:
+    if len(block) == 1 and atoms[block[0]].kind == 'table':
+        return [a.key for a in atoms[block[0]].inner]
     if len(block) == 1 and atoms[block[0]].kind in ('display', 'block'):
         return re.findall(r'\\[A-Za-z]+|[^\W_]+|[^\s\w]', atoms[block[0]].key)
     return [atoms[i].key for i in block]
@@ -196,7 +198,7 @@ class Piece(NamedTuple):
 
 @dataclass
 class Edit:
-    """One mark: 'add', 'del', or 'change' for a formula marked in parts.
+    """One mark: 'add', 'del', 'cell' for a cell of a table with its old value, or 'change' for a formula marked in parts.
 
     Level 0 is the full mark, every further one is simpler, and at the last level nothing is inserted. The pieces of
     an edit all have the same levels.
@@ -208,6 +210,7 @@ class Edit:
     gone: str = ''
     before: str = ''  # the old formula of a 'change'
     steps: list[tuple[str, str]] = field(default_factory=list)  # and its changes, as (deleted, added)
+    table: int = -1  # where the table begins that the list tells as one change, of which this is a part
     level: int = 0
     lines: list[tuple[int, int]] = field(default_factory=list)  # of each piece in the marked source, as render() left it
     spans: list[tuple[int, int]] = field(default_factory=list)  # and its characters there
@@ -371,7 +374,7 @@ class Names:
         # What the old preamble defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
         body = BODY.search(old_text)
         unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text[:body.start(1)] if body else '')}
-        self.unknown = re.compile(rf'\\({"|".join(sorted(unknown, key=len, reverse=True))})(?![A-Za-z])') if unknown else None
+        self.unknown = re.compile(rf'(\\\\)|\\({"|".join(sorted(unknown, key=len, reverse=True))})(?![A-Za-z])') if unknown else None
         self.quiet = bool(REFERENCED_ONLY.search(new_text))
         self.commands = set(re.findall(r'\\([A-Za-z]+)', new_text))  # what the new version uses, and so defines
         self.known: dict[str, str] = {}
@@ -385,7 +388,7 @@ class Names:
         if '\\' not in source:
             return source
         source = CALL.sub(self.call, source)
-        return self.unknown.sub(r'\\TCname{\1}', source) if self.unknown else source
+        return self.unknown.sub(lambda m: m[1] or f'\\TCname{{{m[2]}}}', source) if self.unknown else source
 
     def call(self, m: re.Match[str]) -> str:
         kind, keys = 'b' if 'cite' in m[1] else 'n', []
@@ -449,6 +452,7 @@ class Marker:
         self.out: list[Edit] = []
         self.missing: list[Missing] = []
         self.allowed = places_for_text(new)
+        self.floats = in_floats(old), in_floats(new)
         self.front = next((i for i in range(len(old) - 1, -1, -1) if old[i].key == '\\maketitle' or old[i].start < begin_document(old_text).start(1)), -1)
         self.behind = next((j for j, a in enumerate(new) if a.key == '\\maketitle'), -1)
 
@@ -467,6 +471,10 @@ class Marker:
         while k < len(todo):
             i, j = todo[k]
             if i is not None and j is not None:
+                if self.new[j].kind == 'table':
+                    self.tabular(self.old[i], j)
+                    seen, k = j, k + 1
+                    continue
                 if j in ready:
                     self.out.append(ready[j])
                 self.arguments(self.old[i], self.new[j])
@@ -536,6 +544,115 @@ class Marker:
         come, gone = ' '.join(found.come), ' '.join(found.gone)
         return Edit('change', pieces, a.weight + b.weight, come, gone, old, found.steps)
 
+    def nested(self, old: tuple[Atom, ...], new: tuple[Atom, ...]) -> None:
+        """Marks inside a cell, with the atoms of it alone. Words that took the place of others are one mark with these, so that
+        they can stand above each other where the cell cannot break its line."""
+        part = Marker(self.old_text, self.new_text, [*old], [*new], self.names, self.deletions)
+        part.run(words([*range(len(old))], [*range(len(new))], part.old, part.new))
+        out: list[Edit] = []
+        for e in sorted(part.out, key=lambda e: e.at):
+            if out and (out[-1].kind, e.kind) == ('del', 'add') and not self.new_text[out[-1].at:e.at].strip():
+                gone = out.pop()
+                full, plain_one = (x.strip() + (' ' if x != x.strip() else '') for x in gone.pieces[0].levels)
+                first, last = e.pieces[0], e.pieces[-1]
+                e = Edit('cell', [Piece(first.at, (f'\\TCswap{{{full}}}{{{first.levels[0]}', plain_one + first.levels[1])), *e.pieces[1:-1],
+                                  Piece(last.at, (last.levels[0] + '}', last.levels[1]))], gone.weight + e.weight, e.come, gone.gone)
+            out.append(e)
+        self.out += out
+        self.missing += part.missing
+
+    def tabular(self, a: Atom, j: int) -> None:
+        """A table that changed: in its cells, where the old values have a place in the new one; else the new table with its
+        changes in colour, and the old one whole below it."""
+        b, old_text, new_text = self.new[j], self.old_text, self.new_text
+        tops = table.body(old_text, a.start), table.body(new_text, b.start)
+        begins = old_text[a.start:tops[0]], new_text[b.start:tops[1]]
+        if plain(begins[0]) != plain(begins[1]):
+            self.missing += [Missing('del', begins[0], 0, b.start), Missing('add', begins[1], 0, b.start)]
+        if a.key == b.key:
+            return
+        P, Q = table.grid(old_text, tops[0], a.inner[-1].start), table.grid(new_text, tops[1], b.inner[-1].start)
+        change = table.compare(old_text, P, Q, new_text[max(new_text.rfind('\n\n', 0, b.start), 0):b.end])
+        self.frames(a, b, change.stayed)
+        whole = b.start if self.deletions and not change.fits else -1
+        if self.deletions and change.fits:
+            for row, at, closed in change.gone:
+                self.deleted_row(row, at, closed, change.to if change.to and len(change.to) < table.width(Q) else None)
+        first = len(self.out)
+        for c, d in change.cells:
+            if c and d and change.fits and self.deletions:
+                self.cell(a, b, c, d)
+            elif d:
+                self.added([d], whole)
+        if len(cells := [e for e in self.out[first:] if e.kind == 'cell']) > MANY:
+            for e in cells:
+                e.table = b.start
+        for row in change.come:
+            self.added(row.cells, whole)
+        if self.deletions and not change.fits:
+            self.beside(a, j, [c for c, _ in change.cells if c] + [c for row, _, _ in change.gone for c in row.cells], len(P) + len(Q))
+
+    def frames(self, a: Atom, b: Atom, rows: list[tuple[table.Row, table.Row]]) -> None:
+        """Lists what changed around the cells of the rows that stayed, such as a colour or how many columns a cell takes."""
+        def around(text: str, atoms: tuple[Atom, ...], starts: list[int], row: table.Row) -> list[Atom]:
+            found = atoms[bisect_left(starts, row.start):bisect_left(starts, row.cells[-1].b)]
+            return [x for x in found if x.key[:1] == '\\' != x.key[1:2] and not table.LINE.match(text, x.start) and not any(c.start <= x.start < c.end for c in row.cells)]
+
+        starts = [x.start for x in a.inner], [x.start for x in b.inner]
+        for p, q in rows:
+            was, now = around(self.old_text, a.inner, starts[0], p), around(self.new_text, b.inner, starts[1], q)
+            for kind, text, mine, theirs in (('del', self.old_text, was, now), ('add', self.new_text, now, was)):
+                rest = Counter(x.key for x in theirs)
+                for x in mine:
+                    if not rest[x.key]:
+                        self.missing.append(Missing(kind, opened(text[x.start:x.end]), 0, q.start))
+                    rest[x.key] -= 1
+
+    def deleted_row(self, row: table.Row, at: int, closed: bool, to: list[int] | None) -> None:
+        """A row of the old table at a place of the new one; with columns that came, its cells stand in their new places."""
+        text, levels = self.old_text, []
+        for mark in ('\\TCdelbox{', '{\\color{tcdel}'):
+            shown = [f'{text[c.a:c.start]}{{{mark}{self.names.rename(text[c.start:c.end])}}}}}{text[c.end:c.b]}' if c.key else '' for c in row.cells]
+            if to:
+                shown = [shown[to.index(n)] if n in to else '' for n in range(max(to) + 1)]
+            line = ' & '.join(shown)
+            levels.append(f' {line} \\\\ ' if closed else f' \\\\ {line}')
+        gone = [text[c.start:c.end] for c in row.cells]
+        self.out.append(Edit('del', [Piece(at, tuple(levels))], sum(map(weigh, gone)), gone=' '.join(gone)))
+
+    def added(self, cells: list[table.Cell], whole: int) -> None:
+        """New cells, in colour. In a table that the list tells as one change, whole is where it begins."""
+        cells = [c for c in cells if c.key]
+        pieces = [p for c in cells for p in (Piece(c.start, ('{\\TCaddbox{', '{{\\color{tcadd}')), Piece(c.end, ('}}', '}}')))]
+        come = [self.new_text[c.start:c.end] for c in cells]
+        if weight := sum(map(weigh, come)):
+            self.out.append(Edit('add', pieces, weight, ' '.join(come), table=whole))
+
+    def cell(self, a: Atom, b: Atom, c: table.Cell, d: table.Cell) -> None:
+        """One cell with its old value."""
+        new = tuple(x for x in b.inner if d.start <= x.start and x.end <= d.end)
+        old = tuple(x for x in a.inner if c.start <= x.start and x.end <= c.end)
+        gone, come = self.old_text[c.start:c.end], self.new_text[d.start:d.end]
+        if [x.key for x in old if x.kind != 'struct'] == [x.key for x in new if x.kind != 'struct']:
+            self.missing += [Missing('del', gone, 0, d.start), Missing('add', come, 0, d.start)]
+        elif old and new and (min(weigh(gone), weigh(come)) > LONG or '\\footnote' in gone + come):  # a box holds no note
+            self.nested(old, new)
+        else:
+            shown = self.names.rename(gone)
+            levels = (f'{{\\TCcell{{{shown}}}{{', f'{{{{\\color{{tcdel}}{shown}}} {{\\color{{tcadd}}')
+            self.out.append(Edit('cell', [Piece(d.start, levels), Piece(d.end, ('}}', '}}'))], weigh(gone) + weigh(come), come, gone))
+
+    def beside(self, a: Atom, j: int, gone: list[table.Cell], rows: int) -> None:
+        """The old table, crossed out: below the new one, or in a paragraph of its own when the two do not fit on a page."""
+        b, source = self.new[j], self.names.rename(self.old_text[a.start:a.end])
+        text, weight = ' '.join(self.old_text[c.start:c.end] for c in gone), sum(weigh(self.old_text[c.start:c.end]) for c in gone)
+        if rows <= table.TALL and not table.BREAKS.match(self.old_text, a.start) and not table.BREAKS.match(self.new_text, b.start):
+            pieces = [Piece(b.start, ('\\TCtables ',)), Piece(b.end, (f'\\TCunder{{{unlabelled(source)}}}',))]
+        else:
+            k = next((k for k in range(j + 1, len(self.new)) if self.allowed[k] and not self.floats[1][k]), None)
+            pieces = [Piece(self.new[k].start if k is not None else self.new[-1].end, tuple(f'\\par\\noindent {x}\\par ' for x in deleted_table(source)))]
+        self.out.append(Edit('del', pieces, weight, gone=text, table=b.start))
+
     def addition(self, come: list[int]) -> None:
         text, new, out, missing = self.new_text, self.new, self.out, self.missing
         run: list[int] = []
@@ -562,6 +679,11 @@ class Marker:
                 close()
             if a.kind in INLINE:
                 run.append(j)
+            elif a.kind == 'table':
+                top = table.body(text, a.start)
+                missing.append(Missing('add', text[a.start:top], 0, a.start))
+                for row in table.grid(text, top, a.inner[-1].start):
+                    self.added(row.cells, a.start)
             elif a.kind in ('display', 'block'):
                 # Code, whose key has its \\end{...}: some packages take nothing after that in its line, or drop it.
                 code = a.kind == 'block' and a.key.endswith(text[text.rfind('\\end{', a.start, a.end):a.end])
@@ -603,9 +725,11 @@ class Marker:
                         items.add(position)
                 item = False
                 fresh = False
-            elif a.kind == 'display':
+            elif a.kind in ('display', 'table'):
                 item = False
-                parts.append(('display', self.names.rename(raw), a.weight, False))
+                parts.append((a.kind, self.names.rename(raw), a.weight, False))
+                if a.kind == 'table':
+                    missing.append(Missing('del', raw[:table.body(raw, 0)], 0, here))
             elif a.kind == 'block':
                 missing.append(Missing('del', raw, a.weight, here))
             else:
@@ -625,8 +749,8 @@ class Marker:
         if 0 in items and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
             for n, (kind, body, weight, _) in enumerate(parts):
                 lead = '\\item[] ' if n in items else '\\par '
-                texts = deleted_display(body) if kind == 'display' else (struck(body), bare(body))
-                out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=bare(body)))
+                texts = {'display': deleted_display, 'table': deleted_table}[kind](body) if kind in ('display', 'table') else (struck(body), bare(body))
+                out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=in_words(kind, body)))
             return
         if len(parts) == 1 and parts[0][0] == 'text' and not (parts[0][3] and gone[0] > 0 and old[gone[0]].par):
             spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
@@ -639,18 +763,22 @@ class Marker:
                 return
         # What stood in the title goes below it.
         title = gone[0] <= self.front and old[gone[0]].flow == 'arg'
-        j = next((j for j in range(max(seen, self.behind if title else -1) + 1, len(new)) if self.allowed[j]), None)
+        # Text of the paragraphs goes behind a float: with much of it the float is higher than any page.
+        loose = not all(self.floats[0][i] for i in gone if old[i].weight)
+        j = next((j for j in range(max(seen, self.behind if title else -1) + 1, len(new)) if self.allowed[j] and not (loose and self.floats[1][j])), None)
         at = new[j].start if j is not None else new[-1].end
         for n, (kind, body, weight, starts) in enumerate(parts):
             shut = '\\par ' if n + 1 == len(parts) or parts[n + 1][3] or kind == 'heading' else ' '
             if kind == 'display':
                 shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
                 levels = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
+            elif kind == 'table':
+                levels = [f'\\par\\noindent {x}\\par ' for x in deleted_table(body)]
             elif kind == 'heading':
                 levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\color{{tcdel}}{bare(body)}')]
             else:
                 levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (struck(body), f'{{\\color{{tcdel}}{bare(body)}}}')]
-            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=bare(body)))
+            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=in_words(kind, body)))
 
 
 def struck(body: str) -> str:
@@ -668,6 +796,28 @@ def deleted_display(source: str) -> tuple[str, str]:
     shown = re.sub(r'\n\s*(?=\n)', '', shown)
     box = one_box(shown)
     return f'\\[\\TCblock{{{box}}}\\]' if box and rows(box) <= TALL else shown, shown
+
+
+FLOAT = re.compile(r'\\(begin|end)\{\w*(?:figure|table|algorithm|listing)\*?\}')
+MANY = 8  # changed cells of a table; with more the list gives only their number
+LONG = 40  # letters in a cell; with more in the old and the new one, its words are marked
+
+
+def unlabelled(source: str) -> str:
+    return re.sub(r'\\label\s*\{[^{}]*\}', '', without_comments(source))
+
+
+def in_words(kind: str, body: str) -> str:
+    """A deleted part as the list tells it: a table by what its cells print."""
+    if kind != 'table':
+        return bare(body)
+    return ' '.join(body[c.start:c.end] for row in table.grid(body, table.body(body, 0), body.rindex('\\end')) for c in row.cells if c.key)
+
+
+def deleted_table(source: str) -> tuple[str, str]:
+    """A deleted table: crossed out, and in colour only."""
+    plain_one = f'\\TColdplain{{{unlabelled(source)}}}'
+    return (plain_one if table.BREAKS.match(source) else f'\\TColdtable{{{unlabelled(source)}}}'), plain_one
 
 
 def lost(a: Atom) -> int:
@@ -694,6 +844,16 @@ def places_for_text(new: list[Atom]) -> list[bool]:
             inside = a.key if a.key[7:].split('}')[0].rstrip('*') in LIST_ENV else ''
         elif a.key.startswith(('\\item', '\\bibitem')):
             inside = ''
+    return out
+
+
+def in_floats(atoms: list[Atom]) -> list[bool]:
+    """For each atom, whether it is inside a figure, a table or the like."""
+    out, depth = [], 0
+    for a in atoms:
+        out.append(depth > 0)
+        if m := FLOAT.match(a.key):
+            depth = max(0, depth + (1 if m[1] == 'begin' else -1))
     return out
 
 

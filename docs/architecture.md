@@ -22,11 +22,11 @@ temporary folder.
 
 | step | module | runs TeX |
 |---|---|---|
-| Put the inputs of each version in place, in a new work folder, and compile the new one clean | `pipeline.py`, `tex.py` | yes |
+| Put the files of each version in their places, in a new work folder, and compile the new one clean | `pipeline.py`, `files.py`, `tex.py` | yes |
 | Compile the old version for the numbers and the words it printed | `tex.py`, `old_aux()` | yes |
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
-| Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part | no |
+| Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part and `table.py` for a table | no |
 | Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py` | no |
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
 | Compare the pages with those of the new version, find the page of each change, write the list of changes, and run the last passes | `report.py`, with `check.py` and `pdf.py` | yes |
@@ -76,6 +76,42 @@ said so (`report.finish()`).
 An `\item` is in `missing` only when its text carries no mark. An argument of `\begin{...}` that is not text, such as a
 width or a placement, and an overlay of `beamer` are left out of the key of their atom, so that the text around them is
 paired as if nothing had changed there; when they differ in a pair, both forms are listed (`Marker.arguments()`).
+
+**A document in several files** is joined into one source first, and each place keeps its file and line for the list
+(`files.py`). Which line reads which file is not guessed from the source. TeX says it in the first run of each version, which
+begins with a few hooks of LaTeX (`files.WATCH`). The command at that line that names the file is replaced by the text of the
+file: `\input`, `\include`, a macro of the document, or a command of a package such as `\subfile`. So an `\input` in `\verb` or in
+a branch that is not taken stays as it is, and so does a chapter that `\includeonly` leaves out. TeX does not say where a file ends
+before its last line; `\endinput` is looked for in the text (`files.body()`). The joined source has to print the
+same letters in the same sizes and colours, with no more errors, and to read the same other files (`pipeline.same()`). If it does not,
+each file that a package reads gets a group and its own folder around it; if that fails too, only what LaTeX itself reads goes in, or
+nothing. Both versions are joined in the same way, and a file that stays out of one stays out of the other, since it would be new or
+deleted text there otherwise. A message names the `.tex` files that TeX opened, that stay out, and that changed. When TeX stops at
+an error in the old version, nothing is known of what comes after it, and the files are put together by their names (`files.guess()`).
+
+Each version runs in its own folder, writes to its own work folder, and does not look into those of the other. A chapter that only one
+version has, or a file that a document writes for itself, was taken from the other version before (review of 2026-12-28). Two old
+versions are lent the files of the new one: a main file that was put away without any of its chapters, and one at which TeX stops
+without them, such as a revision in git without a style that git does not follow. A message names what was taken. Pictures that
+only the old version has are copied to `gone/` in the work folder, since an old table that is printed again can hold them.
+
+**A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
+environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their
+columns, and says whether the new table has a place for what the old one had. If so, the old value of a cell stands small above
+the new one, a deleted row stands between the new ones, on its side of a line such as `\midrule`, and the table is no wider than the
+wider of its two versions; a cell of `dcolumn` can be, since the two values are one box there. Of a cell with more words the
+changed ones are stacked in the same way (`\TCswap`), and stand side by side in a column that sets paragraphs. If the new table has
+no place, it has its changes in colour and the old one stands below it, crossed out, or in a paragraph of its own when the two are
+too tall for a page or go over pages. This is so when a column is gone, when more than a third of the rows were replaced by others,
+when the old values would make a table higher than a page, and when a deleted row would move what is set by the number of a row, as
+`row{5}={yellow}` of `tabularray` and `\multirow` are. How many cells changed does not matter. The list has one entry for a table
+that stands below, and one with the number of cells for a table with more than eight changed ones. What changed around the cells of a row that stayed, as a colour or the number of columns that a cell
+takes, is in `missing`. Old cells and old tables give the counters back as they found them (`\TC@hold` in `marks.py`).
+
+**Marks leave a line its breaks.** The line through deleted words is drawn by `\ULset` of `ulem`, since a class can make a box of
+`\sout`. A paragraph gets more stretch, which TeX uses only where it finds no other way to set it. A deleted displayed formula that is
+wider than the line is set as a paragraph, and made smaller only when it has no place to break. The heads and feet of pages print
+the new title alone: with both, one change would stand on every page and be wider than some.
 
 ## What the reader knows
 
@@ -193,7 +229,7 @@ which is not tracked.
 ## Checking a change
 
 ```bash
-python3 -m unittest discover -s tests        # the build tests need pdflatex, latexpand, mutool
+python3 -m unittest discover -s tests        # the build tests need pdflatex, mutool
 python3 tests/made.py 40                     # forty made-up papers through the whole tool
 uvx ruff check . && uvx mypy                 # settings in pyproject.toml; both are to end without a finding
 ```

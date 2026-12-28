@@ -8,7 +8,7 @@ the letters of the words in which the two sources differ, to see whether too muc
 
 A formula of a paper in two columns can run off the page without any mark; its words are then not found, marked or not.
 
-Needs pdflatex, or the engine that is named, latexpand and mutool.
+Needs pdflatex, or the engine that is named, and mutool.
 """
 from __future__ import annotations
 

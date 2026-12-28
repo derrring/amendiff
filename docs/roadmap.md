@@ -14,15 +14,31 @@ not look at the page, and every version had been improved against that count.
    `\section` that became `\subsection`. Now what the text cannot show is listed, and the words that differ between the PDFs
    of the two versions are reported (decided 2026-12-28, after a look at the whole tool).
 3. **Marks that a line can be broken in**: done. A citation with many authors and a long formula in a line were one box each
-   inside `ulem`, and ran off the page. 28 of the 71 papers had text off the page, and 13 have it now.
-4. **Tables that their marks do not make wider** (§ *Comparison*), with numbers compared whole.
-5. **Tests of the command line, and a run of all tests on Linux** for each push.
-6. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
+   inside `ulem`, and ran off the page. 28 of the 71 papers had text off the page, and 3 have it now.
+4. **Tables that their marks do not make wider**, with numbers compared whole: done. The old value stands above the new one,
+   however many cells changed. The old table stands by itself only where the new one has no place for what is gone.
+5. **Documents in several files**: done. Chapters read by `subfiles`, or by a macro of the document, were not compared and
+   gave "0 marks" with a message to check the words by eye; `\InputIfFileExists` was not followed and said nothing. The list
+   gives the file and the line of each change. A first form guessed from the source which command reads which file. A review
+   made up projects on which it was wrong or did not end, so TeX is asked now (2026-12-28).
+6. **Pictures and the bibliography.** A picture whose file changed under the same name is noticed by nothing: 103 pictures in
+   9 of the 71 papers, and the 60 of them that are PDF files look different (compared on 2026-12-28). The entries of the
+   `.bbl` files are compared as text and marked; the references changed in 38 papers.
+7. **Algorithms**, marked in their lines as text is: they changed in 14 papers. A deleted line takes no number, so that "line 5"
+   still leads to its line; `\item[]` does this in `algorithmic` and `algpseudocode`, and a local `\let\nl\relax` in `algorithm2e`
+   (tried by hand on 2026-12-28). Where a block such as `\If` came or went, the old algorithm stands below the new one.
+8. **TikZ and other pictures, old and new side by side** at the end of the document, with a word at their place. No colour of ours goes
+   into a picture, which has its own. The old picture could be cut out of the PDF of the old version, since its styles and data may be
+   gone from the new one. This was not tried: it fails if the place of a picture cannot be found on the page.
+9. **Tests of the command line, and a run of all tests on Linux** for each push.
+10. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
    up when it is met in use.
-7. **CTAN** (§ *Packaging*), after the use on our own documents.
+11. **CTAN** (§ *Packaging*), after the use on our own documents.
 
-Later, in this order: facts from one compile and the user's own macros, bibliography and figures that changed, moved text. The first changes what the reader knows about a document, and the others are easier to
-build on it.
+Later, in this order: facts from one compile and the user's own macros, moved text. The first changes what the reader knows
+about a document, and the other is easier to build on it. The comparison stays in Python, since TeX forgets blanks, comments
+and places when it reads a source. For facts that only TeX has, as the arguments of a command or the place of a picture on its page,
+the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anything, since only LuaLaTeX has it (decided 2026-12-28).
 
 ## Open work on what exists
 
@@ -47,18 +63,25 @@ build on it.
   `changes.md`. With the list in a file that `\AtEndDocument` reads, the place of the end would not matter.
 - **Addresses in the title block can be printed without the colour of their mark**, as in 2603.01555, 2603.04724 and
   2603.05271, where the class sets them from its own store. The list has them.
-- **A table that its marks make wider than the page runs off it.** A changed cell holds the old and the new number. In
-  2603.02474 five columns of a table are not on the page (seen on the page, 2026-12-27). It is reported.
+- **One file that cannot be put in its place keeps all of them out**, but for those that LaTeX itself reads: a chapter read by a macro
+  with an optional argument is one (review of 2026-12-28). The message names the files. The first page that prints something else
+  could tell which file it is.
+- **An added passage that goes from one file into the next** is one entry of the list, under the first file (same review).
+- **A number that changed in the PDF alone is not reported.** `check.silent()` compares words. A table of data that `filecontents`
+  writes, with 0.12 that became 0.77, is one case (same review).
+- **`\input{gen}` of a file that `filecontents` wrote** is refused, and `\input{gen.tex}` works: TeX does not add the ending in the
+  folder where it writes (same review).
+- **A word directly after `\\`, as in `\\Old line`, is read as a command** by the count of the words, which then reports words that are
+  marked (same review).
 - **An added command that sets something for the rest of the text loses its effect** when `HIDDEN` in `reader.py` does not
   name it, since the mark puts it in a group. With `\crefalias{section}{appendix}` added, the marked file prints
   "Section A" where the new version prints "Appendix A" (2603.01367, 2026-12-27). It is reported. The kind of a
   reference is the first field of its `@cref` entry.
 - **Some environments for code are read as text**, and the marks are printed as code: those that a package of the author
-  defines, and those that a document defines with `\newenvironment` around `Verbatim` or `verbatim` (seen on 2026-12-27).
-  `CODE_ENV` and `CODE_DEFINED` in `reader.py`.
+  defines, and those whose definition calls the environment around it by `\csname` (seen on 2026-12-27). `CODE_ENV`,
+  `CODE_DEFINED` and `BEGINS_CODE` in `reader.py`.
 - **A changed short title is neither marked nor listed**: the option of `\title[...]{...}`, or `\runtitle`, in six papers of
   the evaluation (found by the check of the source, 2026-12-28).
-- **A running head with both titles is wider than the page**, on 26 pages of 2603.03245 (2026-12-28).
 - **The engine is not known when a class wants LuaLaTeX and there is no `.log` file beside the document.** pdfLaTeX is taken,
   and the message that follows does not name `--engine` (2026-12-28).
 - **Many separate faults take long.** Each one is sifted by itself, and only the number of edits bounds the trials. A
@@ -81,8 +104,10 @@ build on it.
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
   environment, graphics file, `algorithmic` block or TikZ picture is listed or coloured whole.
-- **Decimals are split at the point.** 0.8512 that became 0.8612 prints as "0. 85128612" and is listed as "8512" changed
-  to "8612". `WORD` in `reader.py` (review of 2026-12-28).
+- **Tables, less common cases** (review of 2026-12-28). In `threeparttable` an old table that should stand below does not compile and is
+  only listed. `TALL` in `table.py` counts rows and not their height, so that two tables of 14 rows in large type can run off the page. A column that
+  numbers its rows by a counter counts a deleted row too. The caption of an old `longtable` prints the number of the next table.
+  The note of a deleted row of a `longtable` prints in black.
 - **Text that runs over the other column is not reported.** `Page.holds()` knows the edge of the paper only. The overfull
   lines in the logs of the two versions show it (review of 2026-12-28).
 - **No test sees a wrong old number.** With the prefix `TCold:` taken out, deleted references print the new number, and
@@ -123,8 +148,6 @@ Open: whether the repair can act on what the check of the pages finds, as it doe
 A version is a file, or a revision and a file in it (`git.py`), which is written to a temporary folder with all files of
 that revision. The comparison itself takes two strings, so other inputs are a matter of what comes before it.
 
-- **Documents in several files, reported by file.** The list of changes gives a page and a section today. With a map
-  from the flattened source back to file and line it could give those too. "Latexdiff with subfiles" has 25 votes.
 - **Changed figures.** A graphics file that kept its name and changed its content is not noticed. Comparing the bytes of
   the two files finds it, and the figure then gets a frame in the colour of an addition.
 - **Bibliography.** The `.bbl` files of the two versions can be compared like any other text. "latexdiff doesn't mark
@@ -147,14 +170,6 @@ star first, and their definition does not say. The macros of a document were not
 
 ### Comparison
 
-- **Tables.** A table is compared cell by cell in reading order, and a changed cell holds the old and the new value side by
-  side. In the 71 papers 123 of 236 tables have marks, and 732 of their 5,246 changed cells hold both. Decided on 2026-12-28,
-  on sample pages: rows and columns are paired first, and no mark makes a table wider. With the same columns and few changed
-  cells, the old value stands small above the new one, and a deleted row stays a row. Otherwise the new table has its changes
-  in colour, and the old one stands below it, whole and crossed out like a deleted formula. The limit between the two, a third
-  of the cells at first, has to be tried on these tables, and so has the height, which grows. A table is a grid, as a formula
-  in several lines is, so the two can share one comparison by rows and cells. In the latexdiff issue list "error with booktabs" (#111) has the most
-  reactions, 11, and "Table layout breaks when removing a row" (#5) has 16 comments (read on 2026-12-26).
 - **Moved text.** A paragraph that moved is shown as deleted in one place and added in another. Pairing a deleted block
   with an added one that reads the same gives a third kind of edit, with its own colour and a pointer to the other
   place. latexdiff issues #162 and #259 ask for it.
@@ -216,8 +231,7 @@ The examples are our own, since the papers of the evaluation belong to their aut
 one of slides, one with code and one in Chinese. Each runs as a test, so that the manual shows what the tool does.
 
 TeX Live provides Perl and texlua, on Windows too. For Python its page says that it is up to the users to install
-what is needed, so on Windows amentex needs a Python that the user installed. `latexpand`, which amentex calls, is a
-Perl script of TeX Live.
+what is needed, so on Windows amentex needs a Python that the user installed.
 
 Two packages of TeX Live 2026 show how a Python tool of several files is laid out there. `scripts/minted/` holds
 `latexminted.py` and the wheels that it puts on its path; `scripts/pythontex/` holds modules named with the prefix,

@@ -16,6 +16,7 @@ from textwrap import dedent
 from . import pdf
 from .check import printed, references, said, silent
 from .engine import CALL, Edit, Missing, Names, blocks
+from .files import Flat
 from .reader import (
     COMMENT,
     HEADING,
@@ -63,6 +64,7 @@ class Quotes:
     """Short extracts of deleted and added text, with the numbers that references had or have."""
 
     def __init__(self, d: Path, new_text: str) -> None:
+        self.new_text = new_text
         self.known = {kind: Names((d / name).read_text(errors='replace') if (d / name).exists() else '', '').known for kind, name in (('del', 'before.aux'), ('add', 'clean.aux'))}
 
     def number(self, kind: str, key: str, cite: bool = False) -> str:
@@ -82,13 +84,22 @@ class Quotes:
         found = [n for k in re.findall(r'\\label\{([^}]*)\}', raw) if (n := self.number(kind, k)) != '?']
         return f'formula ({found[0]})' if found else 'formula'
 
+    def table(self, at: int) -> str:
+        """The table at a place of the new source, with its number when the float around it has a caption and a label."""
+        for m in reversed([*re.finditer(r'\\begin\{(\w*(?:tab|tbl)\w*)\*?\}', self.new_text[:at + 40])]):
+            stop = self.new_text.find(f'\\end{{{m[1]}', m.start())
+            inside = self.new_text[m.start():stop] if stop > at else ''
+            if len(re.findall(r'\\caption(?![a-z]|\[\])', inside)) == 1 and (found := [n for k in re.findall(r'\\label\{([^}]*)\}', inside) if (n := self.number('add', k)) != '?']):
+                return f'Table {found[0]}'
+        return 'a table'
+
     def text(self, kind: str, source: str, most: int = 9) -> str:
         """The beginning of a passage: its words, its short formulas and its references."""
         reader = Reader(source)
         reader.read(0, len(source), 0, 'arg')
         out = ''
         end, count = -1, 0
-        for a in reader.atoms:
+        for a in (y for x in reader.atoms for y in x.inner or (x,)):
             if a.kind not in INLINE and a.kind != 'display':
                 continue
             raw = source[a.start:a.end]
@@ -108,7 +119,7 @@ class Quotes:
         return ' '.join(out.split())
 
 
-Entry = tuple[str, str, list[tuple[str, str]]]  # where; the page in the marked file if another, or the kind of block; what changed
+Entry = tuple[str, str, list[tuple[str, str]], str]  # where; the page in the marked file if another, or the kind of block; what changed; its file and line
 COMMAND = re.compile('\ue000([^\ue001]*)\ue001')  # a command of the document in an extract, between two characters that no text has
 LONG = 60  # letters of a command of the document that the list prints; a longer one can hold a whole figure
 TRIALS = 12  # how often the list is compiled at most; the last time with words only
@@ -146,7 +157,7 @@ def in_lines(old: str, new: str) -> list[tuple[str, str]]:
     return [(kind, x) for op, i, j, p, q in match.get_opcodes() if op != 'equal' for kind, xs in (('del', a[i:j]), ('add', b[p:q])) for x in xs if x]
 
 
-def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path) -> tuple[list[Entry], list[Entry]]:
+def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, flat: Flat | None) -> tuple[list[Entry], list[Entry]]:
     """One entry for each changed paragraph, and one for each place with a change that is shown as source: one that the text
     does not mark, or of which it marks only that the whole block changed."""
     new, begin = read(new_text)
@@ -175,30 +186,46 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path) -
         here = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
         return ', '.join(x for x in (f'p. {here}' if here else 'title' if at < front else '', parts[k][1] if k >= 0 else '') if x)
 
-    # What was deleted before a paragraph is an entry of its own.
-    groups: dict[tuple[int, bool], list[Edit]] = {}
+    def line(at: int) -> str:
+        """The file and the line, in a document that is in several files."""
+        return flat.place(at + len(new_text[at:]) - len(new_text[at:].lstrip())) if flat and len(flat.files) > 1 else ''
+
+    # What was deleted before a paragraph is an entry of its own, and so is each file of a paragraph that is in several.
+    groups: dict[tuple[int, bool, str], list[Edit]] = {}
     for e in sorted((e for e in marks if e.shown), key=lambda e: e.at):
         at = e.at
         k = bisect_left(starts, at)
         alone = e.kind == 'del' and k < len(starts) and starts[k] == at
-        groups.setdefault((k if alone else bisect_right(starts, at), not alone), []).append(e)
+        groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0]), []).append(e)
     out: list[Entry] = []
+    told: set[int] = set()  # the tables that have their entry
+    old = {e.table: 'changed in many places' + ('; its old form follows it' if e.shown else '') for e in marks if e.kind == 'del'}
+    old |= {at: f'changed in {n} cells' for at, n in Counter(e.table for e in marks if e.kind == 'cell').items()}
     source = [(x.at, x.kind, x.text) for x in missing] + [(e.at, k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
     for group in groups.values():
         at = group[0].at
         items: list[tuple[str, str]] = []
-        for e in group:
+        for before, e in zip([group[0], *group], group):
+            if e.table >= 0:
+                if e.table not in told:
+                    told.add(e.table)
+                    items.append(('note', f'{quotes.table(e.table)} {old.get(e.table, "is new")}'))
+                continue
+            if items and ('cell' in (before.kind, e.kind) or (before.kind, e.kind) == ('del', 'add') and '\\\\' in new_text[before.at:e.at]):
+                items.append(('', ''))  # two cells, or a row that went and another one that came
             if e.kind == 'change':
                 items.append(('formula', quotes.formula('add', new_text[e.at:e.pieces[-1].at])))
                 for step in dict.fromkeys(e.steps):
                     items += [(kind, f'${" ".join(without_comments(s).split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
+            elif e.kind == 'cell' and (both := [(kind, q) for kind, s in (('del', e.gone), ('add', e.come)) if (q := quotes.text(kind, s))]):
+                items += both
             elif q := quotes.text(e.kind, e.gone or e.come):
                 items.append((e.kind, q))
             else:
                 source.append((e.at, e.kind, e.gone or e.come))
         if items:
             there, place = page('marked', group[0].lines[0][0], at < front), where(at)
-            out.append((place, there if place.split(',')[0] != f'p. {there}' else '', items))
+            out.append((place, there if place.split(',')[0] != f'p. {there}' else '', items, line(at)))
     changed: list[Entry] = []
     for at, found in groupby(sorted(source, key=lambda x: (x[0], x[1] == 'add')), key=lambda x: x[0]):
         # Each block stands by itself, under the name of its environment; the rest of a place goes together.
@@ -209,10 +236,10 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path) -
         for name, texts in parts_of.items():
             lines = in_lines(texts[0][1], texts[1][1]) if name and [kind for kind, _ in texts] == ['del', 'add'] else []
             items = lines or [(kind, s if len(s) <= 90 else s[:90] + ' ...') for kind, s in ((kind, ' '.join(s.split())) for kind, s in texts)]
-            if changed and not name and changed[-1][:2] == (where(at), ''):
+            if changed and not name and changed[-1][:2] == (where(at), '') and changed[-1][3] == line(at):
                 changed[-1][2].extend(items)
             elif items:
-                changed.append((where(at), name, items))
+                changed.append((where(at), name, items, line(at)))
     return out, changed
 
 
@@ -223,18 +250,18 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
     source, 2 with words only."""
     word, sign = {'del': 'deleted', 'add': 'added'}, {'del': '-', 'add': '+'}
     text, tex = ['# Changes', ''], ['', f'\\clearpage\\par{LIST_HEAD}\\par\\medskip', '{\\small\\raggedright']
-    for where, page, items in found:
+    for where, page, items, line in found:
         said: list[str] = []
         for (kind, q), (before, p) in zip(items, [('', ''), *items]):
             if (before, kind) == ('del', 'add'):
                 said[-1] = f'"{p}" changed to "{q}"'
-            else:
-                said.append(f'{q}:' if kind == 'formula' else f'{word[kind]} "{q}"')
-        text.append('- ' + (f'{where}: ' if where else '') + COMMAND.sub(r'\1', '; '.join(said).replace(':;', ':')))
+            elif kind:
+                said.append(f'{q}:' if kind == 'formula' else q if kind == 'note' else f'{word[kind]} "{q}"')
+        text.append('- ' + (f'{there}: ' if (there := ', '.join(x for x in (where, line) if x)) else '') + COMMAND.sub(r'\1', '; '.join(said).replace(':;', ':')))
         if level[len(tex)] > 1:
             items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', re.sub(r'\$[^$]*\$', 'formula', q))) for kind, q in items]
             where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
-        line = ' '.join(q if kind == 'formula' else shown(kind, q, level[len(tex)] > 0) for kind, q in items)
+        line = ' '.join(q if kind in ('formula', 'note') else shown(kind, q, level[len(tex)] > 0) for kind, q in items if kind)
         place = where + (f' (here p. {page})' if page else '')
         tex.append(f'\\noindent {f"{place}: " if place else ""}{line}\\par')
     if source:
@@ -242,8 +269,8 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
         text += ['', f'## {title}', '']
         rule = '\\medskip\\noindent\\rule{\\linewidth}{.4pt}\\par\\nobreak' if found else ''
         below = [f'{rule}\\medskip\\noindent{{\\bfseries {title}}}\\par\\nobreak']
-        for where, name, items in source:
-            text += [f'- {", ".join(x for x in (where, name) if x) or "in the source"}:', '', '  ````diff', *(f'  {sign[kind]} {s}' for kind, s in items), '  ````', '']
+        for where, name, items, line in source:
+            text += [f'- {", ".join(x for x in (where, line, name) if x) or "in the source"}:', '', '  ````diff', *(f'  {sign[kind]} {s}' for kind, s in items), '  ````', '']
             if level[len(tex) + len(below)]:
                 items = [(kind, s.encode('ascii', 'replace').decode()) for kind, s in items]
                 where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
@@ -281,7 +308,7 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool) -> tuple[list[Error], list[str], list[str]]:
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool, flat: Flat | None = None) -> tuple[list[Error], list[str], list[str]]:
     """The last runs: the page numbers, the list, and the marked file with the list at its end. The errors that are left,
     what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
@@ -293,7 +320,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := tex.run('marked', synctex=True):
         return found, [], []
-    listed, before = entries(new, marks, missing, d), labels(d / 'marked.aux')
+    listed, before = entries(new, marks, missing, d, flat), labels(d / 'marked.aux')
     length = count(d / 'marked.log')
     try:
         clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')

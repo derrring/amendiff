@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from amentex.files import rough
 from amentex.reader import Failure, without_comments
-from amentex.tex import flatten
 
 DATA = ROOT / 'data'
 
@@ -43,7 +43,7 @@ def main_file(folder: Path) -> Path:
         text = without_comments(t.read_text(errors='replace'))
         if re.search(r'\\documentclass', text) and re.search(r'\\begin\s*\{document\}', text):
             try:
-                size = len(flatten(t))
+                size = len(rough(t))
             except Failure:
                 continue
             if best is None or size > best[0]:
@@ -65,7 +65,7 @@ def sources(paper: str, work: Path) -> tuple[Path, Path]:
     old, new = main_file(work / 'old'), main_file(work / 'new')
 
     def stripped(p: Path) -> str:
-        return ' '.join(without_comments(flatten(p).decode(errors='replace')).split())
+        return ' '.join(without_comments(rough(p)).split())
 
     if stripped(old) == stripped(new):
         raise ValueError('source unchanged')

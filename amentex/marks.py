@@ -25,13 +25,14 @@ from __future__ import annotations
 import re
 
 MARKS = r'''\makeatletter
-\@ifpackageloaded{xcolor}{}{\RequirePackage{xcolor}}
+\@ifpackageloaded{xcolor}{}{\RequirePackage{xcolor}}\@ifpackageloaded{graphicx}{}{\RequirePackage{graphicx}}
 \@ifpackageloaded{ulem}{\normalem}{\RequirePackage[normalem]{ulem}}
 \definecolor{tcadd}{RGB}{38,96,164}\definecolor{tcdel}{RGB}{176,58,72}\colorlet{TCADD}{tcadd}\colorlet{TCDEL}{tcdel}
 \ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\ifdefined\pdfliteral\def\TC@pdf#1{\pdfliteral{#1}}\else\def\TC@pdf#1{\special{pdf:content #1}}\fi\fi
 \newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
 \newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple{2.4\p@}}\ULon}
-\newcommand{\TC@struck}{\sout}
+\newcommand{\TC@struck}{\bgroup\ULdepth=-.55ex \ULset}
+\newcommand{\TC@fit}{\ifdim\wd\z@>\linewidth\setbox\z@\hbox{\resizebox{\linewidth}{!}{\box\z@}}\fi}
 \newsavebox{\TC@held}
 \let\TC@notes\@empty
 \def\TC@later#1#{\TC@keep{#1}}
@@ -42,13 +43,24 @@ MARKS = r'''\makeatletter
 \@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[3]{{\color{#1}#2{#3}}}}{}
 \def\TC@plainlink{\begingroup\let\Hy@endcolorlink\endgroup}
 \def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
-\AtBeginDocument{\ifdim\emergencystretch<3em\emergencystretch3em\fi}
+\AtBeginDocument{\ifdim\emergencystretch<.5\hsize\emergencystretch.5\hsize\fi}
+\ifdefined\AddToHook\AddToHook{build/page/reset}{\let\TCdel\@gobble\let\TCdelbox\@gobble}\fi
 \AtBeginDocument{\ifdefined\Hy@colorlink\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup
 \let\TC@link\Hy@colorlink\let\Hy@colorlink\TC@colorlink\fi}
 \protected\long\def\TCadd#1{\ifvmode\leavevmode\fi{\color{tcadd}\TC@wavy{#1}}}
 \protected\long\def\TCdel#1{\ifvmode\leavevmode\fi{\color{tcdel}\TC@struck{#1}}}
-\protected\long\def\TCaddbox#1{\ifvmode\leavevmode\fi\TC@boxed{tcadd}\TC@wavy{#1}}
-\protected\long\def\TCdelbox#1{\ifvmode\leavevmode\fi\TC@boxed{tcdel}\TC@struck{#1}}
+\newcommand{\TC@math}[1]{\ifnum\mathcode`\.="8000 \mathcode`\.="13A \fi\ifnum\mathcode`\,="8000 \mathcode`\,="613B \fi$#1$}
+\newcommand{\TC@hold}{\begingroup\def\@elt##1{\global\csname c@##1\endcsname\the\csname c@##1\endcsname\relax}\xdef\TC@counts{\expandafter\@gobbletwo\cl@@ckpt}\endgroup}
+\protected\long\def\TCaddbox#1{\ifvmode\leavevmode\fi\ifmmode\TC@boxed{tcadd}\TC@wavy{\TC@math{#1}}\else\TC@boxed{tcadd}\TC@wavy{#1}\fi}
+\protected\long\def\TCdelbox#1{\ifvmode\leavevmode\fi\TC@hold\ifmmode\TC@boxed{tcdel}\TC@struck{\TC@math{#1}}\else\TC@boxed{tcdel}\TC@struck{#1}\fi\TC@counts}
+\protected\long\def\TCcell#1#2{\ifmmode\TC@over{\TCdelbox{\TC@math{#1}}}{\TCaddbox{\TC@math{#2}}}\else\TCswap{\TCdelbox{#1} }{\TCaddbox{#2}}\fi}
+\protected\long\def\TCswap#1#2{\ifhmode\ifinner\TC@over{#1}{#2}\else#1#2\fi\else#1#2\fi}
+\newcommand{\TC@over}[2]{\setbox\z@\hbox{#2}\setbox\tw@\hbox{\scriptsize#1\unskip}\@tempdima\wd\ifdim\wd\tw@>\wd\z@\tw@\else\z@\fi
+\vbox{\kern2.5\p@\offinterlineskip\hbox to\@tempdima{\hfil\box\tw@}\kern1.2\p@\hbox to\@tempdima{\hfil\box\z@}}}
+\protected\long\def\TColdplain#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}#1\TC@counts}}
+\protected\long\def\TColdtable#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\setbox\z@\hbox{#1}\TC@fit\TC@line\box\z@\TC@counts}}
+\protected\def\TCtables{\ifvmode\leavevmode\fi\vtop\bgroup\hbox\bgroup}
+\protected\long\def\TCunder#1{\egroup\kern6\p@\hbox{\TColdtable{#1}}\egroup}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
@@ -64,7 +76,10 @@ ADDED, DELETED = ([int(x) for x in MARKS.partition(f'{{{name}}}{{RGB}}{{')[2].pa
 # own; there a deleted formula gets a flat line. Inside a formula \\TCcut and \\TCnew mark a part. The line under \\TCnew is
 # made of leaders, which TeX passes over when it sets the space between two symbols; a straight one would read as \\underline.
 FORMULA = r'''\makeatletter
-\protected\long\def\TCblock#1{{\setbox\z@\hbox{$\m@th\displaystyle#1$}\TC@deleted{\TC@line\box\z@}}}
+\newcommand{\TC@overfull}{\setbox\tw@\lastbox\ifvoid\tw@\else\setbox\tw@\hbox to\wd\tw@{\unhbox\tw@}\ifnum\badness>\@M\global\dimen@\maxdimen\fi\unskip\unpenalty\expandafter\TC@overfull\fi}
+\newcommand{\TC@broken}[1]{\setbox\tw@\vbox{\hsize\linewidth\@parboxrestore\rightskip\z@\@plus1fil\relax\hbadness\@M\hfuzz\maxdimen\hangindent2em\noindent$\m@th\displaystyle#1$\par}%
+\global\dimen@\z@\setbox\z@\copy\tw@\setbox\z@\vbox{\hbadness\@M\hfuzz\maxdimen\unvbox\z@\TC@overfull}\ifdim\dimen@>\z@\setbox\z@\hbox{$\m@th\displaystyle#1$}\TC@fit\else\setbox\z@\box\tw@\fi}
+\protected\long\def\TCblock#1{{\setbox\z@\hbox{$\m@th\displaystyle#1$}\ifdim\wd\z@>\linewidth\TC@broken{#1}\fi\TC@deleted{\TC@line\box\z@}}}
 \protected\long\def\TCcut#1{{\color{tcdel}\mathchoice{\TC@cut\displaystyle{#1}}{\TC@cut\textstyle{#1}}{\TC@cut\scriptstyle{#1}}{\TC@cut\scriptscriptstyle{#1}}}}
 \newcommand{\TC@cut}[2]{\setbox\z@\hbox{$\m@th#1#2$}\TC@line\box\z@\kern.8\p@}
 \protected\long\def\TCnew#1{\begingroup\color{tcadd}\mathchoice{\TC@under\displaystyle{#1}}{\TC@under\textstyle{#1}}{\TC@under\scriptstyle{#1}}{\TC@under\scriptscriptstyle{#1}}#1\endgroup}
