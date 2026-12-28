@@ -25,6 +25,25 @@ def texts(source: str) -> list[str]:
 
 
 class Reading(unittest.TestCase):
+    def test_braces_and_the_form_of_an_accent_make_no_other_word(self) -> None:
+        # {H}amiltonian that became Hamiltonian was marked, though both print the same.
+        for one, two in (('{H}amiltonian', 'Hamiltonian'), ('{PDE}s', 'PDEs'), ('Mac{K}ay', 'MacKay'), ('N{\\"{o}}tzli', 'N\\"otzli'), ('{\\O}rsted', '{\\O}rsted'), ('{B}\\"{a}cklund', 'B{\\"a}cklund')):
+            with self.subTest(one):
+                self.assertEqual(*([(a.kind, a.key) for a in atoms(f'The {x} here.')] for x in (one, two)))
+        self.assertEqual([a.key for a in atoms('{KdV} is')], ['{', 'KdV', '}', 'is'])
+
+    def test_a_switch_of_the_document_does_not_take_the_next_command(self) -> None:
+        # \\ifreport \\begin was read as one test, and the option of the float as words (2603.03498).
+        found = [a.key for a in atoms('\\ifreport\n\\begin{table}[ht!]\n\\fi\n\\ifx\\one\\two\n\\section{A}\n\\fi\n')]
+        self.assertEqual(found, ['\\ifreport', '\\begin{table}', '\\fi', '\\ifx\\one\\two', '\\section{', 'A', '}', '\\fi'])
+
+    def test_the_key_of_an_entry_can_stand_after_a_comment(self) -> None:
+        # The style of ACM writes it so, and BibTeX does where it breaks a line. The old entries went between label and key.
+        for source in ('\\bibitem[Abel et~al\\mbox{.}(2000)]%\n        {abel}\n', '\\bibitem{abel}\n', '\\bibitem [A]\n{ abel }\n', '\\bibitem[{A [b]}]{abel}\n'):
+            with self.subTest(source):
+                a = atoms(source + 'A paper.\n')[0]
+                self.assertEqual((a.key, a.end), ('\\bibitem{abel}', len(source) - 1))
+
     def test_bibitem_before_endbibitem_is_no_environment(self) -> None:
         # Some bibliography styles close every item with \endbibitem. Read as an environment, \bibitem lost its label and
         # key, and marks went into the label: 113 edits of arXiv 2603.02117 were given up.

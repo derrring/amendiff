@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import cached_property
@@ -19,8 +20,8 @@ from typing import NamedTuple
 from . import formula, table
 from .marks import MARKS, for_formulas
 from .reader import (
-    BODY,
     CJK_LINE,
+    ENTRY,
     HEADING,
     INLINE,
     LIST_ENV,
@@ -29,15 +30,18 @@ from .reader import (
     Atom,
     begin_document,
     group_end,
+    has_percent,
     past,
     plain,
     read,
     title_commands,
+    trimmed,
     weigh,
     without_comments,
 )
 
 Block = list[int]
+BIBLIOGRAPHY = re.compile(r'\\begin\s*\{thebibliography\}[\s\S]*?(?=\\end\s*\{thebibliography\})')
 
 
 def blocks(atoms: list[Atom]) -> list[Block]:
@@ -45,8 +49,8 @@ def blocks(atoms: list[Atom]) -> list[Block]:
     out: list[Block] = []
     fresh = True
     for i, a in enumerate(atoms):
-        alone = a.kind in ('display', 'block', 'table') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\includegraphics')) and not a.key.endswith('[')
-        if alone or fresh or a.par or a.kind == 'struct' and (HEADING.match(a.key) or a.key.startswith(('\\caption', '\\begin', '\\item'))):
+        alone = a.kind in ('display', 'block', 'table') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\includegraphics')) and not a.key.endswith('[')
+        if alone or fresh or a.par or a.kind == 'struct' and (HEADING.match(a.key) or a.key.startswith(('\\caption', '\\begin', '\\item', '\\bibitem'))):
             out.append([])
         out[-1].append(i)
         fresh = alone
@@ -71,6 +75,25 @@ def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None
             out += zip(A[x], B[y])
         i, j = x + 1, y + 1
     return out
+
+
+def same_order(old_text: str, new_text: str) -> str:
+    """The old source with the entries of its bibliography in the order of the new one, since an entry that only got another
+    number has not changed. One that is gone stays behind the one that it followed."""
+    def entries(text: str) -> Iterator[tuple[int, list[tuple[str, str]], int]]:
+        for m in BIBLIOGRAPHY.finditer(text):
+            begins = [x for x in ENTRY.finditer(text, m.start(), m.end()) if x[1]]
+            if begins:
+                yield begins[0].start(), [(x[1], text[x.start():y]) for x, y in zip(begins, [*(x.start() for x in begins[1:]), m.end()])], m.end()
+
+    rank = {key: k for k, key in enumerate(key for _, found, _ in entries(new_text) for key, _ in found)}
+    for start, found, end in reversed([*entries(old_text)]):
+        after, order = -1, []
+        for k, (key, text) in enumerate(found):
+            after = rank.get(key, after)
+            order.append((after, key not in rank, k, text))
+        old_text = old_text[:start] + ''.join(text for *_, text in sorted(order)) + old_text[end:]
+    return old_text
 
 
 def increasing(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -98,8 +121,12 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
     if len(P) * len(Q) > 1_500_000:
         return [(P[x] if x < len(P) else [], Q[x] if x < len(Q) else []) for x in range(max(len(P), len(Q)))]
 
+    keys = [{atoms[b[0]].key for b in part if atoms[b[0]].key.startswith('\\bibitem{')} for part, atoms in ((P, old), (Q, new))]
+
     def share(x: int, y: int) -> float:
         a, b = P[x], Q[y]
+        if (key := old[a[0]].key) in keys[1] or new[b[0]].key in keys[0]:  # an entry of the bibliography is itself, whatever it says
+            return 1000 if key == new[b[0]].key else 0
         ka, kb = old[a[0]].kind, new[b[0]].kind
         single = len(a) == 1 == len(b) and 'struct' in (ka, kb)
         if single or {'display', 'block', 'table'} & {ka, kb}:
@@ -111,7 +138,8 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
         if min(n, m) * 4 < max(n, m) and max(n, m) > 12:
             return 0
         both = sum((bags[0][x] & bags[1][y]).values())
-        return both if 2 * both >= .4 * (n + m) or ka == kb == 'block' else 0
+        # Two entries have much in common even so, as the name of a journal; one that only got another key has nearly all.
+        return both if 2 * both >= (.8 if key.startswith('\\bibitem') else .4) * (n + m) or ka == kb == 'block' else 0
 
     n, m = len(P), len(Q)
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
@@ -244,7 +272,7 @@ class Edit:
 @dataclass
 class Missing:
     """A change that no edit shows."""
-    kind: str
+    kind: str  # 'add', 'del', or 'note' when the text is not of the document but says what changed
     text: str
     weight: int
     at: int  # where it is, or would be, in the new source
@@ -340,10 +368,10 @@ def one_box(shown: str) -> str | None:
         if name in ('eqnarray', 'IEEEeqnarray'):
             # Three columns become two: the sign goes with what follows it.
             body = ''.join(row[0] + ''.join(c.rstrip('&') + ' ' if n == 0 and len(row) > 2 else c for n, c in enumerate(row[1:])) for row in (split_top(r, '&') for r in split_top(body, '\\\\')))
-        return f'\\begin{{{INNER[name]}}}{head}{body.strip()}\\end{{{INNER[name]}}}'
+        return f'\\begin{{{INNER[name]}}}{head}{trimmed(body)}\\end{{{INNER[name]}}}'
     if name not in (None, 'equation', 'displaymath', 'dmath', 'math'):
         return None
-    return re.sub(r'\\(begin|end)\{split\}', r'\\\1{aligned}', body).strip()
+    return trimmed(re.sub(r'\\(begin|end)\{split\}', r'\\\1{aligned}', body))
 
 
 TALL = 14  # a formula with more rows than this has to break across pages, so it is not put in a box
@@ -355,7 +383,7 @@ def rows(formula: str) -> int:
 
 # Packages that number a formula only when something refers to it; there a deleted reference must not count.
 REFERENCED_ONLY = re.compile(r'(?m)^[^%\n]*(?:\{autonum\}|showonlyrefs)')
-CALL = re.compile(r'\\((eq|[cC]|auto)?ref|[A-Za-z]*(?:ref|cite[A-Za-z]*))(\*?\s*(?:\[[^\]]*\]\s*)*)\{([^{}]*)\}')
+CALL = re.compile(r'\\(?!h(?:yper)?ref(?![A-Za-z]))((eq|[cC]|auto)?ref|[A-Za-z]*(?:ref|cite[A-Za-z]*))(\*?\s*(?:\[[^\]]*\]\s*)*)\{([^{}]*)\}')
 
 
 DEFINITION = re.compile(r'(?m)^[^%\n]*?(\\(?:(?:re|provide)?newcommand|providecommand|def|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?(\\(?:[A-Za-z]+|[^A-Za-z\s]))\}?)')
@@ -371,9 +399,8 @@ class Names:
     such as \\cref without its package, is replaced: by the number alone, or by \\cite."""
 
     def __init__(self, aux: str, new_text: str, old_text: str = '', undefined: frozenset[str] = frozenset()) -> None:
-        # What the old preamble defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
-        body = BODY.search(old_text)
-        unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text[:body.start(1)] if body else '')}
+        # What the old version defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
+        unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text)}
         self.unknown = re.compile(rf'(\\\\)|\\({"|".join(sorted(unknown, key=len, reverse=True))})(?![A-Za-z])') if unknown else None
         self.quiet = bool(REFERENCED_ONLY.search(new_text))
         self.commands = set(re.findall(r'\\([A-Za-z]+)', new_text))  # what the new version uses, and so defines
@@ -485,7 +512,7 @@ class Marker:
             while k < len(todo) and (todo[k][0] is None or todo[k][1] is None):
                 i, j = todo[k]
                 if i is not None:
-                    if come and starts_block(self.old, i):
+                    if come and starts_block(self.old, i) or gone and self.old[i].key.startswith('\\bibitem'):
                         break
                     gone.append(i)
                 elif j is not None:
@@ -611,8 +638,9 @@ class Marker:
     def deleted_row(self, row: table.Row, at: int, closed: bool, to: list[int] | None) -> None:
         """A row of the old table at a place of the new one; with columns that came, its cells stand in their new places."""
         text, levels = self.old_text, []
-        for mark in ('\\TCdelbox{', '{\\color{tcdel}'):
-            shown = [f'{text[c.a:c.start]}{{{mark}{self.names.rename(text[c.start:c.end])}}}}}{text[c.end:c.b]}' if c.key else '' for c in row.cells]
+        for full in (True, False):
+            marks = [opening('del', text[c.start:c.end]) if full else '{\\color{tcdel}' for c in row.cells]
+            shown = [f'{text[c.a:c.start]}{{{mark}{self.names.rename(text[c.start:c.end])}}}}}{text[c.end:c.b]}' if c.key else '' for c, mark in zip(row.cells, marks)]
             if to:
                 shown = [shown[to.index(n)] if n in to else '' for n in range(max(to) + 1)]
             line = ' & '.join(shown)
@@ -623,7 +651,7 @@ class Marker:
     def added(self, cells: list[table.Cell], whole: int) -> None:
         """New cells, in colour. In a table that the list tells as one change, whole is where it begins."""
         cells = [c for c in cells if c.key]
-        pieces = [p for c in cells for p in (Piece(c.start, ('{\\TCaddbox{', '{{\\color{tcadd}')), Piece(c.end, ('}}', '}}')))]
+        pieces = [p for c in cells for p in (Piece(c.start, ('{' + opening('add', self.new_text[c.start:c.end]), '{{\\color{tcadd}')), Piece(c.end, ('}}', '}}')))]
         come = [self.new_text[c.start:c.end] for c in cells]
         if weight := sum(map(weigh, come)):
             self.out.append(Edit('add', pieces, weight, ' '.join(come), table=whole))
@@ -640,6 +668,8 @@ class Marker:
         else:
             shown = self.names.rename(gone)
             levels = (f'{{\\TCcell{{{shown}}}{{', f'{{{{\\color{{tcdel}}{shown}}} {{\\color{{tcadd}}')
+            if has_percent(gone + come):  # as for opening()
+                levels = levels[1], levels[1]
             self.out.append(Edit('cell', [Piece(d.start, levels), Piece(d.end, ('}}', '}}'))], weigh(gone) + weigh(come), come, gone))
 
     def beside(self, a: Atom, j: int, gone: list[table.Cell], rows: int) -> None:
@@ -664,12 +694,12 @@ class Marker:
         def close() -> None:
             if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
                 a, b = new[run[0]].start, new[run[-1]].end
-                marks = {a: 'TCadd'}  # the mark that begins at a place: of words, or of a formula or a command
+                marks = {a: '\\TCadd{'}  # the mark that begins at a place: of words, or of a formula or a command
                 for j in run:
                     if new[j].kind in BOXES:
-                        marks |= {new[j].start: 'TCaddbox', new[j].end: 'TCadd'}
+                        marks |= {new[j].start: opening('add', text[new[j].start:new[j].end]), new[j].end: '\\TCadd{'}
                 marks.pop(b, None)
-                pieces = [Piece(at, (f'\\{x}{{', '{\\color{tcadd}') if at == a else (f'}}\\{x}{{', '')) for at, x in sorted(marks.items())]
+                pieces = [Piece(at, (x, '{\\color{tcadd}') if at == a else (f'}}{x}', '')) for at, x in sorted(marks.items())]
                 out.append(Edit('add', [*pieces, Piece(b, ('}', '}'))], sum(new[j].weight for j in run), come=text[a:b]))
             run.clear()
 
@@ -740,7 +770,7 @@ class Marker:
                     heading = a.place
                 elif a.place == heading:
                     heading, fresh = None, True
-                fresh = fresh or bool(HEADING.match(a.key)) or a.key.startswith(('\\begin', '\\end', '\\item', '\\caption', '\\footnote'))
+                fresh = fresh or bool(HEADING.match(a.key)) or a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\caption', '\\footnote'))
             last = a.end if a.kind in INLINE or a.key in ('{', '}') else None
         if not parts:
             return
@@ -781,9 +811,15 @@ class Marker:
             out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=in_words(kind, body)))
 
 
+def opening(kind: str, body: str) -> str:
+    """The beginning of the mark of a formula or a command. An address with a percent sign gets the colour alone: in the
+    argument of a mark that sign begins a comment."""
+    return f'{{\\color{{tc{kind}}}' if has_percent(body) else f'\\TC{kind}box{{'
+
+
 def struck(body: str) -> str:
     """Deleted text with its marks. A formula or a command stands between two characters that no text has."""
-    return ''.join(f'\\TCdelbox{{{x[1:-1]}}}' if x[0] == '\ue000' else f'\\TCdel{{{x}}}' for x in re.split('(\ue000[^\ue001]*\ue001)', body) if x)
+    return ''.join(f'{opening("del", x)}{x[1:-1]}}}' if x[0] == '\ue000' else f'\\TCdel{{{x}}}' for x in re.split('(\ue000[^\ue001]*\ue001)', body) if x)
 
 
 def bare(body: str) -> str:
@@ -859,16 +895,18 @@ def in_floats(atoms: list[Atom]) -> list[bool]:
 
 def lost_macros(old_text: str, new_text: str, used: str) -> str:
     """The definitions that the deleted text needs and the new preamble no longer has."""
-    head, now = old_text[:begin_document(old_text).start(1)], new_text[:begin_document(new_text).start(1)]
-    out = []
-    for m in DEFINITION.finditer(head):
+    begin, now = begin_document(old_text).start(1), new_text[:begin_document(new_text).start(1)]
+    out, seen = [], set()
+    for m in DEFINITION.finditer(old_text):
         name = re.compile(re.escape(m[2]) + ('(?![A-Za-z])' if m[2][-1].isalpha() else ''))
-        if name.search(now) or not name.search(used):
+        # A definition in the body, as at the head of a bibliography, may stand there in the new version too.
+        if name.search(now if m.start() < begin else new_text) or not name.search(used) or m.start() >= begin and m[2] in seen:
             continue
-        j = head.find('{', m.end())
-        j = group_end(head, j) if j >= 0 else -1
+        j = old_text.find('{', m.end())
+        j = group_end(old_text, j) if j >= 0 else -1
         if j > 0:
-            out.append(re.sub(r'^\\(?:re|provide)(?:newcommand|command)', r'\\newcommand', head[m.start(1):j]))
+            seen.add(m[2])
+            out.append(re.sub(r'^\\(?:re|provide)(?:newcommand|command)', r'\\newcommand', old_text[m.start(1):j]))
     return ''.join(f'{d}\n' for d in out)
 
 
@@ -904,6 +942,7 @@ def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
 
 def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset()) -> tuple[list[Edit], list[Missing], str]:
     """The edits, what they leave out, and the definitions that the marks need. Without deletions only what is new is marked."""
+    old_text = same_order(old_text, new_text)
     (old, _), (new, _) = read(old_text), read(new_text)
     marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions)
     marker.run(align(old, new))

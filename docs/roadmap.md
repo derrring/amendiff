@@ -21,9 +21,9 @@ not look at the page, and every version had been improved against that count.
    gave "0 marks" with a message to check the words by eye; `\InputIfFileExists` was not followed and said nothing. The list
    gives the file and the line of each change. A first form guessed from the source which command reads which file. A review
    made up projects on which it was wrong or did not end, so TeX is asked now (2026-12-28).
-6. **Pictures and the bibliography.** A picture whose file changed under the same name is noticed by nothing: 103 pictures in
-   9 of the 71 papers, and the 60 of them that are PDF files look different (compared on 2026-12-28). The entries of the
-   `.bbl` files are compared as text and marked; the references changed in 38 papers.
+6. **Pictures and the bibliography**: done. The list names a picture whose file changed under the same name: 105 pictures in
+   10 of the 71 papers, and the 100 of them that are PDF or PNG files look different (drawn on 2026-12-28). The `.bbl` file of BibTeX is put in the
+   place of `\bibliography` and marked, entry by entry.
 7. **Algorithms**, marked in their lines as text is: they changed in 14 papers. A deleted line takes no number, so that "line 5"
    still leads to its line; `\item[]` does this in `algorithmic` and `algpseudocode`, and a local `\let\nl\relax` in `algorithm2e`
    (tried by hand on 2026-12-28). Where a block such as `\If` came or went, the old algorithm stands below the new one.
@@ -153,11 +153,8 @@ Open: whether the repair can act on what the check of the pages finds, as it doe
 A version is a file, or a revision and a file in it (`git.py`), which is written to a temporary folder with all files of
 that revision. The comparison itself takes two strings, so other inputs are a matter of what comes before it.
 
-- **Changed figures.** A graphics file that kept its name and changed its content is not noticed. Comparing the bytes of
-  the two files finds it, and the figure then gets a frame in the colour of an addition.
-- **Bibliography.** The `.bbl` files of the two versions can be compared like any other text. "latexdiff doesn't mark
-  changes in bibliography (BibTeX)" has 16 votes. With biber the `.bbl` has another format, which the reader does not
-  know yet.
+- **Bibliography with biber.** Its `.bbl` file has another format, which the reader does not know yet, and is read at the
+  beginning of the document and not at the place of the list.
 
 ### Facts asked of TeX
 

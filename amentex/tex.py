@@ -63,6 +63,7 @@ class Tex:
         self.d, self.home, self.also, self.engine = d, home, also, engine
         self.limit: float = LIMIT
         self.took = 0.0  # seconds of the last run
+        self.runs = 0
         (d / 'epstopdf.cfg').write_text(EPS % d.as_posix())
 
     @property
@@ -80,6 +81,7 @@ class Tex:
         how = ['-shell-restricted', '-file-line-error', '-interaction=nonstopmode', '-recorder', f'-output-directory={self.d}']
         how += ['-no-pdf' if self.engine == 'xelatex' else '-draftmode'] * draft + ['-halt-on-error'] * halt + ['-synctex=1'] * synctex
         command = [self.engine, *how, str(self.d / f'{job}.tex')]
+        self.runs += 1
         started = time.monotonic()
         try:
             subprocess.run(command, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.limit, check=False)

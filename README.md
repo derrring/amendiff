@@ -65,11 +65,10 @@ worked on.
 Wrong without a message, or with one under *to check by eye*:
 
 - **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
-- **The bibliography is not marked** when it comes from a `.bib` file: a message names the entries that are new, gone or
-  changed. One that is written in the document is marked.
+- **The bibliography is not marked** with `biblatex`: a message names the entries that are new, gone or changed. One that
+  BibTeX writes, or that is written in the document, is marked, entry by entry.
 - **A change in the preamble** other than the title, the authors and the date has no mark. A message gives the words that
   print differently for it, and nothing says so when only a colour, a font or a space changed.
-- A changed picture whose file kept its name is not noticed.
 - An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
   `\crefalias`, after which references print "Section A" for "Appendix A".
 - In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of
@@ -80,6 +79,7 @@ Wrong without a message, or with one under *to check by eye*:
 Shown less well than one would like:
 
 - A TikZ picture, an algorithm or a listing that changed is coloured whole, and the lines that changed are in the list.
+- A picture whose file changed under the same name is named in the list, and has no mark at its place.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.

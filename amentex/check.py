@@ -17,6 +17,7 @@ from . import pdf
 from .engine import Edit, Missing, render
 from .marks import ADDED, DELETED, MARKS
 from .reader import (
+    BIBITEM,
     CJK,
     COMMENT,
     DEFINE,
@@ -72,13 +73,14 @@ def undone(e: Edit, new: str) -> bool:
 DEFINED = (rf'(?:{DEFINE.pattern})(?![A-Za-z])\*?\s*(?:\\[A-Za-z@]+|\{{[^{{}}]*\}})(?:\s*\[[^\]]*\]|\s*\#\d)*'
            r'(?:\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}){0,2}')
 UNSEEN = '|'.join(rf'(?:{"|".join(k for k, n in HIDDEN.items() if n == count)})(?![A-Za-z])\*?\s*(?:\[[^\]]*\])?(?:\s*\{{[^{{}}]*\}}|\s*\\[A-Za-z@]+){{0,{count}}}' for count in (1, 2, 3))
-NOT_WORDS = re.compile(r'\\iffalse[\s\S]*?\\fi(?![A-Za-z])|\\begin\{comment\}[\s\S]*?\\end\{comment\}|\\bibitem(?:\[[^\]]*\])?\{[^}]*\}'
-                       rf'|\\(?:{UNSEEN}|{DEFINED})|\\(?:begin|end|includegraphics|textcolor|colorbox)\b\*?(?:\[[^\]]*\])?(?:\([^)]*\))?(?:\{{[^}}]*\}})?|\\[A-Za-z@]+')
+NOT_WORDS = re.compile(r'\\iffalse[\s\S]*?\\fi(?![A-Za-z])|\\begin\{comment\}[\s\S]*?\\end\{comment\}|'
+                       rf'{BIBITEM}|\\(?:{UNSEEN}|{DEFINED})|\\(?:begin|end|includegraphics|textcolor|colorbox)\b\*?(?:\[[^\]]*\])?(?:\([^)]*\))?(?:\{{[^}}]*\}})?|\\[A-Za-z@]+')
 
 
 def words(s: str) -> Counter[str]:
-    """The words of a source, without commands and the names of environments, labels or lengths."""
-    return Counter(re.findall(r'[A-Za-z]{3,}', NOT_WORDS.sub(' ', without_comments(s))))
+    """The words of a source, without commands and the names of environments, labels or lengths. {H}amiltonian is one word."""
+    s = NOT_WORDS.sub(' ', without_comments(s))
+    return Counter(re.findall(r'[A-Za-z]{3,}', re.sub(r'\{([A-Za-z]+)\}(?=[A-Za-z])|(?<=[A-Za-z])\{([A-Za-z]+)\}', r'\1\2', s)))
 
 
 def compared(s: str) -> str:
@@ -98,7 +100,8 @@ def unexplained(old: str, new: str, marks: list[Edit], missing: list[Missing]) -
         have.subtract(words(e.come))
         have.update(words(as_written(e.gone)))
     for x in missing:
-        (have.subtract if x.kind == 'add' else have.update)(words(x.text))
+        if x.kind != 'note':
+            (have.subtract if x.kind == 'add' else have.update)(words(x.text))
     return +(want - have), +(have - want)
 
 

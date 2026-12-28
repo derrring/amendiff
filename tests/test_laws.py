@@ -85,6 +85,13 @@ class Laws(unittest.TestCase):
             body = engine.render(new, marks, extra).split('\\makeatother\n')[-1]
             self.assertNotRegex(body, r'\\TC(?:del|cut|block)\b|tcdel', f'seed {seed}')
 
+    def test_words_are_counted_as_they_are_printed(self) -> None:
+        # The label of an entry is no text of it, and braces that keep a capital split no word. Both were reported as changes.
+        for source, found in (('\\bibitem[Abel et~al\\mbox{.}(2000)]%\n  {abel}\nThe {H}amiltonian of a {PDE}s.', {'The': 1, 'Hamiltonian': 1, 'PDEs': 1}),
+                              ('\\emph{Long}er \\bibfield{author}{Abel} See \\url{a%20b} now.', {'Longer': 1, 'author': 1, 'Abel': 1, 'See': 1, 'now': 1})):
+            with self.subTest(source):
+                self.assertEqual(words(source), found)
+
     def test_damaged_sources_are_compared_without_an_error(self) -> None:
         for seed in range(1, 7):
             _, new = versions(seed)

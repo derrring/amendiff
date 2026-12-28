@@ -7,6 +7,7 @@ from typing import NamedTuple
 
 from .reader import (
     CELL_ENV,
+    LINK,
     NAME,
     conditional_end,
     group_end,
@@ -104,6 +105,8 @@ def grid(s: str, start: int, end: int) -> list[Row]:
             i += 1
         elif c == '{':
             ink = i = max(group_end(s, i), i + 1)
+        elif m := LINK.match(s, i, end):
+            ink = i = m.end()
         elif c == '\\' and (m := NAME.match(s, i)):
             depth += {'begin': 1, 'end': -1}.get(m[1], 0)
             i = m.end()

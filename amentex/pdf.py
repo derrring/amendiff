@@ -18,6 +18,7 @@ TOKEN = re.compile(rb'(?s)%[^\r\n]*|(?>(?:' + NUMBER + rb'\s+){2,6})(?:[mlcvy]|r
 ESCAPE = re.compile(rb'(?s)\\([0-7]{1,3}|\r\n|.)')
 ESCAPED = {b'n': b'\n', b'r': b'\r', b't': b'\t', b'b': b'\b', b'f': b'\f', b'\n': b'', b'\r': b'', b'\r\n': b''}
 OBJECT = re.compile(rb'(?<!\d)(\d+) 0 obj\b')
+NOTES = ('CreationDate', 'ModDate', 'LastModified', 'Producer', 'Creator', 'PTEX.Fullbanner', 'Metadata', 'Length')
 END = re.compile(rb'\bendobj\b|\bstream\r?\n')
 # Characters that stand for more than one letter, by their names in an encoding, in Unicode, and by their places in the
 # fonts of TeX that come without either.
@@ -278,6 +279,26 @@ class Font:
 
     def letters(self, code: int) -> str:
         return self.text.get(code, chr(code) if 32 <= code < 127 and not self.wide else '')
+
+
+def picture(path: Path) -> object:
+    """What the file of a picture holds, without the dates and the programs that it names, so that one that was drawn again
+    from the same data is the same."""
+    data = path.read_bytes()
+    if data.startswith(b'%PDF'):
+        try:
+            return [(n, {k: v for k, v in head.items() if k not in NOTES} if isinstance(head, dict) else head, body and unpacked(head, body) or body)
+                    for n, (head, body) in sorted(Pdf(data).objects.items()) if not (isinstance(head, dict) and head.get('Type') in ('XRef', 'ObjStm', 'Metadata'))]
+        except BROKEN:
+            return data
+    if data.startswith(b'\x89PNG'):
+        out, at = [], 8
+        while at < len(data):  # the length of a part, its name, what it holds, and a check sum
+            stop = at + 12 + int.from_bytes(data[at:at + 4])
+            out += [data[at:stop]] if data[at + 4:at + 8] not in (b'tEXt', b'zTXt', b'iTXt', b'tIME') else []
+            at = stop
+        return out
+    return re.sub(rb'(?m)^%.*$', b'', data) if data.startswith(b'%!PS') else data
 
 
 def read(path: Path) -> list[Page]:

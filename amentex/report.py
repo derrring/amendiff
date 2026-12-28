@@ -14,7 +14,7 @@ from pathlib import Path
 from textwrap import dedent
 
 from . import pdf
-from .check import printed, references, said, silent
+from .check import as_written, printed, references, said, silent
 from .engine import CALL, Edit, Missing, Names, blocks
 from .files import Flat
 from .reader import (
@@ -48,7 +48,7 @@ def headings(new: list[Atom], text: str, aux: str) -> list[tuple[int, str]]:
     levels = HEADINGS[:HEADINGS.index('paragraph')]
     numbers = {x: re.findall(rf'\\contentsline \{{{x}\}}\{{(?:\\numberline \{{([^{{}}]*)\}})?', aux) for x in levels}
     found = [(a, m[1], m[2]) for a in new if a.kind == 'struct' and (m := HEADING.match(a.key)) and m[1] in levels]
-    out = []
+    out = [(a.start, 'References') for a in new if a.key == '\\begin{thebibliography}']
     for level in levels:
         mine = [a for a, name, star in found if name == level and not star]
         fits = len(mine) == len(numbers[level])
@@ -95,7 +95,7 @@ class Quotes:
 
     def text(self, kind: str, source: str, most: int = 9) -> str:
         """The beginning of a passage: its words, its short formulas and its references."""
-        reader = Reader(source)
+        reader = Reader(source := as_written(source))
         reader.read(0, len(source), 0, 'arg')
         out = ''
         end, count = -1, 0
@@ -110,11 +110,13 @@ class Quotes:
             elif a.kind == 'math':
                 raw = raw if len(raw) <= 40 and raw[0] == '$' else 'formula'
             elif a.kind == 'call':
-                raw = self.reference(kind, raw.replace('TCold:', '')) or f'\ue000{raw}\ue001'
-            count += a.start != end
+                raw = self.reference(kind, raw) or f'\ue000{raw}\ue001'
+            # A footnote can stand at a word without a blank.
+            gap = ' ' if re.search(r'[\s~]|\\\\', source[max(end, 0):a.start]) or a.start != end and raw[0].isalnum() and out[-1:] not in '([{-/' else ''
+            count += bool(gap) or end < 0
             if count > most:
                 return ' '.join(out.split()) + ' ...'
-            out += raw if a.start == end else f' {raw}'
+            out += gap + raw
             end = a.end
         return ' '.join(out.split())
 
@@ -122,6 +124,7 @@ class Quotes:
 Entry = tuple[str, str, list[tuple[str, str]], str]  # where; the page in the marked file if another, or the kind of block; what changed; its file and line
 COMMAND = re.compile('\ue000([^\ue001]*)\ue001')  # a command of the document in an extract, between two characters that no text has
 LONG = 60  # letters of a command of the document that the list prints; a longer one can hold a whole figure
+PRINTS = re.compile(r'(?<![\\A-Za-z@])[^\W_]|[^\w\s\\{}~@]|\\[^A-Za-z@]')  # what prints something, if it is not the name of a command
 TRIALS = 12  # how often the list is compiled at most; the last time with words only
 LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the list begins here
 
@@ -188,7 +191,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
 
     def line(at: int) -> str:
         """The file and the line, in a document that is in several files."""
-        return flat.place(at + len(new_text[at:]) - len(new_text[at:].lstrip())) if flat and len(flat.files) > 1 else ''
+        return flat.place(at + len(new_text[at:]) - len(new_text[at:].lstrip())) if flat and flat.several else ''
 
     # What was deleted before a paragraph is an entry of its own, and so is each file of a paragraph that is in several.
     groups: dict[tuple[int, bool, str], list[Edit]] = {}
@@ -198,13 +201,15 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
         alone = e.kind == 'del' and k < len(starts) and starts[k] == at
         groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0]), []).append(e)
     out: list[Entry] = []
+    order_of: list[int] = []  # where each entry is
     told: set[int] = set()  # the tables that have their entry
     old = {e.table: 'changed in many places' + ('; its old form follows it' if e.shown else '') for e in marks if e.kind == 'del'}
     old |= {at: f'changed in {n} cells' for at, n in Counter(e.table for e in marks if e.kind == 'cell').items()}
-    source = [(x.at, x.kind, x.text) for x in missing] + [(e.at, k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
+    source = [(x.at, x.kind, x.text) for x in missing if x.kind != 'note'] + [(e.at, k, s) for e in marks if not e.shown for k, s in (('del', e.gone), ('add', e.come)) if s]
     for group in groups.values():
         at = group[0].at
         items: list[tuple[str, str]] = []
+        begins = at  # of the added words that the last item quotes
         for before, e in zip([group[0], *group], group):
             if e.table >= 0:
                 if e.table not in told:
@@ -219,13 +224,22 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                     items += [(kind, f'${" ".join(without_comments(s).split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
             elif e.kind == 'cell' and (both := [(kind, q) for kind, s in (('del', e.gone), ('add', e.come)) if (q := quotes.text(kind, s))]):
                 items += both
+            elif before is not e and before.kind == e.kind == 'add' and items and items[-1][0] == 'add' and not PRINTS.search(without_comments(new_text[before.pieces[-1].at:e.at])):
+                items[-1] = 'add', quotes.text('add', new_text[begins:e.pieces[-1].at])  # only commands stand between the two
             elif q := quotes.text(e.kind, e.gone or e.come):
                 items.append((e.kind, q))
+                begins = e.at
             else:
                 source.append((e.at, e.kind, e.gone or e.come))
         if items:
             there, place = page('marked', group[0].lines[0][0], at < front), where(at)
             out.append((place, there if place.split(',')[0] != f'p. {there}' else '', items, line(at)))
+            order_of.append(at)
+    for x in missing:
+        if x.kind == 'note':
+            order_of.append(x.at if x.at >= 0 else len(new_text))
+            out.append((where(x.at), '', [('note', x.text)], line(x.at)) if x.at >= 0 else ('', '', [('note', x.text)], ''))
+    out = [x for _, x in sorted(zip(order_of, out), key=lambda y: y[0])]
     changed: list[Entry] = []
     for at, found in groupby(sorted(source, key=lambda x: (x[0], x[1] == 'add')), key=lambda x: x[0]):
         # Each block stands by itself, under the name of its environment; the rest of a place goes together.
@@ -308,23 +322,26 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool, flat: Flat | None = None) -> tuple[list[Error], list[str], list[str]]:
-    """The last runs: the page numbers, the list, and the marked file with the list at its end. The errors that are left,
-    what no mark and no entry says, and what is wrong on the pages."""
-    d = tex.d
-    # The pages of the new version come from one run of it. That run needs the contents of the clean version as well as
-    # its references: without them the table of contents is empty, and every page after it has too low a number.
+def number(tex: Tex, new: str, marks: list[Edit]) -> None:
+    """The run that tells the pages of the new version. It needs the contents of the clean version as well as its references:
+    without them the table of contents is empty, and every page after it has too low a number."""
     tex.start('numbered')
-    (d / 'numbered.tex').write_text(own_lines(new, [e.at for e in marks]), errors='surrogateescape')
+    (tex.d / 'numbered.tex').write_text(own_lines(new, [e.at for e in marks]), errors='surrogateescape')
     tex.run('numbered', synctex=True)
+
+
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool, flat: Flat | None = None, ready: bool = False) -> tuple[list[Error], list[str], list[str]]:
+    """The last runs: the marked file, unless the last one of the repair left it ready, and with the list at its end. The errors
+    that are left, what no mark and no entry says, and what is wrong on the pages."""
+    d = tex.d
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
-    if found := tex.run('marked', synctex=True):
+    if found := [] if ready else tex.run('marked', synctex=True):
         return found, [], []
     listed, before = entries(new, marks, missing, d, flat), labels(d / 'marked.aux')
     length = count(d / 'marked.log')
     try:
         clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
-        texts = [x.text for x in missing] + [s for e in marks for s in (e.gone, e.come)]
+        texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions), look(clean, now_marked)
     except ValueError as e:
         faults, pages_wrong = [], [f'the pages are not checked: {e}']

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from .reader import past, without_comments
+from .reader import past, trimmed, without_comments
 
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 BLANK = re.compile(r'(?:\s|~|%[^\n]*(?:\n|$))+')
@@ -422,7 +422,7 @@ def sequence(old: str, new: str, P: tuple[Unit, ...], Q: tuple[Unit, ...], start
             row = sum(u.key == '\\\\' for u in Q[:c])
             for x, y in segments(old, gone):
                 if out.cuts:
-                    out.put(at, f'\\TCcut{{{old[x:y].strip()}}}')
+                    out.put(at, f'\\TCcut{{{trimmed(old[x:y])}}}')
                     out.gone.append(old[x:y])
                     extra[row] = extra.get(row, 0) + size([u for u in gone if x <= u.start < y])
         for x, y in segments(new, come, inline):
@@ -486,7 +486,7 @@ def cell(old: str, units: tuple[Unit, ...], start: int, end: int, out: Change) -
     last = start
     for x, y in segments(old, tuple(u for u in units if start <= u.start and u.end <= end and u.kind == 'unit')):
         text += ['&'] * len(re.findall(r'(?<!\\)&', without_comments(old[last:x])))
-        text.append(f'\\TCcut{{{old[x:y].strip()}}}')
+        text.append(f'\\TCcut{{{trimmed(old[x:y])}}}')
         out.gone.append(old[x:y])
         last = y
     return ''.join(text)

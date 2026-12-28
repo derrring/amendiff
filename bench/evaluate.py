@@ -31,7 +31,7 @@ from amentex.report import LIST_HEAD
 
 WORKERS = 6
 CAP = 0.10  # the largest part of the change that may go unshown in a paper that passes
-TRACKED = ('pass', 'pages', 'errors', 'wrong', 'not shown', 'rounds', 'lowered', 'given up')
+TRACKED = ('pass', 'pages', 'errors', 'wrong', 'not shown', 'runs', 'rounds', 'lowered', 'given up')
 CLOSED = re.compile(r'\\begin\{(?:' + '|'.join(reader.CLOSED_ENV) + ')')
 
 
@@ -86,7 +86,7 @@ def one(paper: str) -> dict[str, Any]:
     total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.shown)
     res |= {
         'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items() if k in r.fixed), 'pages counted': sorted(good.keys() - r.fixed),
-        'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
+        'runs': r.tex.runs, 'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
         'lowered': sum(engine.FULL < e.level < e.out for e in marks), 'given up': sum(not e.shown for e in marks),
         'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,
         'missing': [(x.kind, x.weight, x.text[:160]) for x in sorted(missing, key=lambda x: -x.weight)[:40]] + [('given up ' + e.kind, e.weight, (e.gone or e.come)[:160]) for e in marks if not e.shown][:40],
@@ -100,7 +100,7 @@ def line(r: dict[str, Any]) -> str:
     if 'excluded' in r:
         return f"{r['id']} left out: {r['excluded']}"
     return (f"{r['id']} {'pass' if r['pass'] else 'FAIL'} errors {r['errors']} wrong {r['wrong']} not shown {r['not shown']:.1%} (never tried {r['never tried']:.1%})"
-            f" rounds {r['rounds']} edits {r['edits']} lowered {r['lowered']} given up {r['given up']} formulas in parts {r['formulas']} ({r['formulas off']} off)"
+            f" runs {r['runs']} rounds {r['rounds']} edits {r['edits']} lowered {r['lowered']} given up {r['given up']} formulas in parts {r['formulas']} ({r['formulas off']} off)"
             f" list {r['list']}{'' if r['list in the PDF'] else ' (own file)'}{f" pages counted by {r['pages counted']}" if r['pages counted'] else ''} words off {r['words off']}/{r['words']} faults on the pages {len(r['pages'])} source kept {r['new source kept']}"
             f" {r['engine sec']}+{r['sec']} s {r['first'] or ''}")
 
@@ -118,7 +118,7 @@ def table(results: list[dict[str, Any]]) -> None:
     print(f"not shown: median {shares[len(shares) // 2]:.1%}, largest {shares[-1]:.1%}; all papers together {sum(r['not shown'] * r['change'] for r in ok) / max(1, total('change')):.1%}; "
           f"new source kept in {total('new source kept')}; words off {total('words off')} of {total('words')}; formulas in parts {total('formulas')}, off {total('formulas off')}; "
           f"lists put into the marked source {total('list in the PDF')}")
-    print(f"repair: {total('rounds')} rounds, {total('lowered')} edits lowered, {total('given up')} given up of {total('edits')}; most rounds {max(r['rounds'] for r in ok)}")
+    print(f"runs of TeX: {total('runs')}, most {max(r['runs'] for r in ok)}; repair: {total('rounds')} rounds, {total('lowered')} edits lowered, {total('given up')} given up of {total('edits')}; most rounds {max(r['rounds'] for r in ok)}")
 
 
 def against(results: list[dict[str, Any]], name: str) -> None:

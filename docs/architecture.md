@@ -31,6 +31,10 @@ temporary folder.
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
 | Compare the pages with those of the new version, find the page of each change, write the list of changes, and run the last passes | `report.py`, with `check.py` and `pdf.py` | yes |
 
+Six papers with little to repair took 12 to 17 runs of TeX each (2026-12-29); the evaluation prints the number. What does
+not wait for each other runs at the same time: the two versions, the two questions to the new preamble, and the run that numbers the
+pages beside the repair. The last run of a repair that found no fault writes the PDF, so it is not run again.
+
 Before the first step, `git.fetch()` writes a version that is given as a revision to a temporary folder, with all files
 of that revision. It uses an index file of its own, so the repository stays as it was.
 
@@ -95,6 +99,16 @@ versions are lent the files of the new one: one with no chapters beside its main
 at which TeX stops without them, such as a revision in git without a style that git does not follow. A message names what TeX took,
 but for pictures; a `.bib` file, which BibTeX takes, is not named. Pictures that
 only the old version has are copied to `gone/` in the work folder, since an old table that is printed again can hold them.
+
+**The bibliography** that BibTeX writes is one more file that TeX reads, so it is put in the place of `\bibliography` as a chapter is,
+with the same check. If one version cannot have it there, as with `biblatex`, it stays out of both, and a message names the entries
+that differ. An entry is known by its key: the old ones are put into the order of the new ones first (`engine.same_order()`), since
+an entry that only got another number has not changed, and two with the same key are compared whatever they say. By their words
+alone, a gone entry was taken for its neighbour from the same journal.
+
+**A picture** that both versions read under one name is compared by what its file holds, without the dates and the programs that it
+names (`pdf.picture()`), so that one that was drawn again from the same data is the same. The list names it, at the place in the source
+that names it.
 
 **A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
 environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their
@@ -170,6 +184,8 @@ the steps in their order. Three observations are behind them.
   not bring the error comes back as it was, and what does comes back at the first level that compiles.
 - A trial stops at the end of the paragraph with the error, which makes it cheap, and an error further down does not count
   in it.
+- Of a file that ends inside an argument TeX tells no place. `locate()` finds the paragraph by halves, with files that end
+  earlier and earlier. Trials with all edits took more than 140 runs for one such error (2603.01463, 2026-12-29).
 
 A wrong number is a fault like an error, with the place of its label. At a new place the last deletion before the label
 goes out, and one that stays is sifted. Some numbers count pages, as that of `totpages` does, and marks add pages.
@@ -188,7 +204,9 @@ No step knows a class or a package. This form of the repair came from a paper wi
 
 Since the sifting ends the repair for any input, a round costs time and nothing else. Each cause of an error that is
 removed where it arises (in a table of the reader, in the definitions of the marks, by a fact asked of TeX) saves the
-rounds for every paper that has it. `bench/errors.py PAPER` shows the errors of the file with every mark at its full
+rounds for every paper that has it. In four of five papers with an error that had no place, the cause was a mark that did not
+hold its argument: a percent sign in an address begins a comment there (`reader.has_percent()`), and a formula that ends in a
+control blank lost the blank (`reader.trimmed()`). `bench/errors.py PAPER` shows the errors of the file with every mark at its full
 level, each with the text around it, and is where such a cause is looked for.
 
 ## Checks

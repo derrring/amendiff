@@ -26,8 +26,9 @@ INPUT = re.compile(COMMENT + r'|\\(?:input|include)\s*(?:\{([^{}\n]*)\}|(?<=\s)(
 # The names of commands that read a file, but not as code. A label often has the name of a file, and is no such command.
 READS = re.compile(r'(?!.*(?:listing|verb|minted|code)).*(?:input|include|import|file)', re.IGNORECASE)
 PAGES = re.compile(r'(?:sub)?(?:file)?include(?:from)?')  # and of those that begin a page before it and after it
+ARGUMENT = re.compile(COMMENT + r'|\\[A-Za-z@]+\*?\s*(?:\[[^\]]*\]\s*)*\{\s*([^{}]*?)\s*\}')
 WORD = re.compile(r'(?<!\\)(?:\\\\)*\\[A-Za-z@]+$')  # a command, which the first letter of a file would lengthen
-LATEX = ('input', 'include', 'InputIfFileExists')
+LATEX = ('input', 'include', 'InputIfFileExists', 'bibliography')
 # A macro of the document whose definition reads a file: its name, how many arguments it has, and where its text begins.
 MACRO = re.compile(COMMENT + r'|\\(?:(?:re|provide)?newcommand|providecommand)\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[(\d)\])?\s*(?=\{)|\\def\s*\\([A-Za-z@]+)((?:#\d)*)(?=\{)')
 BLANK = r'(?:\s|%[^\n]*\n)*'
@@ -59,13 +60,17 @@ class Flat(NamedTuple):
     folder: Path
 
     def place(self, at: int) -> str:
-        """The file and the line of a place, as in ch/two.tex:12."""
+        """The file and the line of a place, as in ch/two.tex:12, but none in the .bbl file, which a program writes."""
         start, file, line = self.origins[max(bisect_right(self.origins, at, key=lambda o: o[0]) - 1, 0)]
-        return f'{Path(os.path.relpath(file, self.folder)).as_posix()}:{line + self.text.count(chr(10), start, at)}'
+        return '' if file.suffix == '.bbl' else f'{Path(os.path.relpath(file, self.folder)).as_posix()}:{line + self.text.count(chr(10), start, at)}'
 
     @property
     def files(self) -> set[Path]:
         return {file for _, file, _ in self.origins}
+
+    @property
+    def several(self) -> bool:
+        return sum(x.suffix != '.bbl' for x in self.files) > 1
 
 
 def source(file: Path) -> str:
@@ -199,9 +204,9 @@ class Join:
                     if self.call(inside, 0, read, (0, len(inside) + 1)):
                         return Call(m.start(), m.end() - len(m[4]) + ends(m[4], count), m[3], inside, None)
                 continue
-            if not file or m[3] not in LATEX and not (self.every and file.suffix == '.tex' and READS.match(m[3])):
+            if not file or (m[3] == 'bibliography') != (file.suffix == '.bbl') or m[3] not in LATEX and not (self.every and file.suffix == '.tex' and READS.match(m[3])):
                 continue
-            count = next((n for n in range(1, len(args) + 1) if names(args[n - 1], file) or names(''.join(args[:n]), file)), 0)
+            count = min(len(args), 1) if m[3] == 'bibliography' else next((n for n in range(1, len(args) + 1) if names(args[n - 1], file) or names(''.join(args[:n]), file)), 0)
             if not count:
                 continue
             before, end = '', m.end() - len(m[4]) + ends(m[4], count)
@@ -238,7 +243,13 @@ def ends(args: str, count: int) -> int:
 def names(arg: str, file: Path) -> bool:
     """Whether an argument can be the name of a file, with or without its ending and its folder, which a macro may give."""
     name = re.sub(r'^(?:\\[A-Za-z@]+)?(?:\.{0,2}/)+', '', arg.replace('\\space ', ' ').strip('" '))
-    return bool(name) and f'/{file.as_posix()}'.endswith((f'/{name}', f'/{name}.tex'))
+    return bool(name) and f'/{file.as_posix()}'.endswith((f'/{name}', f'/{name}{file.suffix}'))
+
+
+def shown(text: str, file: Path) -> int:
+    """Where the body of a source names the file of a picture first; -1 when it does not, since a macro or a class does."""
+    begin = m.end() if (m := BODY.search(text)) else 0
+    return next((m.start() for m in ARGUMENT.finditer(text, begin) if m[1] and names(m[1], file)), -1)
 
 
 def body(file: Path) -> tuple[str, int]:

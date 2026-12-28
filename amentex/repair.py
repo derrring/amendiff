@@ -17,6 +17,8 @@ the definitions of the marks, so what Repair leaves compiles whenever those defi
 """
 from __future__ import annotations
 
+import re
+from bisect import bisect_left
 from pathlib import Path
 from typing import NamedTuple
 
@@ -82,11 +84,12 @@ class Repair:
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
         self.last: Fault | None = None
+        self.sound = False  # the last trial had no fault and left its PDF, with the places of the lines
 
     def run(self) -> None:
         for n in range(1, ROUNDS + 1):
             self.rounds = n
-            fault = self.fault()
+            fault = self.fault(last=True)
             if fault and self.live():
                 self.act(fault)
             elif not fault and (wide := too_wide(self.d, self.new, self.marks)):
@@ -94,20 +97,23 @@ class Repair:
                 for e in wide:
                     e.level = WHOLE
             else:
+                self.sound = not fault
                 return
         if self.fault():
             self.sift()
             self.fault()
 
-    def fault(self, cut: int | None = None) -> Fault | None:
+    def fault(self, cut: int | None = None, last: bool = False) -> Fault | None:
         """Writes the marked file and compiles it twice, from the auxiliary files of the clean version. With a position in
-        the new source: compiles it once and up to there, and looks for errors only."""
+        the new source: compiles it once and up to there, and looks for errors only. last: when it has no fault, no other
+        trial follows, so the second run writes the PDF."""
         self.tex.start(JOB)
         end = [] if cut is None else [Edit('end', [Piece(cut, ('\n\\csname @@end\\endcsname\n',))], 0)]
         self.written = render(self.new, [*self.marks, *end], self.extra)
         (self.d / f'{JOB}.tex').write_text(self.written, errors='surrogateescape')
         for run in (1, 2)[:2 - len(end)]:
-            if found := self.tex.run(JOB, draft=True, halt=True):
+            full = last and run == 2
+            if found := self.tex.run(JOB, draft=not full, halt=True, synctex=full):
                 f, line, message, _ = found[0]
                 return Fault(found[0], message, line, self.place(line) if line and f.endswith(f'{JOB}.tex') else None, run == 1)
         now = self.good if end else labels(self.d / f'{JOB}.aux')
@@ -147,11 +153,21 @@ class Repair:
     def live(self) -> list[Edit]:
         return sorted((e for e in self.marks if e.shown), key=lambda e: e.at)
 
+    def locate(self) -> int | None:
+        """The end of the first paragraph of the new source up to which the file fails, for an error of which TeX tells no place,
+        such as a file that ends inside an argument."""
+        ends = [m.start() for m in re.finditer(r'\n[ \t]*\n', self.new) if m.start() > self.live()[0].at]
+        if not ends or not self.fault(ends[-1]):
+            return None
+        return ends[bisect_left(ends[:-1], True, key=lambda x: self.fault(x) is not None)]
+
     def sift(self, fault: Fault | None = None) -> None:
         """Lowers the edits that bring a fault, without one any fault, and leaves the others as they are. The edits next
         before its place go out, four times as many each time, until the fault is gone. They come back by halves: a half
         that brings the fault is halved again, and a single edit comes back at the first level that does not. A fault
         further down is another one. Where the file can be cut at the end of the paragraph, each trial ends there."""
+        if fault and fault.early and fault.place is None:
+            fault = fault._replace(place=self.locate())
         place = fault.place if fault else None
         group = [e for e in self.live() if place is None or e.at <= place]
         level = {id(e): e.level for e in group}

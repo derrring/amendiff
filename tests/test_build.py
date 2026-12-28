@@ -30,6 +30,7 @@ TOOLS = all(shutil.which(x) for x in ('pdflatex', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
 
 PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='  # a picture
+OTHER = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
 
 
 def poisoned(d: Path, seed: int, step: int) -> tuple[pipeline.Result, list[engine.Edit]]:
@@ -159,16 +160,16 @@ class Build(unittest.TestCase):
         self.assertIn(' '.join(link.split()), markdown)
 
     def test_a_change_of_a_definition_or_a_reference_is_reported(self) -> None:
-        # The text stayed, so there is no mark, and the command said that there are none and no more (2026-12-28).
+        # The text stayed, so it has no mark, and the command said that there are none and no more (2026-12-28).
         source = ('\\documentclass{article}\n\\newcommand{\\method}{%s}\n\\begin{document}\n\\%s{One}\nWe use \\method{} here \\cite{abel}.\n'
                   '\\bibliographystyle{plain}\n\\bibliography{%s}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
             for name, title in (('first', 'On balls'), ('second', 'On cubes')):
                 (Path(t) / f'{name}.bib').write_text(f'@misc{{abel, author = {{N. Abel}}, title = {{{title}}}, year = 2001}}\n')
             r = marked(Path(t), source % ('Alpha', 'section', 'first'), source % ('Beta', 'subsection', 'second'))
-        self.assertEqual([(x.kind, x.text) for x in r.missing], [('del', '\\section{...}'), ('add', '\\subsection{...}'), ('del', '\\bibliography{first}'), ('add', '\\bibliography{second}')])
-        self.assertEqual(r.faults, ['the references are not marked: 1 changed (abel)',
-                                    'words that only the PDF of the old version prints, and that are neither marked nor listed: Alpha',
+        self.assertEqual([(x.kind, x.text) for x in r.missing], [('del', '\\section{...}'), ('add', '\\subsection{...}')])
+        self.assertEqual([(e.gone, e.come) for e in r.marks], [('balls', ''), ('', 'cubes')])
+        self.assertEqual(r.faults, ['words that only the PDF of the old version prints, and that are neither marked nor listed: Alpha',
                                     'words that only the PDF of the new version prints, and that are neither marked nor listed: Beta'])
 
     def test_a_long_piece_is_broken_over_lines_and_set_once(self) -> None:
@@ -270,6 +271,37 @@ class Build(unittest.TestCase):
                 self.assertEqual(r.errors, [])
                 self.assertIn(listed, changes)
                 self.assertNotIn('stays as it is', changes)
+
+    def test_the_bibliography_of_a_program_is_marked_by_its_entries(self) -> None:
+        # An entry is known by its key: by its words, the gone one would be taken for the next one, which only got a number less.
+        entry = '@article{%s,author={%s},title={%s},journal={Journal of Things},year={%s}}\n'
+        able, bone, core = entry % ('able', 'Ann Able', 'On the method', '2001'), entry % ('bone', 'Bo Bone', 'A gone paper', '2002'), entry % ('core', 'Cy Core', 'The theory', '2003')
+        text = '\\documentclass{article}\n\\begin{document}\nAs in \\cite{%s} and \\cite{%s}.\n\\bibliographystyle{unsrt}\n\\bibliography{refs}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, keys, entries in (('old', ('able,bone', 'core'), able + bone + core), ('new', ('core', 'able,dove'), able + core.replace('2003', '2004') + entry % ('dove', 'Di Dove', 'A new paper', '2005'))):
+                (d / version).mkdir()
+                (d / version / 'main.tex').write_text(text % keys)
+                (d / version / 'refs.bib').write_text(entries)
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+            changes = [x.partition('References: ')[2] for x in (d / 'work/changes.md').read_text().splitlines() if 'References' in x]
+        self.assertEqual((r.errors, r.faults), ([], []))
+        self.assertEqual(changes, ['"2003" changed to "2004"', 'deleted "Bo Bone. A gone paper. Journal of Things, 2002."', 'added "Di Dove. A new paper. Journal of Things, 2005."'])
+
+    def test_a_picture_that_changed_under_its_name_is_listed(self) -> None:
+        text = '\\documentclass{article}\n\\usepackage{graphicx}\n\\graphicspath{{fig/}}\n\\begin{document}\n\\section{One}\nWords.\n\n\\includegraphics{a} \\includegraphics{b}\n\\end{document}\n'
+        pixel = base64.b64decode(PIXEL)
+        dated = pixel[:33] + b'\0\0\0\x04tIMEdateabcd' + pixel[33:]  # the same picture, drawn on another day
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, a, b in (('old', pixel, pixel), ('new', base64.b64decode(OTHER), dated)):
+                (d / version / 'fig').mkdir(parents=True)
+                (d / version / 'main.tex').write_text(text)
+                (d / version / 'fig/a.png').write_bytes(a)
+                (d / version / 'fig/b.png').write_bytes(b)
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+            changes = (d / 'work/changes.md').read_text()
+        self.assertEqual((r.errors, changes), ([], '# Changes\n\n- p. 1, Section 1: the picture fig/a.png changed\n'))
 
     def test_an_old_table_keeps_a_picture_that_the_new_version_does_not_have(self) -> None:
         with tempfile.TemporaryDirectory() as t:
@@ -541,6 +573,33 @@ class Build(unittest.TestCase):
                 self.assertEqual(r.errors, [])
                 self.assertGreater(len(victims), 7)
                 self.assertEqual([e for e in r.marks if not e.shown], victims)
+
+    def test_an_error_without_a_place_is_found_in_few_runs(self) -> None:
+        # A mark that takes the rest of the file as its argument: TeX names no line, and trials with all of the edits took 140
+        # runs of the whole file and more (2026-12-29).
+        source = '\\documentclass{article}\n\\begin{document}\n' + ''.join(f'Paragraph {n} has old words.\n\n' for n in range(200)) + '\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / 'old.tex').write_text(source)
+            (d / 'new.tex').write_text(source.replace('old', 'new'))
+            r = pipeline.prepare(d / 'old.tex', d / 'new.tex', d / 'work')
+            victim = r.marks[120]
+            victim.pieces[0] = engine.Piece(victim.at, tuple('\\long\\def\\TCx##1\\TCy{}\\TCx ' .replace('##', '#') + x for x in victim.pieces[0].levels))
+            with mock.patch.object(r.tex, 'run', wraps=r.tex.run) as run:
+                pipeline.build(r)
+        self.assertEqual((r.errors, [e for e in r.marks if not e.shown]), ([], [victim]))
+        self.assertLess(run.call_count, 30)
+
+    def test_what_a_mark_holds_does_not_end_its_argument(self) -> None:
+        # Each gave an error at the end of the file: the percent sign of an address began a comment, and a control blank at
+        # the end of a formula lost its blank, so that its backslash took the brace of the mark (2603.01430, 2603.01709).
+        link = 'See \\href{https://example.org/a%%2Fb}{the %s page} and \\url{https://example.org/%s%%20c}.\n'
+        text = ('\\documentclass{article}\n\\usepackage{hyperref,amsmath}\n\\begin{document}\nWords that stay.\n%s\n'
+                '\\begin{tabular}{ll}\nOne & \\url{https://example.org/%s%%20d} \\\\\nTwo & 2 \\\\\n\\end{tabular}\n\nThe end %s here.\n\\end{document}\n')
+        for old, new in ((link % ('first', 'one'), ''), ('', link % ('first', 'one')), (link % ('first', 'one'), link % ('second', 'two')), ('\\[ a = b\\ \\]\n', ''), ('So \\(x + y\\ \\).\n', 'So \\(x\\).\n')):
+            with self.subTest(old=old, new=new), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), text % (old, 'one', 'is'), text % (new, 'two', 'is not'))
+                self.assertEqual((r.errors, r.rounds, [e for e in r.marks if e.level]), ([], 1, []))
 
     def test_errors_in_a_title_that_is_typeset_later_do_not_cost_the_marks_of_the_text(self) -> None:
         # TeX reports them at \\maketitle, where no edit stands. One edit was looked for at a time, and a paper with many

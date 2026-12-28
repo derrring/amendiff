@@ -35,7 +35,9 @@ LENGTHS = {'vskip', 'hskip', 'kern', 'lower', 'raise'}  # a length follows, with
 GRAPHICS = {'includegraphics', 'includesvg', 'epsfig', 'psfig', 'includepdf'}
 OPTION_ONLY = {'addlinespace'}  # HIDDEN commands without an argument whose option belongs to them
 KEYS = {'href': 2, 'crefrange': 2, 'Crefrange': 2}  # REFERENCE commands with more than one argument
+TESTS = {'if' + x for x in ('', 'x', 'cat', 'num', 'dim', 'odd', 'case', 'defined', 'csname', 'eof', 'void', 'hbox', 'vbox')}  # what follows is compared; a switch of \newif has nothing
 ADDRESS = {'url', 'href'}  # their first argument is an address, in which a percent sign is a character
+LINK = re.compile(rf'\\(?:{"|".join(sorted(ADDRESS))})(?![A-Za-z])\s*(?:\[[^\]]*\])?\s*\{{(?:[^{{}}\\]|\\.)*\}}')  # with the address
 TITLED_ENV = {'frame', 'block', 'alertblock', 'exampleblock'}  # their first argument is a title, which is text
 # What beamer writes after a command, \\item or \\begin{...} to say on which slides it shows: <2->, <1,3>, <alert@2>.
 OVERLAY = re.compile(r'<[\w\s@:|,+.*()-]*>')
@@ -52,10 +54,14 @@ ACCENT = r'''\\[`'^"~=.](?:\{\\?[A-Za-z]\}|\\?[A-Za-z])|\\[cvuHkrbdt](?:\{\\?[A-
 CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff'
 CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
 LETTER = rf'(?![{CJK}])[^\W_]'
-WORD = re.compile(rf"[{CJK}]|\d+(?:\.\d+)+(?!{LETTER})|(?:{LETTER}|{ACCENT})(?:{LETTER}|{ACCENT}|['’-](?={LETTER}))*")
+HELD = rf'\{{(?:{LETTER}|{ACCENT})+\}}'  # letters in braces, as a bibliography keeps its capitals
+WORD = re.compile(rf"[{CJK}]|\d+(?:\.\d+)+(?!{LETTER})|(?:{LETTER}|{ACCENT}|{HELD}(?={LETTER}|{ACCENT}))(?:{LETTER}|{ACCENT}|{HELD}|['’-](?={LETTER}))*")
 # A percent sign begins a comment unless a backslash escapes it. After \\\\, which ends a row or a line, it begins one, so
 # the backslashes before it are counted in pairs. For use inside a larger pattern; without_comments() takes them out.
 COMMENT = r'(?<!\\)(?:\\\\)*%[^\n]*'
+BRACES = r'\{(?:[^{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*\}'
+BIBITEM = r'\\bibitem(?![A-Za-z])\s*(?:\[(?:[^\[\]{}]|' + BRACES + r')*\])?(?:\s|%[^\n]*\n)*\{\s*([^{}]*?)\s*\}'  # with its label and its key
+ENTRY = re.compile(f'{COMMENT}|{BIBITEM}')
 # The commands that begin a part of the document, from the highest level down.
 HEADINGS = ('part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph')
 HEADING = re.compile(r'\\(' + '|'.join(HEADINGS) + r')(\*?)(?![A-Za-z])')
@@ -139,9 +145,20 @@ def past(pattern: str, s: str, i: int = 0, end: int | None = None) -> int:
     return m.end()
 
 
+def has_percent(s: str) -> bool:
+    """Whether an address in it has a percent sign, which begins a comment when the text stands in the argument of a command."""
+    return any('%' in m[0] for m in LINK.finditer(s))
+
+
+def trimmed(s: str) -> str:
+    """Without the blanks around it, but for the one of a command such as `\\ ` at the end."""
+    out = s.strip()
+    return s.lstrip()[:len(out) + bool(re.search(r'(?<!\\)(?:\\\\)*\\$', out))]
+
+
 def without_comments(s: str, join: bool = False) -> str:
     """The source without its comments. join: without the line end after each comment too, as TeX reads it."""
-    return re.sub(COMMENT + (r'\n?' if join else ''), lambda m: m[0][:m[0].index('%')], s)
+    return re.sub(f'({LINK.pattern})|{COMMENT}' + (r'\n?' if join else ''), lambda m: m[1] or m[0][:m[0].index('%')], s)
 
 
 def conditional_end(s: str, i: int, end: int) -> int:
@@ -212,7 +229,7 @@ class Reader:
                     self.par = True
                 i = m.end()
             elif m := WORD.match(s, i, end):
-                self.add('word', i, m.end(), place, flow, m[0])
+                self.add('word', i, m.end(), place, flow, m[0].replace('{', '').replace('}', ''))
                 i = m.end()
             elif s[i] == '$':
                 mark = '$$' if s.startswith('$$', i) else '$'
@@ -331,7 +348,7 @@ class Reader:
         s = self.s
         j = conditional_end(s, after, end)
         if j < 0 or name != 'iffalse' and '\n' in s[i:j]:
-            j = past(r'(?:\s*\\[A-Za-z@]+){0,2}', s, after, end)
+            j = past(r'(?:\s*\\[A-Za-z@]+){0,2}', s, after, end) if name in TESTS else after
         self.add('struct', i, j, place, flow, None, 0)
         return j
 
@@ -375,7 +392,11 @@ class Reader:
             return 0
         s = self.s
         j = past(r'\s*', s, after, end)
-        found = self.groups(j, 1 if name == 'bibitem' else 0) if j < end and s[j] in '[{' else []
+        # An entry of the bibliography is known by its key, and what its label prints is in its text too.
+        if name == 'bibitem' and (entry := ENTRY.match(s, i, end)):
+            self.add('struct', i, entry.end(), place, flow, f'\\bibitem{{{entry[1]}}}', 0)
+            return entry.end()
+        found = self.groups(j, 0) if j < end and s[j] == '[' else []
         if name == 'item' and found:
             self.add('struct', i, found[0][0] + 1, place, flow, '\\item[', 0)
             self.inside(found[0][0] + 1, found[0][1] - 1, 'arg')
