@@ -22,8 +22,7 @@ temporary folder.
 
 | step | module | runs TeX |
 |---|---|---|
-| Put the files of each version in their places, in a new work folder, and compile the new one clean | `pipeline.py`, `files.py`, `tex.py` | yes |
-| Compile the old version for the numbers and the words it printed | `tex.py`, `old_aux()` | yes |
+| Compile each version by itself, in a new work folder, until its numbers stay, and put its files in their places | `pipeline.py`, `begin()` and `gather()`, with `files.py` | yes |
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
 | Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part and `table.py` for a table | no |
@@ -32,11 +31,26 @@ temporary folder.
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
 | Compare the pages with those of the new version, find the page and the line of each change, write the list of changes, and run the last passes | `report.py`, with `check.py`, `ruler.py` and `pdf.py` | yes |
 
-Six papers with little to repair took 12 to 17 runs of TeX each (2026-12-29); the evaluation prints the number. What does not
-wait for each other runs at the same time: the two versions, the two questions to the new preamble, and the run that numbers
-the pages beside the repair. A document that writes a file under a name of its own, as the package `comment` and `\include`
-do, runs once at a time (`Tex.shares()`), since two runs would write it together. The last run of a repair that found no
-fault writes the PDF, so it is not run again.
+The time goes into the runs of TeX, and of these into the ones that wait for each other. A manuscript of 40 pages took 70
+seconds in 5 such rounds, after 104 in 8 (2026-12-29). Five things keep them few:
+
+- A run follows another only when it would read something else than that one did (`steady()`). LaTeX asks for one run more
+  when any number of a page is another one, but a number of a page is another one in the marked file anyway.
+- The first run of a version begins with what the last run of its author left beside the main file, such as the `.aux` and
+  the `.toc` file. One run is enough then. They are copied, and left out when TeX finds an error with them.
+- What does not wait for each other runs at the same time: the two versions and the question to the new preamble, and then
+  the repair, the run that numbers the pages, and the last run of an old version whose contents were not whole yet.
+- The last run of a repair that found no fault writes the PDF and is the one that is measured for the numbers of the lines.
+  When it was the only one, the run with the list tells whether a mark stands at another height (`stayed()`), as behind a
+  number of a page that became longer, and only then it is measured again.
+- What the list quotes is tried before the list is printed (`number()`). A change that compiles in its place can fail away
+  from it: a command without its argument, half of a formula, a command that ends a group. The run that numbers the pages
+  sets each change behind the text, in a box that is thrown away, as it is and as source. In 7 of 8 papers the list had
+  such a change, and the whole document ran again for it, once or twice.
+
+A document that writes a file under a name of its own, as the package `comment` and `\include` do, runs once at a time
+(`Tex.shares()`), since two runs would write it together. The question which labels count pages (`fixed_labels()`) takes a
+run too, and is asked only when a number is another one.
 
 Before the first step, `git.fetch()` writes a version that is given as a revision to a temporary folder, with all files
 of that revision. It uses an index file of its own, so the repository stays as it was.
@@ -82,8 +96,9 @@ Where nothing but structure changed, as with `\section` that became `\subsection
 and both forms are in `missing` (`Marker.run()`). The end of a group, a column or a row, and a label are not listed. In the
 71 papers of the evaluation this gives 1966 places without a mark in place of 1672.
 
-The list is compiled with the marked file, and each entry is one line of it. What does not compile costs the entry that it
-stands in: first the commands of the document in it are printed as source, and then the entry in words only. Until
+The list is compiled with the marked file, and each entry is one line of it. A change that failed in the trial before is printed
+with the commands of the document as source, or in words only. What the trial did not find costs the entry that it stands in,
+in the same two steps. Until
 2026-12-28 one such entry turned every formula of the list into the word "formula", in 26 of the 71 papers, and nothing
 said so (`report.finish()`).
 

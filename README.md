@@ -66,7 +66,8 @@ amentex HEAD~3:paper.tex paper.tex -o out
 The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
 `% !TEX program = ...` names, or that wrote the `.log` file beside the document, or that its packages need. `--engine`
 chooses one. A `.bbl` file beside each version is used, and without one BibTeX or biber is run. `--bbl`
-names the file of the new version when it is somewhere else, as in a build folder.
+names the file of the new version when it is somewhere else, as in a build folder. The `.aux` file and the others that
+your last run left beside a version are used too, and save runs of TeX.
 
 Your files are not changed. TeX runs in the folder of the document and writes to a temporary one. It may call three
 programs only: `repstopdf` for `.eps` pictures, which needs Ghostscript, `latexminted` for the package `minted`, and

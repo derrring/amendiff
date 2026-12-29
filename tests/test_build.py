@@ -23,7 +23,7 @@ import made
 
 from amentex import engine, pdf, pictures, pipeline, repair, report
 from amentex.check import in_colour, source_kept
-from amentex.marks import DELETED
+from amentex.marks import ADDED, DELETED
 from amentex.report import LIST_HEAD
 from amentex.tex import ENGINES, Tex, labels, overfull, pages
 
@@ -187,6 +187,65 @@ class Build(unittest.TestCase):
                 self.assertRegex(deleted, rf'{re.escape(went)}\s*high\s*{re.escape(was)}\s*low')
                 self.assertIn(f'asin{stays}.', ''.join(g.text for g in glyphs if not in_colour(g, DELETED)).replace(' ', ''))
                 self.assertIn('$\\sqrt[1]{x}$', (r.tex.d / 'changes.md').read_text())
+
+    def test_what_the_author_ran_before_is_taken_up(self) -> None:
+        text = '\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\\section{One}\nSee \\ref{e}. Some %s words.\n\\begin{equation}\\label{e} a=b \\end{equation}\n\\end{document}\n'
+        results = {}
+        for left in ('nothing', 'whole', 'stale', 'cut off'):
+            with self.subTest(left), tempfile.TemporaryDirectory() as t:
+                d = Path(t)
+                for name in ('old', 'new') if left != 'nothing' else ():
+                    (d / f'{name}.tex').write_text(text % name)
+                    for _ in range(2):
+                        subprocess.run(['pdflatex', '-interaction=batchmode', name], cwd=d, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+                    whole = (d / f'{name}.aux').read_text()
+                    (d / f'{name}.aux').write_text({'whole': whole, 'stale': whole.replace('{e}{{1}', '{e}{{7}'), 'cut off': whole[:whole.index('{e}{{1}') + 5]}[left])
+                before = {f.name: f.read_bytes() for f in d.iterdir() if f.suffix != '.tex'}
+                r = marked(d, text % 'old', text % 'new')
+                self.assertEqual({f.name: f.read_bytes() for f in d.iterdir() if f.is_file() and f.suffix != '.tex'}, before)
+                self.assertEqual((r.errors, r.faults, r.pages, labels(r.tex.d / 'marked.aux')), ([], [], [], {'e': '1'}))
+                results[left] = r.tex.runs, (r.tex.d / 'marked.tex').read_text(), (r.tex.d / 'changes.md').read_text()
+        self.assertEqual({x[1:] for x in results.values()}, {results['nothing'][1:]})
+        self.assertEqual({k: x[0] - results['nothing'][0] for k, x in results.items()}, {'nothing': 0, 'whole': -2, 'stale': 0, 'cut off': 2})
+
+    def test_the_contents_of_an_old_version_without_its_bibliography_are_whole(self) -> None:
+        # The entry of the references is in the .toc file since the run after biber only. One run less, and "References" was
+        # reported as a word that only the new version prints.
+        text = ('\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\\begin{filecontents}[overwrite]{own.bib}\n@book{a, author={Abel, A.}, title={One}, year=2001}\n'
+                '\\end{filecontents}\n\\addbibresource{own.bib}\n\\begin{document}\n\\tableofcontents\n\\section{One}\nSome %s words \\cite{a}.\n\\printbibliography[heading=bibintoc]\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), text % 'old', text % 'new')
+            printed = [''.join(g.text for p in pdf.read(r.tex.d / f'{x}.pdf') for g in p.glyphs).count('References') for x in ('before', 'clean')]
+        self.assertEqual((r.errors, r.faults, r.pages, printed), ([], [], [], [2, 2]))
+
+    def test_the_lines_are_measured_again_when_a_page_number_moves_them(self) -> None:
+        # The first run of the marked file reads that the section is on page 1, and the last one that it is on page 2.
+        text = ('\\documentclass{article}\n\\usepackage{refcount}\n\\begin{document}\nFirst.\n\n\\ifnum\\getpagerefnumber{e}>1 \\vspace*{4cm}\\fi\n'
+                'Some %s words.\n\n%s\\section{One}\\label{e}\nThe end.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            gone = ' '.join('abcdefghijk'[n % 11] * (n % 7 + 3) for n in range(1200))
+            r = marked(Path(t), text % ('old', gone + '\n\n'), text % ('new', ''))
+            page = pdf.read(r.tex.d / 'marked.pdf')[0]
+        self.assertEqual((r.errors, r.pages), ([], []))
+        at = next(g for g, *more in zip(page.glyphs, page.glyphs[1:], page.glyphs[2:]) if in_colour(g, ADDED) and g.text + ''.join(x.text for x in more) == 'new')
+        self.assertIn(2, [n for n, _, y in numbers(page) if abs(y - at.y) < 1])
+
+    def test_the_list_is_tried_before_the_last_run(self) -> None:
+        # In 7 of 8 papers a change did not compile in the list, away from its place, and each time the whole document ran again.
+        text = '\\documentclass{article}\n\\newcommand{\\leave}{\\egroup\\begin{center}}\n\\newcommand{\\name}[1]{\\textsf{#1}}\n\\begin{document}\nIt is in %s here.\n\nSee \\name{%s} too.\\typeout{STRETCH \\the\\emergencystretch}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(Tex, 'run', autospec=True, side_effect=Tex.run) as run:
+            r = marked(Path(t), text % ('Physics', 'Abel'), text % ('Physics, {\\emph Journal of Physics}', 'Beck'))
+            last = [x for x in run.call_args_list if x.args[1] == 'marked' and not x.kwargs]
+            listed = (r.tex.d / 'marked.tex').read_text().partition(LIST_HEAD)[2]
+            self.assertEqual((r.errors, r.faults, r.pages, len(last)), ([], [], [], 1))
+            self.assertIn('\\char92{}emph}', listed)
+            self.assertIn('\\TCadd{\\mbox{\\name{Beck}}}', listed)
+            # One that leaves its box open, or ends more than it began, does not spoil the next ones.
+            items = [('add', x) for x in ('\ue000\\leave\ue001', '\ue000\\name{Beck}\ue001', 'so \ue002${$\ue003', '\ue002$x_1$\ue003', '\ue000\\emph\ue001', 'words')]
+            plain = report.number(r.tex, text % ('two', 'Beck'), [], r.extra, [report.Entry(report.NOWHERE, items)])
+            self.assertEqual([plain.get(x, 0) for x in items], [1, 0, 2, 0, 1, 0])
+            self.assertEqual(pages(r.tex.d, 'numbered')[5], 1)
+            self.assertIn('\nSTRETCH 0.0pt\n', (r.tex.d / 'numbered.log').read_text())  # as in the new version, and not as the marks need it
 
     def test_the_list_has_only_what_changed(self) -> None:
         # Of the first of these it had one word twice, and nothing between; then what did not change was in it too (2026-12-29).
@@ -1024,7 +1083,9 @@ class Build(unittest.TestCase):
                 (Path(t) / name).write_text(source.replace('old', word))
             r = pipeline.prepare(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
             self.assertEqual(labels(r.tex.d / 'clean.aux'), {'e': '3.1', 'TotPages': '3'})
-            self.assertEqual(r.fixed, {'e': '3.1'})
+            self.assertEqual(r.numbers.wrong({'e': '3.1', 'TotPages': '4'}), [])
+            self.assertEqual(r.numbers.kept, {'e': '3.1'})
+            self.assertEqual(r.numbers.wrong({'e': '4.1', 'TotPages': '4'}), ['e'])
 
     def test_a_number_that_equals_its_page_is_still_compared(self) -> None:
         # One problem on each page. The deleted one is longer than a page, so with its mark every later problem has a number

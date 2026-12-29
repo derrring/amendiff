@@ -31,12 +31,21 @@ not look at the page, and every version had been improved against that count.
    and data of the old one may be gone from the new one.
 9. **Tests of the command line, and a run of all tests on Linux** for each push: done (`tests/test_cli.py`,
    `.github/workflows/tests.yml`). The first run on Linux, on 2026-12-29, passed.
-10. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
-   up when it is met in use.
-11. **CTAN** (§ *Packaging*), after the use on our own documents.
+10. **What the use on documents of our own shows.** It goes on beside all that follows. The ledger below is closed: an item of
+   it is taken up when it is met in use, and the three of item 14 are the exception.
+11. **The bibliography of `biblatex`** (§ *Input*): first a study of what can be marked and how others do it, then the decision.
+12. **The answer to the referees** (§ *Output*): the changes grouped by the comment that they answer.
+13. **A sentence rewritten throughout** (§ *Comparison*). It is counted first, on manuscripts of our own: when fewer than one in
+   twenty of the changed sentences have most of their words changed, this is dropped.
+14. **What a release for everybody needs first.** Three items of the ledger are wrong and say nothing: a changed short title, the
+   second list of `multibib`, and a number that changed in the PDF alone. All tests run on Windows once. Slides and lecture
+   notes of our own are compared, and one or two other people use amentex for a revision.
+15. **CTAN** (§ *Packaging*).
+16. **Moved text** (§ *Comparison*), when it is met in use, and after it regions that the user chooses.
 
-Later, in this order: facts from one compile and the user's own macros, moved text. The first changes what the reader knows
-about a document, and the other is easier to build on it. The comparison stays in Python, since TeX forgets blanks, comments
+What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
+the old form (order decided 2026-12-29). The facts that one compile can give (§ *Facts asked of TeX*) are no step of their own:
+the item that needs one asks for it. The comparison stays in Python, since TeX forgets blanks, comments
 and places when it reads a source. For facts that only TeX has, as the arguments of a command or the place of a picture on its page,
 the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anything, since only LuaLaTeX has it (decided 2026-12-28).
 
@@ -192,17 +201,18 @@ marked one can run off the page.
 
 ### Build
 
-The engine and the bibliography follow the document (`tex.engine_of()`, `Tex.bibliography()`). The number of passes does
-not. Compiling the preamble once into a format would shorten every round of the repair, since each round compiles the
-whole file. `latexmkrc` files are not read.
+The engine, the bibliography and the number of runs follow the document (`tex.engine_of()`, `Tex.bibliography()`,
+`steady()`). Compiling the preamble once into a format would shorten every run with pdfLaTeX: a page with TikZ and
+biblatex took 0.6 seconds in place of 2.2. LuaLaTeX ends with a fatal error on such a format when the preamble loads
+OpenType fonts (both tried on 2026-12-29). `latexmkrc` files are not read.
 
 ### Output
 
-- **`changes.json`** beside `changes.md`, for other tools.
 - **The line numbers of `lineno` in the list**, for a document that uses it. The list gives the page and the section there,
   and in every other document the line, by numbers of our own.
-- **Changes tied to referee comments**: a marker in the source that names the comment a change answers, and the list
-  grouped by comment.
+- **Changes tied to referee comments.** A comment in the source, such as `% R1.3`, names what a change answers. TeX does not read
+  it, so the document stays as it is. The list is grouped by these, with the page, the line and the new words, to be put
+  into the letter. The form of the comment is not decided.
 
 ### Packaging
 

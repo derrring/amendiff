@@ -1,19 +1,30 @@
 """Running TeX and reading what it leaves: errors, labels, pages, and which commands a document defines."""
 from __future__ import annotations
 
+import glob
 import gzip
 import os
 import re
-import shutil
 import subprocess
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from concurrent.futures import Executor, Future
 from pathlib import Path
 
 from .reader import BODY, Failure, begin_document, without_comments
 
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
-CARRIED = ('aux', 'toc', 'lof', 'lot', 'loa', 'lol', 'out', 'bbl')  # what a run reads back of the run before it
+NOT_CARRIED = {'tex', 'pdf', 'xdv', 'log', 'blg', 'fls', 'fdb_latexmk', 'synctex.gz', 'synctex', 'bcf', 'run.xml'}  # any other file of a job can be read by its next run
+RERUN = re.compile(r'Rerun (?:to|LaTeX)|may have changed')  # how LaTeX and packages ask for one run more
+# The lines of an .aux file that count pages, print nothing (the bookmarks of a PDF, and which .bbl file biblatex read), or are
+# compared elsewhere: an entry of a list, which has a file of its own. In the marked file its citations and the places on its pages
+# are others too.
+PASSING = r'@writefile|relax|gdef ?\\@abspage@last|setcounter\{page\}|abx@aux@page|abx@aux@read@bbl|BKM@entry|newlabel\{[^}]*\}\{\{\\caption@xref'
+IN_MARKED = r'citation|abx@aux@|pgfsyspdfmark|zref@newlabel'
+GROUP = r'\{(?:[^{}]|\{[^{}]*\})*\}'
+LABEL_PAGE = re.compile(rf'(?m)^(\\newlabel\{{[^}}]*\}}\{{{GROUP}){GROUP}(.*?)(?:(\{{[\w*]+)\.[^{{}}]*\}}\{{\}}\}})?$')  # and the count in the name of the place
+ENTRY_PAGE = re.compile(r'\{[ivxlcdmIVXLCDM\d]+\}(?=(?:\{[^{}]*\})?%?\s*$)', re.MULTILINE)
+CONTROL = 'TCnosuchcommand'  # a name that no document defines shows that the test works: without it in the answer, the answer is not used
 LIMIT = 90  # seconds for one run, unless the document is known to need more
 # The programs that TeX may call, among those that TeX Live allows by default: to convert an .eps picture, to colour the
 # code of minted, and to find a file or a setting. The packages that call the first two are led to the work folder.
@@ -137,15 +148,40 @@ class Tex:
             return False
         return bbl.exists()
 
+    def carried(self, job: str) -> dict[str, bytes]:
+        """What the last run of a job left for the next one, by the ending."""
+        return beside(self.d / f'{job}.tex')
+
+    def give(self, job: str, files: Mapping[str, bytes]) -> None:
+        """Puts these files in the place of what an earlier run of the job left for the next one."""
+        for e in self.carried(job):
+            (self.d / f'{job}.{e}').unlink()
+        for e, content in files.items():
+            (self.d / f'{job}.{e}').write_bytes(content)
+
     def start(self, job: str, like: str = 'clean') -> None:
         """Gives a job the auxiliary files of another one, so that its first run sets the contents, the references and the
         bibliography as that one did, whatever an earlier run of the job left."""
-        for e in CARRIED:
-            source, to = self.d / f'{like}.{e}', self.d / f'{job}.{e}'
-            if source.exists():
-                shutil.copy(source, to)
-            else:
-                to.unlink(missing_ok=True)
+        self.give(job, self.carried(like))
+
+
+def steady(read: Mapping[str, bytes], left: Mapping[str, bytes], marked: bool = False) -> bool:
+    """Whether the next run of a job would print what this one printed, but for numbers of pages: whether it would read the same
+    files. marked: this one read what the clean version left."""
+    passing = re.compile(rf'(?m)^\\(?:{PASSING}{"|" + IN_MARKED if marked else ""}).*\n?')
+
+    def clear(e: str, s: str) -> object:
+        # A float moves among the lines of an .aux file with its page.
+        return sorted(filter(None, LABEL_PAGE.sub(r'\1\2\3', passing.sub('', s)).split('\n'))) if e == 'aux' else ENTRY_PAGE.sub('', s)
+
+    # The bookmarks of hyperref print nothing, and no run writes a .bbl file.
+    return all(clear(e, read.get(e, b'').decode(errors='replace')) == clear(e, left.get(e, b'').decode(errors='replace')) for e in (read.keys() | left.keys()) - {'out', 'bbl'})
+
+
+def beside(main: Path) -> dict[str, bytes]:
+    """The files beside a source that a run of it left there for the next one, by the ending, but no large ones."""
+    found = ((f.name[len(main.stem) + 1:], f) for f in main.parent.glob(f'{glob.escape(main.stem)}.*'))
+    return {e: f.read_bytes() for e, f in found if e not in NOT_CARRIED and f.is_file() and f.stat().st_size < 1 << 22}
 
 
 def count(log: Path) -> int:
@@ -171,34 +207,63 @@ def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
     return {k: v for k, v in good.items() if not v.isdecimal() or paged.get(k) != str(int(v) + 2)}
 
 
-def old_aux(tex: Tex) -> str:
-    """The .aux file of the old version, of which before.tex was run once; what an error leaves of it is used too. The last
-    run leaves its pages in before.pdf."""
-    d = tex.d
-    if tex.bibliography('before'):
-        tex.run('before', draft=True)
-    tex.run('before')
-    return (d / 'before.aux').read_text(errors='replace') if (d / 'before.aux').exists() else ''
+class Numbers:
+    """The labels of the clean version, whose numbers the marked file has to keep. Whether one counts pages is asked of TeX when
+    a number is another one, and not before, since it takes a run."""
+
+    def __init__(self, tex: Tex, new: str) -> None:
+        self.tex, self.new, self.kept, self.asked = tex, new, labels(tex.d / 'clean.aux'), False
+
+    def wrong(self, now: dict[str, str], right: dict[str, str] | None = None) -> list[str]:
+        """The labels that have another number now than they had in the clean version, or in `right`."""
+        right = self.kept if right is None else right
+        bad = [k for k in self.kept if now.get(k) != right.get(k)]
+        if not self.asked and any(self.kept[k].isdecimal() for k in bad):
+            self.asked, self.kept = True, fixed_labels(self.tex, self.new)
+            bad = [k for k in bad if k in self.kept]
+        return bad
 
 
-def undefined(tex: Tex, old: str, new: str) -> frozenset[str]:
-    """The commands of the old version that the new document does not define. TeX is asked, in one run of the preamble."""
+def question(old: str, new: str) -> str:
+    """The preamble of the new document, which tells the commands of the old version that it does not define; '' when there is
+    nothing to ask."""
     names = set(re.findall(r'\\([A-Za-z]+)', old)) - set(re.findall(r'\\([A-Za-z]+)', new))
     body = BODY.search(new)
     if not names or not body:
-        return frozenset()
-    # A name that no document defines shows that the test works: without it in the answer, the answer is not used.
-    control = 'TCnosuchcommand'
-    tests = ''.join(f'\\@ifundefined{{{x}}}{{\\typeout{{TCUNDEFINED {x}}}}}{{}}%\n' for x in sorted(names | {control}))
-    d = tex.d
+        return ''
+    tests = ''.join(f'\\@ifundefined{{{x}}}{{\\typeout{{TCUNDEFINED {x}}}}}{{}}%\n' for x in sorted(names | {CONTROL}))
     # The package algorithmic defines its commands in its environment only.
     inside = f'\\begin{{algorithmic}}\\item[]\n{tests}\\end{{algorithmic}}\n' if '\\begin{algorithmic}' in new else ''
-    (d / 'probe.tex').write_text(f'{new[:body.end(1)]}\n\\makeatletter\n{tests}\\typeout{{TCINSIDE}}\n{inside}\\makeatother\n\\end{{document}}\n', errors='surrogateescape')
+    return f'{new[:body.end(1)]}\n\\makeatletter\n{tests}\\typeout{{TCINSIDE}}\n{inside}\\makeatother\n\\end{{document}}\n'
+
+
+def undefined(tex: Tex, asked: str) -> frozenset[str]:
+    """The answer to question(), in one run."""
+    if not asked:
+        return frozenset()
+    (tex.d / 'probe.tex').write_text(asked, errors='surrogateescape')
     tex.run('probe', draft=True)
-    first, _, second = (d / 'probe.log').read_text(errors='replace').partition('TCINSIDE')
+    first, _, second = (tex.d / 'probe.log').read_text(errors='replace').partition('TCINSIDE')
     found, there = (set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', part)) for part in (first, second))
-    found &= there if control in there else found
-    return frozenset(found - {control}) if control in found else frozenset()
+    found &= there if CONTROL in there else found
+    return frozenset(found - {CONTROL}) if CONTROL in found else frozenset()
+
+
+class Undefined:
+    """Which commands of the old version the new document does not define. TeX is asked beside other runs, as soon as the texts are
+    known, and again only for what no earlier question had."""
+
+    def __init__(self, tex: Tex, pool: Executor) -> None:
+        self.tex, self.pool = tex, pool
+        self.asked: list[tuple[set[str], Future[frozenset[str]]]] = []
+
+    def ask(self, old: str, new: str) -> Future[frozenset[str]]:
+        lines = set((asked := question(old, new)).split('\n'))
+        for before, answer in self.asked:
+            if lines <= before:
+                return answer
+        self.asked.append((lines, answer := self.pool.submit(undefined, self.tex, asked)))
+        return answer
 
 
 def overfull(log: Path) -> list[tuple[int, int, float]]:

@@ -20,6 +20,7 @@ from made import Paper
 from amentex import engine, formula, marks, pdf, pictures, report
 from amentex.check import biber_labels, source_kept, undone, unexplained, words
 from amentex.reader import begin_document, read
+from amentex.tex import steady
 
 SEEDS = range(1, 13)
 DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
@@ -248,6 +249,17 @@ class Laws(unittest.TestCase):
                     for path, text in ((one, source), (other, source.replace(a, b))):
                         path.write_bytes(text.replace('\n', end).encode())
                     self.assertEqual(pdf.picture(one) == pdf.picture(other), same, (a, end))
+
+    def test_another_run_is_needed_when_it_would_read_something_else(self) -> None:
+        lines = [r'\relax ', r'\newlabel{a}{{1.2}{3}{Title {x} here}{section.1.2}{}}', r'\newlabel{b}{{2}{4}}', r'\newlabel{b@cref}{{[section][1][]1}{[1][4][]4}}', r'\bibcite{k}{1}']
+        first = {'aux': '\n'.join(lines).encode(), 'toc': b'\\contentsline {section}{\\numberline {1}One}{1}{section.1}%\n'}
+        for e, a, b, same in (('aux', '{1.2}{3}', '{1.2}{xiv}', True), ('aux', '[4][]4', '[15][]15', True), ('aux', 'section.1.2', 'section.7', True), ('toc', '{One}{1}', '{One}{12}', True),
+                              ('aux', '{1.2}{3}', '{1.3}{3}', False), ('aux', '[section]', '[appendix]', False), ('aux', 'Title', 'Other', False), ('aux', '{k}{1}', '{k}{2}', False),
+                              ('toc', 'One', 'Two', False), ('toc', '{1}One', '{2}One', False)):
+            for marked in (False, True):
+                self.assertEqual(steady(first, {**first, e: first[e].replace(a.encode(), b.encode())}, marked), same, (a, b, marked))
+        self.assertTrue(steady(first, {**first, 'aux': '\n'.join(reversed(lines)).encode()}))
+        self.assertFalse(steady({}, first))
 
     def test_damaged_sources_are_compared_without_an_error(self) -> None:
         for seed in range(1, 7):

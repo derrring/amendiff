@@ -92,7 +92,7 @@ def one(paper: str) -> dict[str, Any]:
     unmarked = sum(x.weight for x in missing)
     total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.told)
     res |= {
-        'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items() if k in r.fixed), 'pages counted': sorted(good.keys() - r.fixed),
+        'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items() if k in r.numbers.kept), 'pages counted': sorted(good.keys() - r.numbers.kept),
         'runs': r.tex.runs, 'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
         'lowered': sum(engine.FULL < e.level < e.out for e in marks), 'given up': sum(not e.shown for e in marks),
         'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,

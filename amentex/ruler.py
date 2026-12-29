@@ -174,6 +174,12 @@ def places(log: str, found: dict[int, Ruler]) -> dict[int, dict[int, int]]:
     return out
 
 
+def stayed(log: str, later: str, last: int) -> bool:
+    """Whether each mark on the pages up to the last one stands at the same height in another run."""
+    one, two = ([(m[1], m[2], int(m[4]) / POINT) for m in AT.finditer(x) if int(m[2]) <= last] for x in (log, later))
+    return len(one) == len(two) and all(a[:2] == b[:2] and abs(a[2] - b[2]) < 1 for a, b in zip(one, two))
+
+
 NUMBERS = r'''\makeatletter
 \def\TCruler#1#2#3#4#5{\@namedef{TC@ruler@#1}{\TC@numbers{#2}{#3}{#4}{#5}}}
 \def\TC@numbers#1#2#3#4{\begingroup\count@\z@\normalfont\fontsize{6.5\p@}{7\p@}\selectfont\color[gray]{.55}%

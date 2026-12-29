@@ -15,7 +15,6 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from itertools import product
 from pathlib import Path
-from types import MappingProxyType
 from typing import NamedTuple, TypedDict, Unpack
 
 from . import engine, pdf, pictures
@@ -38,13 +37,22 @@ from .files import (
 from .marks import ADDED, DELETED, Colour, recoloured
 from .reader import BODY, Failure
 from .repair import Repair, Step
-from .report import finish, in_preamble, number
-from .tex import LIMIT, Error, Tex, engine_of, fixed_labels, old_aux, undefined
+from .report import entries, finish, in_preamble, number
+from .tex import (
+    LIMIT,
+    RERUN,
+    Error,
+    Numbers,
+    Tex,
+    Undefined,
+    beside,
+    engine_of,
+    steady,
+)
 
 RESULTS = ('marked.pdf', 'marked.tex', 'changes.md', 'pictures-old.pdf', 'pictures-new.pdf')  # marked.tex reads the last two
 CLEAN_LIMIT = 900  # seconds for one run of the new version by itself
 PICTURES = ('.pdf', '.png', '.jpg', '.jpeg', '.eps', '.mps')
-RERUN = re.compile(r'Rerun (?:to|LaTeX)|may have changed')  # how LaTeX and packages ask for one run more
 REFERENCES = 'references'  # the name of the .bbl file, which has the name of the job
 SLACK = 3  # a later run is given this many times what the new version took by itself, and tex.LIMIT at least
 
@@ -75,7 +83,8 @@ class Result:
     marks: list[engine.Edit]
     missing: list[engine.Missing]
     extra: str
-    fixed: dict[str, str]  # the labels whose number the marked file has to keep
+    numbers: Numbers  # of the labels, which the marked file has to keep
+    old_again: bool  # the old version has to run once more to print its contents as they are
     compare_sec: float
     source_changes: bool = False  # as in How
     with_list: bool = True  # as in How
@@ -95,7 +104,12 @@ class Result:
         return len(in_preamble(self.old, self.new, self.deletions)) + sum(x.kind != 'note' for x in self.missing) + sum(not e.told for e in self.marks)
 
 
-def beside(main: Path) -> Path | None:
+def left_beside(main: Path) -> dict[str, bytes]:
+    """What the author's last run left for the next one, but for the bibliography, which bbl_of() finds."""
+    return {e: content for e, content in beside(main).items() if e != 'bbl'}
+
+
+def bbl_of(main: Path) -> Path | None:
     """The .bbl file that BibTeX or biber wrote for a main file."""
     bbl = main.with_suffix('.bbl')
     return bbl if bbl.exists() else None
@@ -106,8 +120,9 @@ class Version(NamedTuple):
     job: str
     main: Path
     bbl: Path | None
+    start: Mapping[str, bytes]  # what a run left for the next one: that of the author, and then our own
+    more: int  # how many runs may follow the first one until nothing changes
     spare: Path | None = None  # a folder to find files in when TeX stops without them
-    start: Mapping[str, bytes] = MappingProxyType({})  # what the first run left, when a bibliography was made from it
 
     def name(self, file: Path) -> str:
         """The name of a file as the main file can write it."""
@@ -118,23 +133,23 @@ class Version(NamedTuple):
 
 
 class Look(NamedTuple):
-    """What the first run of a source did."""
+    """What a run of a source did."""
     seen: list[Read]
     read: set[Path]  # the files of the document that these name
     files: set[Path]  # all that it opened, if only to see whether they are there
     errors: int
     ended: bool  # not stopped by an error
-    pages: list[list[tuple[str, float, tuple[float, ...]]]]  # the letters, sizes and colours
+    settled: bool  # another run would print the same, but for numbers of pages
+    pages: list[list[tuple[str, float, tuple[float, ...]]]]  # the letters, sizes and colours, when they were asked for
 
 
-def look(v: Version, text: str) -> Look:
+def look(v: Version, text: str, letters: bool = False) -> Look:
     """Runs a source once, from the files that v.start keeps of an earlier run, and from no others of its job, since a
     document can read what any package wrote."""
     tex, pdf_file = v.tex, v.tex.d / f'{v.job}.pdf'
     for left in tex.d.glob(f'{v.job}.*'):
         left.unlink()
-    for name, content in v.start.items():
-        (tex.d / name).write_bytes(content)
+    tex.give(v.job, v.start)
     if v.bbl:
         shutil.copy(v.bbl, tex.d / f'{v.job}.bbl')
     (tex.d / f'{v.job}.tex').write_text(WATCH + text, errors='surrogateescape')
@@ -143,12 +158,23 @@ def look(v: Version, text: str) -> Look:
     if (bbl := tex.d / f'{v.job}.bbl').exists() and bbl.name in log:
         files |= {bbl}
     seen, ended = reads(log), pdf_file.exists() and 'Output written' in log and 'Fatal error occurred' not in log and 'Emergency stop' not in log
-    return Look(seen, every_file(seen, files, tex.home), files, errors, ended, [[(g.text, g.size, g.colour) for g in page.glyphs] for page in pdf.read(pdf_file)] if ended else [])
+    # A chapter of \include has an .aux file of its own, of which only LaTeX says whether it changed.
+    settled = steady(v.start, tex.carried(v.job)) and not (tex.shares(v.job) and RERUN.search(log))
+    return Look(seen, every_file(seen, files, tex.home), files, errors, ended, settled, printed(v) if ended and letters else [])
+
+
+def printed(v: Version) -> list[list[tuple[str, float, tuple[float, ...]]]]:
+    return [[(g.text, g.size, g.colour) for g in page.glyphs] for page in pdf.read(v.tex.d / f'{v.job}.pdf')]
 
 
 def begin(v: Version) -> tuple[Version, Look]:
-    """The first run of a version as its author wrote it, and one more when it needs a bibliography or a folder to look into."""
+    """The runs of a version as its author wrote it, until its numbers and its contents stay, and what the last of them began
+    with. The first one begins with what the last run of the author left, if that is there: one run is enough then. It finds
+    the bibliography that is missing, too, and a folder to look into."""
     x = look(v, source(v.main))
+    if v.start and x.errors:  # what the author's run left can be cut off, or be of another engine
+        v = v._replace(start={})
+        x = look(v, source(v.main))
     if not x.ended and v.spare and not v.tex.also:
         v.tex.also = [v.spare]
         if (again := look(v, source(v.main))).ended:
@@ -156,20 +182,23 @@ def begin(v: Version) -> tuple[Version, Look]:
         else:
             v.tex.also = []
     if not v.bbl and v.tex.bibliography(v.job):  # which the next run reads
-        start = {f.name: f.read_bytes() for f in v.tex.d.glob(f'{v.job}.*') if f.suffix not in ('.tex', '.pdf', '.log', '.fls')}
-        v = v._replace(bbl=Path(shutil.copy(v.tex.d / f'{v.job}.bbl', v.tex.d / f'{REFERENCES}.bbl')), start=start)
+        v = v._replace(bbl=Path(shutil.copy(v.tex.d / f'{v.job}.bbl', v.tex.d / f'{REFERENCES}.bbl')), start=v.tex.carried(v.job), more=v.more - 1)
+        x = look(v, source(v.main))
+    while v.more > 0 and x.ended and not x.settled:
+        v = v._replace(start=v.tex.carried(v.job), more=v.more - 1)
         x = look(v, source(v.main))
     if not x.ended:
         seen, files = guess(v.main, [v.tex.home, *v.tex.also])
         x = x._replace(seen=seen, files=x.files | files)
-    return v, x
+    return v, x._replace(pages=printed(v) if x.ended and x.files else [])
 
 
-def gather(versions: Sequence[Version]) -> tuple[list[Flat], set[str]]:
-    """Runs the job of each version once, and gives the sources with the files that they read in their places, and the names
-    of those that stay out and differ. Files go in only when both versions then do what they did before, and one that stays out
-    of one version stays out of the other, where it would be deleted text or new text otherwise. Where TeX stops at an error,
-    it does not say what comes after it, and the files are known from the text alone."""
+def gather(versions: Sequence[Version], ask: Callable[[str, str], object] = lambda old, new: None) -> tuple[list[Flat], set[str], list[Look]]:
+    """Runs the job of each version, and gives the sources with the files that they read in their places, the names of those
+    that stay out and differ, and the last run of each job, which was one of this source. Files go in only when both versions
+    then do what they did before, and one that stays out of one version stays out of the other, where it would be deleted
+    text or new text otherwise. Where TeX stops at an error, it does not say what comes after it, and the files are known from
+    the text alone. ask: is told the two sources as soon as they are known."""
     with ThreadPoolExecutor() as pool:
         versions, first = zip(*pool.map(begin, versions))
 
@@ -180,29 +209,30 @@ def gather(versions: Sequence[Version]) -> tuple[list[Flat], set[str]]:
         return {versions[k].name(x): x.read_bytes() for x in files - flat.files - (chapters - first[k].read) if x.suffix in ('.tex', '.bbl')}
 
     tried: dict[tuple[int, str], Look] = {}
-    last: dict[int, str] = {}  # what each job ran last
+    last = {k: (source(v.main), x) for k, (v, x) in enumerate(zip(versions, first))}  # what each job ran last
     for apart, (every, own) in product(((), (REFERENCES,)), ((True, False), (True, True), (False, False))):
         out = set(apart)
         while True:
             flat = [flatten(v.main, x.seen, {y for y in x.files if v.name(y) not in out}, every, own) for v, x in zip(versions, first)]
             if out == (out := out.union(*(left(k, x) for k, x in enumerate(flat)))):
                 break
+        ask(flat[0].text, flat[1].text)
         joined = [k for k, x in enumerate(flat) if len(x.files) > 1 and first[k].ended]
         todo = [k for k in joined if (k, flat[k].text) not in tried]
         with ThreadPoolExecutor() as pool:
-            for k, x in zip(todo, pool.map(look, [versions[k] for k in todo], [flat[k].text for k in todo])):
-                last[k] = flat[k].text
+            for k, x in zip(todo, pool.map(look, [versions[k] for k in todo], [flat[k].text for k in todo], [True] * len(todo))):
+                last[k] = flat[k].text, x
                 tried[k, flat[k].text] = x
         if all(same(tried[k, flat[k].text], first[k], flat[k]) for k in joined):
             break
     else:
         flat = [flatten(v.main, [], ()) for v in versions]
     for k, v in enumerate(versions):
-        if last.get(k, flat[k].text) != flat[k].text:
-            look(v, flat[k].text)  # the next run reads what this one leaves
+        if last[k][0] != flat[k].text:
+            last[k] = flat[k].text, look(v, flat[k].text)  # the next run reads what this one leaves
         (v.tex.d / f'{v.job}.tex').write_text(flat[k].text, errors='surrogateescape')
     a, b = (left(k, x) for k, x in enumerate(flat))
-    return flat, {x for x, _ in a.items() ^ b.items()} - {REFERENCES}
+    return flat, {x for x, _ in a.items() ^ b.items()} - {REFERENCES}, [last[k][1]._replace(settled=x.settled) for k, x in enumerate(first)]
 
 
 def same(now: Look, first: Look, flat: Flat) -> bool:
@@ -244,8 +274,17 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     tex.limit = old_tex.limit = CLEAN_LIMIT
     tell = how.get('tell', Result.tell)
     tell('compiling the two versions')
-    versions = Version(old_tex, 'before', old, how.get('old_bbl') or beside(old), here), Version(tex, 'clean', new, how.get('bbl') or beside(new))
-    (before, flat), out = gather(versions)
+    # The old version is run twice at most: its numbers are right then. When its contents are not, build() runs it once more.
+    versions = (Version(old_tex, 'before', old, how.get('old_bbl') or bbl_of(old), left_beside(old), 1, here),
+                Version(tex, 'clean', new, how.get('bbl') or bbl_of(new), left_beside(new), 3))
+    (d / 'probe').mkdir()
+    asking = Tex(d / 'probe', here, engine=tex.engine)
+    asking.limit = CLEAN_LIMIT
+    with ThreadPoolExecutor(1) as pool:
+        new_document = Undefined(asking, pool)
+        new_document.ask(text[old] + (source(versions[0].bbl) if versions[0].bbl else ''), text[new])
+        (before, flat), out, (old_run, new_run) = gather(versions, new_document.ask)
+        unknown = new_document.ask(before.text, flat.text).result()
     for version, p, x in (('old', old, before), ('new', new, flat)):
         if not BODY.search(x.text):
             raise Failure(f'{p}: \\begin{{document}} is in a file that amentex cannot put in its place')
@@ -255,9 +294,8 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         faults.append(f'{", ".join(taken)}: not found beside the old version, and taken from the new one')
 
     old_tex.limit = max(LIMIT, SLACK * old_tex.took)
-    with ThreadPoolExecutor() as pool:
-        old_run = pool.submit(old_aux, old_tex)
-        slowest = 0.0
+    slowest = tex.took
+    if new_run.errors or not new_run.ended:
         for _ in range(3):
             if found := tex.run('clean'):
                 file, line, message, _ = found[0]
@@ -266,8 +304,8 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
             slowest = max(slowest, tex.took)
             if not RERUN.search((d / 'clean.log').read_text(errors='replace')):
                 break
-        aux = old_run.result()
-    tex.runs += old_tex.runs
+    # What an error leaves of the old version is used too.
+    aux = (old_tex.d / 'before.aux').read_text(errors='replace') if (old_tex.d / 'before.aux').exists() else ''
     tex.limit = max(LIMIT, SLACK * slowest)
     for left in [*old_tex.d.glob('before.*'), *old_tex.d.glob('*.pdf')]:
         if not (d / left.name).exists():
@@ -287,12 +325,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
             (to := d / 'gone' / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(picture, to)
             tex.also = [d / 'gone']
-    with ThreadPoolExecutor() as pool:
-        one = pool.submit(fixed_labels, tex, flat.text)
-        if tex.shares('clean'):
-            wait([one])
-        two = pool.submit(undefined, tex, before.text, flat.text)
-        fixed, unknown = one.result(), two.result()
+    tex.runs += old_tex.runs + asking.runs
     started = time.monotonic()
     tell('comparing them')
 
@@ -303,7 +336,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
     colours = how.get('colours')
-    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), how.get('with_list', True), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
+    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), Numbers(tex, flat.text), old_run.ended and not old_run.settled, round(time.monotonic() - started, 1), how.get('source_changes', False), how.get('with_list', True), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
     gone, come = unexplained(r.old, r.new, marks, missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
@@ -313,32 +346,43 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
     r.tell(f'compiling the new version with {len(r.marks)} marks')
-    fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed, r.tell, r.with_list)
+    fix = Repair(r.tex, r.new, r.marks, r.extra, r.numbers, r.tell, r.with_list)
     for e in r.marks:
         e.at_end = r.with_list
     drawn = [e for e in r.marks if e.kind == 'picture' and e.at_end]
     olds = {e.number: (e.old_at, e.gone) for e in drawn if e.old_at >= 0}
     news = {e.number: (e.at, e.come) for e in drawn if e.come}
+
+    def old_version() -> dict[int, pictures.Shot]:
+        """Its last runs, for what it prints: the pictures, and its own pages."""
+        shots = pictures.take(r.old_tex, r.old, 'old', 'before', olds) if olds else {}
+        if r.old_again:
+            r.old_tex.run('before')
+            if (printed := r.old_tex.d / 'before.pdf').exists():
+                shutil.copy(printed, r.tex.d)
+        return shots
+
+    found = entries(r.new, r.marks, r.missing, r.tex.d, r.flat, {})[0] if r.with_list else []
     with ThreadPoolExecutor() as pool:
-        old = pool.submit(pictures.take, r.old_tex, r.old, 'old', 'before', olds) if olds else None
-        pages = pool.submit(number, r.tex, r.new, r.marks)
+        old = pool.submit(old_version)
+        pages = pool.submit(number, r.tex, r.new, r.marks, r.extra, found)
         if alone := r.tex.shares('clean'):
             wait([pages])
         new = pool.submit(pictures.take, r.tex, r.new, 'new', 'clean', news) if news else None
         if alone and new:
             wait([new])
         fix.run()
-        pages.result()
+        plainly = pages.result()
         for e in drawn:
             e.old_shot, e.new_shot = (x.result().get(e.number) if x else None for x in (old, new))
-    if old:
-        r.tex.runs += 1
-        if any(e.old_shot for e in drawn):
-            shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
-            r.tex.also = [*r.tex.also, r.tex.d]  # XeTeX does not look for a picture where it writes
+        old.result()
+    r.tex.runs += bool(olds) + r.old_again
+    if any(e.old_shot for e in drawn):
+        shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
+        r.tex.also = [*r.tex.also, r.tex.d]  # XeTeX does not look for a picture where it writes
     r.rounds, r.log = fix.rounds, fix.log
     r.tell('reading the pages, and compiling the list of changes')
-    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.with_list, r.deletions, r.flat, fix.sound, r.colours)
+    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, plainly)
     r.faults += faults
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
         with changes.open('a') as f:

@@ -13,11 +13,21 @@ from difflib import SequenceMatcher
 from itertools import groupby
 from pathlib import Path
 from textwrap import dedent
+from types import MappingProxyType
 from typing import NamedTuple
 
 from . import pdf
 from .check import as_written, cited, printed, references, said, silent
-from .engine import CALL, Edit, Missing, Names, blocks, fields, inside
+from .engine import (
+    CALL,
+    Edit,
+    Missing,
+    Names,
+    blocks,
+    definitions,
+    fields,
+    inside,
+)
 from .files import Flat
 from .formula import beginning
 from .marks import ADDED, DELETED, MARKS, Colour
@@ -36,8 +46,8 @@ from .reader import (
     title_commands,
     without_comments,
 )
-from .ruler import drawn, places, rulers
-from .tex import Error, Tex, count, labels, pages
+from .ruler import drawn, places, rulers, stayed
+from .tex import Error, Numbers, Tex, count, labels, pages
 
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -218,10 +228,18 @@ class Place(NamedTuple):
 NOWHERE = Place('', '', '', '', '')
 
 
+Item = tuple[str, str]  # a kind of change, and its extract
+
+
 class Entry(NamedTuple):
     place: Place
-    items: list[tuple[str, str]]  # what changed, each with its kind
+    items: list[Item]  # what changed
     name: str = ''  # of the environment that is shown as source
+
+    @property
+    def printed(self) -> list[Item]:
+        """What its line in the PDF tells. A picture is told at the end."""
+        return [x for x in self.items if x[0] != 'picture']
 
 
 # In an extract a command of the document, and a formula, stand between two characters that no text has.
@@ -441,15 +459,29 @@ def pictured(quotes: Quotes, e: Edit) -> str:
     return f'{quotes.block(e.at, True)} ' + ('is new' if not e.gone else 'changed' + (', both are shown at the end' if e.old_shot else ''))
 
 
-def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: bool, level: Counter[int], pictures: Sequence[tuple[str, str]] = ()) -> str:
+def typeset(items: Sequence[Item], level: int = 0, plainly: Mapping[Item, int] = MappingProxyType({})) -> str:
+    """The changes of an entry as LaTeX. level: 0 as they are, though a long command of the document is shown as source, 1 with
+    all of these commands as source, 2 with words only. plainly: the changes that need a higher level."""
+    out = ''
+    for (kind, q), (_, before) in zip(items, [('', ''), *items]):
+        own = max(level, plainly.get((kind, q), 0))
+        gap = '' if re.match(r'[,.;:)](?!\.)', q) and not before.endswith('...') else ' '
+        if own > 1:
+            q = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', FORMULA.sub('[formula]', q))
+        if kind:
+            out += gap + (q if kind in ('formula', 'note', 'dots') else shown(kind, q, own > 0))
+    return out.lstrip()
+
+
+def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: bool, level: Counter[int], pictures: Sequence[tuple[str, str]] = (), plainly: Mapping[Item, int] = MappingProxyType({})) -> str:
     """Writes the list as Markdown, and returns it as LaTeX for the end of the marked file, with the pictures, and with the
     changes shown as source only when they are asked for. An entry is one line there, and `level` says how plainly to print
-    it, by the number of that line: 0 as it is, though a long command of the document is shown as source, 1 with all of these
-    commands as source, 2 with words only. A picture that changed is told by its title at the end, and only by this at 2, where
-    it did not compile."""
+    it, by the number of that line, as in typeset(), and `plainly` says it of a change. A picture that changed is told by its title at the end, and only by this at 2,
+    where it did not compile."""
     word, sign = {'del': 'deleted', 'add': 'added'}, {'del': '-', 'add': '+'}
     text, tex = ['# Changes', ''], ['', f'\\clearpage\\par{LIST_HEAD}\\par\\medskip', '{\\small\\raggedright' + TO_PAGE]
-    for place, items, _ in found:
+    for entry in found:
+        place, items, _ = entry
         said: list[str] = []
         for (kind, q), (before, p) in zip(items, [('', ''), *items]):
             if (before, kind) == ('del', 'add'):
@@ -457,12 +489,9 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
             elif kind and kind != 'dots':
                 said.append(f'{q}:' if kind == 'formula' else q if kind in ('note', 'picture') else f'{word[kind]} "{q}"')
         text.append('- ' + (f'{place}: ' if str(place) else '') + re.sub('[\ue000-\ue003]', '', '; '.join(said).replace(':;', ':')))
-        if not (items := [x for x in items if x[0] != 'picture']):
+        if not entry.printed:
             continue
-        if level[len(tex)] > 1:
-            items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', FORMULA.sub('[formula]', q))) for kind, q in items]
-        line = ''.join(('' if re.match(r'[,.;:)](?!\.)', q) and not p.endswith('...') else ' ') + (q if kind in ('formula', 'note', 'dots') else shown(kind, q, level[len(tex)] > 0)) for (kind, q), (_, p) in zip(items, [('', ''), *items]) if kind).lstrip()
-        tex.append(f'\\noindent {f"{place.here}: " if place.here else ""}{line}\\par')
+        tex.append(f'\\noindent {f"{place.here}: " if place.here else ""}{typeset(entry.printed, level[len(tex)], plainly)}\\par')
     if source:
         title = 'Other changes, shown as LaTeX source'
         text += ['', f'## {title}', '']
@@ -510,22 +539,51 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 
 
-def number(tex: Tex, new: str, marks: list[Edit]) -> None:
+def list_end(text: str, end: int) -> int:
+    """Where the list goes: before \\end{document}, and before the end of an environment behind which there are no Chinese characters."""
+    m = re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', text[:end])
+    return m.start() if m else end
+
+
+# After each trial the groups are shut that it left open, so that one entry does not spoil the next ones.
+TRY = (r'\edef\TClevel{\the\currentgrouplevel}\def\TCendtry{\gdef\TCtimes{0}\TCendone}\def\TCendone{\ifnum\numexpr(\currentgrouplevel-\TClevel)*(30-\TCtimes)>0 '
+       r'\xdef\TCtimes{\the\numexpr\TCtimes+1}\ifcase\currentgrouptype\or\egroup\or\egroup\or\egroup\or\egroup\or\egroup\or\crcr\egroup\or\egroup\or'
+       r'\or\egroup\or\egroup\or\egroup\or\egroup\or\egroup\or\endgroup\or$\or\right.\fi\expandafter\TCendone\fi}')
+
+
+def number(tex: Tex, new: str, marks: list[Edit], extra: str = '', found: Sequence[Entry] = ()) -> dict[Item, int]:
     """The run that tells the pages of the new version. It needs the contents of the clean version as well as its references:
-    without them the table of contents is empty, and every page after it has too low a number."""
+    without them the table of contents is empty, and every page after it has too low a number. Behind the text it tries the
+    changes that the list will have, in boxes that are not printed, and gives the level for typeset() of each that does not
+    compile as it is. Else the last run finds them, and each time it does the whole document runs again."""
+    text = own_lines(new, [e.at for e in marks])
+    tries = [(item, level, line) for item in dict.fromkeys(x for entry in found for x in entry.printed if '\\' in x[1] or '\ue002' in x[1]) for level in (0, 1) if '\\' in (line := typeset([item], level))]
+    if tries:
+        begin, end = begin_document(text).start(1), list_end(text, end_document(text))
+        # A file, so that no line has another number. The marks let TeX stretch the lines more; the pages here have none.
+        (tex.d / 'numbered-marks.tex').write_text(f'\\AtBeginDocument{{\\edef\\TCstretch{{\\the\\emergencystretch}}}}{definitions(extra)}\\AtBeginDocument{{\\emergencystretch\\TCstretch}}\n', errors='surrogateescape')
+        first = text.count('\n', 0, end) + 3
+        tail = ''.join(f'\\setbox0\\vbox{{\\small\\raggedright\\noindent {line}\\par}}\\TCendtry\n' for _, _, line in tries)
+        tex.start('numbered')
+        (tex.d / 'numbered.tex').write_text(f'{text[:begin]}\\input{{"{tex.d.as_posix()}/numbered-marks"}}{text[begin:end]}\n{TRY}\n{tail}\\typeout{{TCTRIED}}\n{text[end:]}', errors='surrogateescape')
+        wrong = {e[1] - first for e in tex.run('numbered', synctex=True) if e[0].endswith('numbered.tex')}
+        if '\nTCTRIED\n' in (tex.d / 'numbered.log').read_text(errors='replace') and (tex.d / 'numbered.synctex.gz').exists():
+            fails = {(item, level) for k, (item, level, _) in enumerate(tries) if k in wrong}
+            return {item: 2 if (item, 1) in fails else 1 for item, level in fails if level == 0}
     tex.start('numbered')
-    (tex.d / 'numbered.tex').write_text(own_lines(new, [e.at for e in marks]), errors='surrogateescape')
+    (tex.d / 'numbered.tex').write_text(text, errors='surrogateescape')
     tex.run('numbered', synctex=True)
+    return {}
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, with_list: bool, deletions: bool, flat: Flat | None = None, ready: bool = False, colours: tuple[Colour, Colour] = (ADDED, DELETED)) -> tuple[list[Error], list[str], list[str]]:
-    """The last runs: the marked file, unless the last one of the repair left it ready, and with the list at its end if it is wanted. The errors
-    that are left, what no mark and no entry says, and what is wrong on the pages."""
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], numbers: Numbers, with_source: bool, with_list: bool, deletions: bool, flat: Flat | None = None, runs: int = 0, colours: tuple[Colour, Colour] = (ADDED, DELETED), plainly: Mapping[Item, int] = MappingProxyType({})) -> tuple[list[Error], list[str], list[str]]:
+    """The last runs: the marked file, unless the repair left it ready, after so many runs of it, and with the list at its end if it is wanted.
+    The errors that are left, what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
-    if found := [] if ready else tex.run('marked', synctex=True):
+    if found := [] if runs else tex.run('marked', synctex=True):
         return found, [], []
-    marked = marked.replace('\\TClist\n', '')  # it is for the run that was measured only
+    measured, marked = marked, marked.replace('\\TClist\n', '')  # it is for the run that was measured only
     before = labels(d / 'marked.aux')
     log = (d / 'marked.log').read_text(errors='replace')
     length = shipped = count(d / 'marked.log')
@@ -548,17 +606,19 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     if listed:  # the numbers need no other run, and the marked file has them for whoever compiles it again
         marked = marked.replace(MARKS, MARKS + drawn(numbered), 1)
     faults += without_number(d / 'marked.log')
-    end = len(marked.rsplit('\\end{document}', new[end_document(new):].count('\\end{document}'))[0])  # the marked file has as many behind it
-    if m := re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', marked[:end]):  # after it there are no Chinese characters
-        end = m.start()
+    end = list_end(marked, len(marked.rsplit('\\end{document}', new[end_document(new):].count('\\end{document}'))[0]))  # the marked file has as many behind it
     # What does not compile in the list costs the entry it stands in, and all of them only when that does not help.
     level, first = Counter[int](), marked[:end].count('\n') + 1
     for trial in range(TRIALS):
-        tail = write_list(listed, source, d / 'changes.md', with_source, level, pictures)
+        tail = write_list(listed, source, d / 'changes.md', with_source, level, pictures, plainly)
         tail = tail if with_list else ''
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
         found, now = tex.run('marked'), labels(d / 'marked.aux')
-        if not found and all(now.get(k) == before.get(k) for k in fixed):
+        if not found and not numbers.wrong(now, before):
+            if runs == 1 and listed and not stayed(log, (d / 'marked.log').read_text(errors='replace'), length):
+                # The first run read the pages of the clean version, and a longer number moved a line: it is measured again.
+                (d / 'marked.tex').write_text(measured, errors='surrogateescape')
+                return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, plainly)
             if pictures and '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
                 found = tex.run('marked')
             if out := len(pictures) - tail.count('\\TCbeside'):
