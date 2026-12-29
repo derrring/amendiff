@@ -25,6 +25,7 @@ from .reader import (
     INLINE,
     Atom,
     Reader,
+    end_document,
     group_end,
     past,
     read,
@@ -378,7 +379,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions), look(clean, now_marked)
     except ValueError as e:
         faults, pages_wrong = [], [f'the pages are not checked: {e}']
-    end = marked.rfind('\\end{document}')
+    end = len(marked.rsplit('\\end{document}', new[end_document(new):].count('\\end{document}'))[0])  # the marked file has as many behind it
     if m := re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', marked[:end]):  # after it there are no Chinese characters
         end = m.start()
     # What does not compile in the list costs the entry it stands in, and all of them only when that does not help.

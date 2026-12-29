@@ -47,6 +47,7 @@ from .reader import (
 )
 
 Block = list[int]
+UNSEEN = re.compile(r'\\begin\{comment\}|\\iffalse(?![A-Za-z])')  # text that is switched off is a comment, and no change of the document
 BIBLIOGRAPHY = re.compile(r'\\begin\s*\{thebibliography\}[\s\S]*?(?=\\end\s*\{thebibliography\})')
 
 
@@ -1131,4 +1132,4 @@ def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = ''
     marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions, redrawn, count(1))
     marker.run(align(old, new))
     macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
-    return marker.out, [x for x in marker.missing if deletions or x.kind == 'add'], for_formulas(style, new_text) + macros + marker.names.definitions() + (PICTURES if any(e.kind == 'picture' for e in marker.out) else '')
+    return marker.out, [x for x in marker.missing if (deletions or x.kind == 'add') and not UNSEEN.match(x.text)], for_formulas(style, new_text) + macros + marker.names.definitions() + (PICTURES if any(e.kind == 'picture' for e in marker.out) else '')

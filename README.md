@@ -42,6 +42,8 @@ amentex HEAD~3:paper.tex paper.tex -o out
   gone, as after a column or an `\If` was deleted, the old one stands below it, crossed out.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number.
+- **What TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
+  behind `\end{document}`.
 - **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. For a document in
   several files `changes.md` gives the file and the line too. What the text does not mark, or marks only as a whole, as a
   listing of code, is in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With

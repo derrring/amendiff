@@ -332,6 +332,9 @@ def mark(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 
 def run(old: Path, new: Path, out: Path, **how: Unpack[How]) -> Result:
     """mark() in a temporary folder, with the results copied to the folder `out`. The work folder is gone afterwards."""
+    there = next(x for x in (out.absolute(), *out.absolute().parents) if os.path.exists(x))
+    if not there.is_dir() or not os.access(there, os.W_OK):
+        raise Failure(f'{out}: the results cannot be written there, since {there} is {"a folder without write access" if there.is_dir() else "a file"}')
     with tempfile.TemporaryDirectory() as t:
         r = mark(old, new, Path(t) / 'work', **how)
         out.mkdir(parents=True, exist_ok=True)

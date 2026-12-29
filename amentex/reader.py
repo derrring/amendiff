@@ -183,6 +183,12 @@ def without_formulas(s: str) -> str:
     return FORMULA.sub(' ', without_comments(s))
 
 
+def code_environments(text: str) -> set[str]:
+    """The environments whose text is printed as it is written, with those that the document defines."""
+    defined = {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
+    return CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | defined
+
+
 def conditional_end(s: str, i: int, end: int) -> int:
     """The position after the \\fi that ends the conditional whose test starts at i, or -1."""
     depth = 1
@@ -213,7 +219,7 @@ class Reader:
         self.macros = {a or b for a, b in MACRO.findall(text)} - self.items
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
-        self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
+        self.code = code_environments(text)
         # Environments written as \\proof ... \\endproof.
         self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(rf'\\{x}(?![A-Za-z])', text)} - NOT_PLAIN
 
@@ -377,7 +383,7 @@ class Reader:
         j = conditional_end(s, after, end)
         if j < 0 or name != 'iffalse' and '\n' in s[i:j]:
             j = past(r'(?:\s*(?:\\csname[^\\{}]*\\endcsname|\\[A-Za-z@]+)){0,2}', s, after, end) if name in TESTS else after
-        self.add('struct', i, j, place, flow, None, 0)
+        self.add('struct', i, j, place, flow, 'comment' if name == 'iffalse' and j > after else None, 0)
         return j
 
     def definition(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
@@ -651,13 +657,26 @@ def begin_document(text: str) -> re.Match[str]:
     return m
 
 
+def end_document(text: str) -> int:
+    """Where TeX stops: at the first \\end{document} of the body that is no comment and no code. What stands behind it, such as
+    an old draft, is not part of the document."""
+    code = '|'.join(map(re.escape, sorted({*code_environments(text), 'comment'}, key=len, reverse=True)))
+    form = re.compile(COMMENT + rf'|\\verb\*?([^\w\s*]).*?\1|\\begin\{{((?:{code})\*?)\}}|(\\iffalse)(?![A-Za-z])|\\end\{{document\}}')
+    i = begin_document(text).end(1)
+    while m := form.search(text, i):
+        if m[0] == '\\end{document}':
+            return m.start()
+        i = max(m.end(), text.find(f'\\end{{{m[2]}}}', m.end()) if m[2] else conditional_end(text, m.end(), len(text)) if m[3] else 0)
+    return len(text)
+
+
 def read(text: str) -> tuple[list[Atom], int]:
     """The atoms of the title commands of the preamble and of the body, and the position of \\begin{document}."""
     m = begin_document(text)
-    reader, stop = Reader(text), text.rfind('\\end{document}')
+    reader = Reader(text)
     for a, b in title_commands(text, m.start(1)):
         reader.par = True
         reader.read(a, b, 0, 'arg')
     reader.par = True
-    reader.read(m.end(1), stop if stop > m.end(1) else len(text), 0, 'text')
+    reader.read(m.end(1), end_document(text), 0, 'text')
     return reader.atoms, m.start(1)

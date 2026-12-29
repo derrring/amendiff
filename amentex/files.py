@@ -12,7 +12,7 @@ from collections.abc import Collection, Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from .reader import BODY, COMMENT, group_end, past
+from .reader import BODY, COMMENT, end_document, group_end, past
 
 # Before the first line of a source: each file that is read writes a line into the log when it begins and when it ends.
 # \input without braces is the primitive, of which only the place can be told.
@@ -261,5 +261,5 @@ def body(file: Path) -> tuple[str, int]:
     if ALONE.match(text) and '\\end{document}' in text and (begin := BODY.search(text)):
         start = past(r'(?:[ \t]*\n)?', text, begin.end())
         first += text.count('\n', 0, start)
-        text = text[start:].rpartition('\\end{document}')[0]
+        text = text[start:end_document(text)]
     return text if text.endswith('\n') or not text else text + '\n', first

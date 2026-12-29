@@ -1,0 +1,92 @@
+"""What the command line promises: the exit status, what is printed, and what the options pass on.
+
+Run with: python3 -m unittest discover -s tests
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from amentex import __version__, cli, pipeline
+from amentex.reader import Failure
+
+
+def call(*args: str, result: object = None) -> tuple[int, str, str, mock.Mock]:
+    """The status, the two outputs, and the call of run(), which gives `result` or raises it."""
+    out, err = io.StringIO(), io.StringIO()
+    done = {'side_effect': result} if isinstance(result, Exception) else {'return_value': result}
+    with mock.patch.object(cli, 'run', **done) as run, mock.patch.object(cli, 'fetch', side_effect=lambda name, to: Path(name)), \
+            mock.patch.object(sys, 'argv', ['amentex', *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            status = cli.main()
+        except SystemExit as e:
+            status = int(e.code or 0)
+    return status, out.getvalue(), err.getvalue(), run
+
+
+def result(**changed: object) -> SimpleNamespace:
+    return SimpleNamespace(**({'marks': [1, 2], 'unmarked': 0, 'faults': [], 'pages': [], 'errors': []} | changed))
+
+
+class CommandLine(unittest.TestCase):
+    def test_the_status_tells_what_became_of_the_marked_file(self) -> None:
+        for name, given, status, out, err in (
+            ('a file that compiles', result(), 0, '2 marks\n', ''),
+            ('a fault is no error', result(faults=['a word'], pages=['off the page']), 0, 'to check by eye: a word\nto check by eye: off the page\n', ''),
+            ('changes without a mark', result(unmarked=3), 0, '3 changes without a mark are in changes.md', ''),
+            ('an error is left', result(errors=[('marked.tex', 7, 'Missing $ inserted.')]), 1, '2 marks\n', 'Missing $ inserted.'),
+            ('the input cannot be worked on', Failure('new.tex has no \\begin{document}'), 2, '', 'amentex: new.tex has no \\begin{document}\n'),
+        ):
+            with self.subTest(name):
+                got = call('old.tex', 'new.tex', result=given)
+                self.assertEqual(got[0], status)
+                self.assertIn(out, got[1])
+                self.assertIn(err, got[2])
+                self.assertEqual(bool(got[2]), bool(err))
+
+    def test_every_option_reaches_the_run(self) -> None:
+        plain = {'style': 'line', 'deletions': True, 'engine': None, 'source_changes': False}
+        for args, changed in ((['--shade'], {'style': 'shade'}), (['--only-new'], {'deletions': False}), (['--engine', 'xelatex'], {'engine': 'xelatex'}),
+                              (['--source-changes'], {'source_changes': True}), ([], {})):
+            with self.subTest(args):
+                run = call('a.tex', 'b.tex', '-o', 'there', *args, result=result())[3]
+                run.assert_called_once_with(Path('a.tex'), Path('b.tex'), Path('there'), **(plain | changed))
+
+    def test_a_wrong_call_ends_before_any_work(self) -> None:
+        for args in (['old.tex'], ['old.tex', 'new.tex', '--engine', 'tex'], ['old.tex', 'new.tex', '--unknown']):
+            with self.subTest(args):
+                status, _, err, run = call(*args)
+                self.assertEqual((status, run.called), (2, False))
+                self.assertIn('usage: amentex', err)
+        self.assertEqual(call('--version')[:2], (0, f'amentex {__version__}\n'))
+
+    def test_a_file_that_is_missing_is_told_in_a_sentence(self) -> None:
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amentex', f'{t}/old.tex', f'{t}/new.tex', '-o', t]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(cli.main(), 2)
+        self.assertRegex(err.getvalue(), r'^amentex: .*old\.tex.*\n$')
+
+
+    def test_a_place_that_cannot_take_the_results_is_told_before_any_work(self) -> None:
+        # It ended in a traceback after all the runs of TeX.
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(pipeline, 'mark', side_effect=AssertionError('the work began')):
+            (Path(t) / 'taken').write_text('')
+            for out in ('taken', 'taken/below'):
+                with self.subTest(out), mock.patch.object(sys, 'argv', ['amentex', 'old.tex', 'new.tex', '-o', f'{t}/{out}']):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        self.assertEqual(cli.main(), 2)
+                    self.assertRegex(err.getvalue(), rf'^amentex: .*{out}: the results cannot be written there, since .*taken is a file\n$')
+
+
+if __name__ == '__main__':
+    unittest.main()

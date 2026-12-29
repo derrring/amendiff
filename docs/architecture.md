@@ -69,6 +69,10 @@ that is coloured whole, such as a listing: under the name of its environment, by
 them stayed, and else by its beginning. `changes.md` has them always, and the PDF with
 `--source-changes` only (decided 2026-12-28). The command line says how many changes have no mark.
 
+What TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment, `\iffalse`
+with its text, and what stands behind the `\end{document}` at which TeX stops, `reader.end_document()` (decided 2026-12-29). The marked
+file keeps all of it, since the new source is not altered.
+
 Where nothing but structure changed, as with `\section` that became `\subsection` around the same words, no mark can stand,
 and both forms are in `missing` (`Marker.run()`). The end of a group, a column or a row, and a label are not listed. In the
 71 papers of the evaluation this gives 1966 places without a mark in place of 1672.
@@ -239,6 +243,7 @@ level, each with the text around it, and is where such a cause is looked for.
 | A planted word is printed in the colour of its mark | a mark that compiles and prints nothing, or prints in black | `tests/made.py`, read back from the PDF with `mutool` | yes |
 | The marked file compiles, every labelled number is that of the clean compile | the two conditions of a pass | `repair.py` during the run, `bench/evaluate.py` after it | yes |
 | Marked passages of real papers are printed in their colour | the same as the planted words, on other people's classes | `bench/visible.py` | yes |
+| The exit status, what is printed, and what each option passes on | an option without effect, an error that ends with status 0 | `tests/test_cli.py` | no |
 
 The first, the third and the fourth do not use the pairing of the engine, and the second takes from it only which old
 formula belongs to which new one. The word count reads the sources with a few patterns of its own. From the reader it takes

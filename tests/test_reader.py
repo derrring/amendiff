@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from amentex import engine
-from amentex.reader import Atom, Reader, plain, read
+from amentex.reader import Atom, Reader, end_document, plain, read
 
 
 def atoms(source: str) -> list[Atom]:
@@ -195,6 +195,25 @@ class Reading(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', '基本', ''), ('add', '', '主要')])
         # No blank is put beside the deleted text, where the document has none.
         self.assertEqual(marks[0].pieces[0].levels[0], '\\TCdel{基本}')
+
+    def test_what_tex_does_not_read_is_no_change(self) -> None:
+        # Text behind the first \\end{document} was marked when a second one followed, as in 2603.04190. Text that is switched
+        # off was listed.
+        page = '\\documentclass{article}\n%s\\begin{document}\nFirst words.%s\n\nLast words.\n\\end{document}\n%s'
+        for form in ('%% %s', '\n%% %s', '\n\\begin{comment}\n%s\n\\end{comment}', ' \\iffalse %s \\fi'):
+            for old, new in ((form % 'old', form % 'new'), ('', form % 'new'), (form % 'old', '')):
+                self.assertEqual(engine.compare(page % ('', old, ''), page % ('', new, ''))[:2], ([], []), form)
+        for old, new in (('An old draft.', 'A new one.'), ('', 'A draft.')):
+            self.assertEqual(engine.compare(page % ('% old\n', '', old + '\n\\end{document}'), page % ('% new\n', '', new + '\n\\end{document}'))[:2], ([], []))
+
+    def test_the_document_ends_at_the_first_end_that_tex_reads(self) -> None:
+        end = '\\end{document}'
+        page = '\\newcommand{\\own}{%s}\\lstnewenvironment{mine}{}{}\n\\begin{document}\n%%s\nLast.\n%s\nDraft.\n%s\n' % ((end,) * 3)
+        for hides in ('5\\%%', '%% %s', '\\verb|%s|', '\\verb*+%s+', '\\iffalse %s \\fi', *(f'\\begin{{{x}}}\n%s\n\\end{{{x}}}' for x in ('verbatim', 'verbatim*', 'lstlisting', 'mine', 'comment'))):
+            text = page % (hides % (end if '%s' in hides else ()))
+            self.assertEqual(text[end_document(text):], f'{end}\nDraft.\n{end}\n', hides)
+        by_macro = '\\begin{document}\nA macro ends it.'
+        self.assertEqual(end_document(by_macro), len(by_macro))
 
     def test_a_formula_that_holds_a_drawn_picture_and_nothing_else_is_that_picture(self) -> None:
         picture = '\\begin{tikzcd} A \\arrow[r] & B \\end{tikzcd}'

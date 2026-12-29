@@ -23,6 +23,7 @@ from .reader import (
     DEFINE,
     HIDDEN,
     begin_document,
+    end_document,
     group_end,
     title_commands,
     without_comments,
@@ -87,9 +88,7 @@ def compared(s: str) -> str:
     """What the comparison covers: the title commands and the body. The title may stand before \\begin{document} in one
     version and after it in the other."""
     begin = begin_document(s)
-    body = s[begin.end():]
-    body = body[:body.rfind('\\end{document}')] if '\\end{document}' in body else body
-    return ' '.join(s[a:b] for a, b in title_commands(s, begin.start(1))) + body
+    return ' '.join(s[a:b] for a, b in title_commands(s, begin.start(1))) + s[begin.end():end_document(s)]
 
 
 def unexplained(old: str, new: str, marks: list[Edit], missing: list[Missing]) -> tuple[Counter[str], Counter[str]]:

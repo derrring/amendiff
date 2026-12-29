@@ -29,7 +29,8 @@ not look at the page, and every version had been improved against that count.
 8. **TikZ and other pictures, old and new side by side** at the end of the document, with a bar in the margin at their place: done. No
    colour of ours goes into a picture, which has its own. Each version ships its pictures as pages of their own, since the styles
    and data of the old one may be gone from the new one.
-9. **Tests of the command line, and a run of all tests on Linux** for each push.
+9. **Tests of the command line**: done (`tests/test_cli.py`). **A run of all tests on Linux** for each push is written
+   (`.github/workflows/tests.yml`) and has not run yet.
 10. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
    up when it is met in use.
 11. **CTAN** (§ *Packaging*), after the use on our own documents.
@@ -55,9 +56,6 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
   colour. The tagging puts something behind every paragraph, and the mark takes that for a second line.
 - **An absolute link in a git repository leads to the file of today.** For the main file it is refused. A file that the
   main file reads through such a link is taken as it is now, also for an old revision.
-- **What stands after the first `\end{document}` is read as text.** TeX stops there, and `reader.read()` and
-  `report.finish()` take the last one. In 2603.04190 the changes in 59,000 letters of such text are marked and counted,
-  and the PDF has no list, since the list stands behind the end. The missing list is reported.
 - **A document that ends by a macro of its own has no list in the PDF** (`\endddoc` in 2603.02459). The list is in
   `changes.md`. With the list in a file that `\AtEndDocument` reads, the place of the end would not matter.
 - **Addresses in the title block can be printed without the colour of their mark**, as in 2603.01555, 2603.04724 and
@@ -116,7 +114,6 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
   lines in the logs of the two versions show it (review of 2026-12-28).
 - **No test sees a wrong old number.** With the prefix `TCold:` taken out, deleted references print the new number, and
   every test passes (review of 2026-12-28).
-- **`-o` with the name of a file ends in a traceback after all the work** (`pipeline.build()`, review of 2026-12-28).
 - **False alarms of the page check**: with `[cmyk]{xcolor}` every deleted word, since `check.printed()` knows the colour
   of deletions in RGB only, and links with `ocgcolorlinks`, which are printed twice (review of 2026-12-28).
 - **Code that changed in more than a third of its lines** is listed by its first 90 characters, which can be the same for

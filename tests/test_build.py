@@ -101,7 +101,7 @@ class Build(unittest.TestCase):
         table = page % ('', '\\noindent\\begin{tabular}{llllllll}\n' + row + '\n\\end{tabular}')
         parts = page % ('\\usepackage{hyperref,cleveref}\n', 'See \\cref{b}.\n\\appendix\n%s\\section{One}\\label{b}\nText.')
         code = page % ('\\usepackage{fancyvrb}\n\\newenvironment{mycode}{\\csname Verbatim\\endcsname}{\\endVerbatim}\n', 'Text.\n\\begin{mycode}\nprint %s\n\\end{mycode}')
-        ended = page % ('', 'Some %s words.') + 'More text.\n\\end{document}\n'
+        ended = page % ('\\newcommand{\\finish}{\\end{document}}\n', 'Some %s words.\n\\finish')
         for name, old, new, said in (
             ('a table that the marks make wider than the page', table % (('old',) * 8), table % (('new',) * 8), 'off the page in marked.pdf on p. 1'),
             ('a setting that has no effect inside a mark', parts % '', parts % '\\crefalias{section}{appendix}\n', 'does not print, or prints as deleted: appendix'),
@@ -288,6 +288,17 @@ class Build(unittest.TestCase):
             changes = [x.partition('References: ')[2] for x in (d / 'work/changes.md').read_text().splitlines() if 'References' in x]
         self.assertEqual((r.errors, r.faults), ([], []))
         self.assertEqual(changes, ['"2003" changed to "2004"', 'deleted "Bo Bone. A gone paper. Journal of Things, 2002."', 'added "Di Dove. A new paper. Journal of Things, 2005."'])
+
+    def test_the_list_stands_before_the_end_that_tex_reads(self) -> None:
+        # It was put behind an old draft, before the second \\end{document}, and was not in the PDF.
+        text = '\\documentclass{article}\n\\begin{document}\nSome %s words.\n\\end{document}\nA draft of %s.\n\\input{draft}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), text % ('old', 'May'), text % ('new', 'June'))
+            printed = ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs)
+            self.assertEqual((r.errors, r.pages, r.faults, r.unmarked, len(r.marks)), ([], [], [], 0, 2))
+            self.assertIn('Changes', printed)
+            self.assertNotIn('draft', printed)
+            self.assertTrue((r.tex.d / 'marked.tex').read_text().endswith('\n\\end{document}\nA draft of June.\n\\input{draft}\n\\end{document}\n'))
 
     def test_a_picture_that_changed_or_went_is_shown_at_the_end(self) -> None:
         # A mark in a picture would be one more colour among its own. The old one needs the styles of the old document, and a

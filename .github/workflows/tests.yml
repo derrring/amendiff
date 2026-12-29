@@ -1,0 +1,43 @@
+# All tests on Linux, with the whole of TeX Live. The build tests are skipped where a program is missing, so the first step of the
+# job fails in that case.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx run ruff check .
+      - run: pipx run mypy
+
+  tests:
+    runs-on: ubuntu-latest
+    container: texlive/texlive:latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: The programs that the tests need
+        run: |
+          apt-get update -q && apt-get install -qy --no-install-recommends mupdf-tools
+          for x in pdflatex xelatex lualatex bibtex kpsewhich gs git mutool; do command -v $x; done
+          python3 --version && pdflatex --version | head -1
+      - name: The tests that do not run TeX
+        run: python3 -m unittest tests.test_cli tests.test_files tests.test_git tests.test_laws tests.test_reader tests.test_table
+      - name: The build tests, four at a time
+        run: grep -o 'def test_[A-Za-z0-9_]*' tests/test_build.py | cut -c5- | xargs -P 4 -I{} python3 -m unittest tests.test_build.Build.{}
