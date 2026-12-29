@@ -18,7 +18,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 from made import Paper
 
 from amentex import engine, marks, pdf, pictures, report
-from amentex.check import source_kept, undone, unexplained, words
+from amentex.check import biber_labels, source_kept, undone, unexplained, words
 from amentex.reader import begin_document
 
 SEEDS = range(1, 13)
@@ -133,6 +133,30 @@ class Laws(unittest.TestCase):
             with self.subTest(form):
                 gone = [e.at for e in engine.compare(page % form % 'Exact bounds on the search', new)[0] if e.gone == 'Exact']
                 self.assertGreater(gone, [new.index('search') + len('search')])
+
+    def test_what_went_at_the_beginning_of_a_paragraph_stays_in_it(self) -> None:
+        # The words stood in a paragraph of their own, and the rest began a new one.
+        page = '\\begin{document}\nBefore it.\n\n%s\n\\end{document}'
+        rest = 'the lamp in the hall burns until the morning of the next day.'
+        for old, new, whole in (('In a dry summer, ', '', False), ('In a dry summer, ', 'By then ', False), ('At first, \\emph{so} ', '\\emph{so} ', False),
+                                ('A line of its own.\n\n', '', True), ('A line of its own.\n\nAnd ', 'By then ', True)):
+            first = next(e for e in engine.compare(page % (old + rest), page % (new + rest))[0] if e.kind == 'del')
+            self.assertEqual('\\par' in first.pieces[0].levels[0], whole, (old, new, first))
+
+    def test_the_title_of_a_deleted_theorem_is_apart_from_its_text(self) -> None:
+        page = '\\newtheorem{lemma}{Lemma}\\begin{document}\nBefore it.\n\n%sBehind it.\n\\end{document}'
+        gone = engine.compare(page % '\\begin{lemma}[Large \\emph{and} small sets]\\label{a}\nEvery set is one.\n\\end{lemma}\n\n', page % '')[0]
+        self.assertEqual([e.gone for e in gone], ['(Large and small sets) Every set is one.'])
+        other = page.replace('Behind it', '\\begin{proof}[Sketch]\nNo word of it is here.\n\\end{proof}\n\nBehind it')
+        gone = engine.compare(page % '\\begin{lemma}[Large sets]\nEvery set is one.\n\\end{lemma}\n\n', other % '')[0]
+        self.assertTrue(all(e.gone.count('(') == e.gone.count(')') for e in gone), gone)
+
+    def test_the_labels_of_biber_are_those_that_are_printed(self) -> None:
+        entry = '\\entry{%s}{book}{}{}\n\\field{labelalpha}{%s}\n%s\\endentry\n'
+        named = '\\datalist[entry]{x}\n' + entry % ('b', 'Abe01', '\\field{extraalpha}{2}\n') + entry % ('a', 'Bec02', '')
+        plain = re.sub(r'\\field.*\n', '', named)
+        for bbl, log, labels in ((named, '', {'b': 'Abe01b', 'a': 'Bec02'}), (plain, 'File: numeric.bbx', {'b': '1', 'a': '2'}), (plain, 'File: authoryear.bbx', {}), (plain * 2, 'File: numeric.bbx', {})):
+            self.assertEqual(biber_labels(bbl, log), labels)
 
     def test_each_list_of_references_keeps_its_own_order(self) -> None:
         # The order was taken from the last list, and unchanged entries of the first came as deleted and added; a label that

@@ -105,8 +105,8 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
   and the three words `[`, `3`, `]`, so a changed option would get a mark where TeX wants a number (checked on
   2026-12-27). Such commands need an entry in `OPTION_ONLY` of `reader.py`.
 - **A deleted citation under `biblatex` prints its key.** The old number is read from `\bibcite` in the `.aux` file, which
-  `biblatex` does not write; its label is in the `.bbl` file. In the list such a citation is `[?]`. In 2603.04365 this
-  concerns 17 citations.
+  `biblatex` does not write; its label is in the `.bbl` file. The list has the number since 2026-12-29, or the key where
+  the style is neither numeric nor alphabetic. In 2603.04365 this concerns 17 citations.
 - **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed

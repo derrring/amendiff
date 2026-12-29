@@ -425,6 +425,15 @@ LINKS = r'''\def\TC@oldkey#1.TCold:#2.TCold:#3\@nil{#2}\def\TC@anchor#1#2#3#4#5\
 '''
 
 
+def fields(value: str) -> list[str]:
+    """The entries of a label in the .aux file, without their braces."""
+    out, i = [], 0
+    while value[i:i + 1] == '{' and (j := group_end(value, i)) > 0:
+        out.append(value[i + 1:j - 1])
+        i = j
+    return out
+
+
 class Names:
     """The numbers that the old version printed for its labels and citations, read from its .aux file. In deleted text a key
     gets the prefix TCold: and definitions() gives it the old number. A reference command that the new version does not use,
@@ -467,13 +476,10 @@ class Names:
         for key, value in self.used.items():
             name = f'\\expandafter\\gdef\\csname {"b" if key[0] == "b" else "r"}@TCold:{key[2:]}\\endcsname'
             if key[0] == 'n' and not key.endswith('@cref'):
-                parts, i = [], 0
-                while i < len(value) and value[i] == '{' and (j := group_end(value, i)) > 0:
-                    parts.append(value[i:j])
-                    i = j
-                parts = [*parts, *['{}'] * 5][:5]
-                if place := parts[3][1:-1]:
-                    parts[3] = f'{{{place.partition(".")[0]}.TCold:\\detokenize{{{key[2:]}}}}}'
+                parts = [*fields(value), *[''] * 5][:5]
+                if parts[3]:
+                    parts[3] = f'{parts[3].partition(".")[0]}.TCold:\\detokenize{{{key[2:]}}}'
+                parts = [f'{{{x}}}' for x in parts]
                 out.append(f'\\TC@entries{{{name}{{{"".join(parts)}}}}}{{{name}{{{"".join(parts[:2])}}}}}\n')
             else:
                 out.append(f'{name}{{{value}}}\n')
@@ -879,6 +885,7 @@ class Marker:
                 out.append(Edit('del', [piece], weight, gone=words, said=words if kind == 'lines' else None))
 
         last, item = None, False
+        title_at, closes = None, False  # the place of the title of a deleted environment, and whether it has words
         spaced = False  # whether a blank stood before this atom, or before the braces that precede it
         for i in gone:
             a = old[i]
@@ -898,6 +905,8 @@ class Marker:
                     parts.append((kind, raw, a.weight, a.par or fresh or kind == 'heading'))
                     if item:
                         items.add(position)
+                if title_at is not None and not closes:
+                    parts[-1], closes = (kind, parts[-1][1].removesuffix(raw) + '(' + raw, *parts[-1][2:]), True
                 item = False
                 fresh = False
             elif a.kind in ('display', *HOLDS):
@@ -915,12 +924,20 @@ class Marker:
                 if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
                     missing.append(Missing('del', raw, lost(a), here))
                 item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
+                if a.key.startswith('\\begin') and a.key.endswith('['):
+                    title_at, closes = a.place, False
+                elif a.key == ']' and a.place == title_at:  # in brackets, as every theorem has it, or it runs into the text
+                    if closes:
+                        parts[-1] = (parts[-1][0], parts[-1][1] + ')', *parts[-1][2:])
+                    title_at = None
                 if HEADING.match(a.key):
                     heading = a.place
                 elif a.place == heading:
                     heading, fresh = None, True
                 fresh = fresh or bool(HEADING.match(a.key)) or a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\caption', '\\footnote'))
             last = a.end if a.kind in INLINE or a.key in ('{', '}') else None
+        if title_at is not None and closes:  # the title of another environment ends behind it
+            parts[-1] = (parts[-1][0], parts[-1][1] + ')', *parts[-1][2:])
         if not parts:
             return
         after = new[seen] if seen >= 0 else None
@@ -937,8 +954,11 @@ class Marker:
                 texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), bare(body))
                 went(Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts)), kind, body, weight)
             return
-        if len(parts) == 1 and parts[0][0] == 'text' and (self.lines or not (parts[0][3] and gone[0] > 0 and old[gone[0]].par)):
-            spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
+        # The rest of a paragraph whose beginning went stays with it; one that went whole is a paragraph here too.
+        begins = gone[0] > 0 and old[gone[0]].par
+        within = gone[-1] + 1 < len(old) and not old[gone[-1] + 1].par and in_line(old[gone[-1] + 1]) and before is not None and before.flow == 'text' and in_line(before)
+        if len(parts) == 1 and parts[0][0] == 'text' and (self.lines or not (parts[0][3] and begins) or within):
+            spot = after if after and after.kind in INLINE and not (begins and within and not self.lines) else before if before and (before.kind in INLINE or within) else None
             if spot:
                 body, weight = parts[0][1], parts[0][2]
                 side = (self.new_text[spot.end - 1], bare(body)[0]) if spot is after else (bare(body)[-1], self.new_text[spot.start])
@@ -953,7 +973,7 @@ class Marker:
         j = next((j for j in range(max(seen, self.behind if title else -1) + 1, len(new)) if self.allowed[j] and not (loose and self.floats[1][j])), None)
         at = new[j].start if j is not None else new[-1].end
         for n, (kind, body, weight, starts) in enumerate(parts):
-            shut = '\\par ' if n + 1 == len(parts) or parts[n + 1][3] or kind == 'heading' else ' '
+            shut = '\\par ' if n + 1 == len(parts) and not (within and j == seen + 1) or n + 1 < len(parts) and parts[n + 1][3] or kind == 'heading' else ' '
             if kind == 'display':
                 shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
                 levels = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
@@ -1067,6 +1087,11 @@ def opened(raw: str) -> str:
 
 def starts_block(atoms: list[Atom], i: int) -> bool:
     return atoms[i].par or atoms[i].kind in ('display', 'block', 'picture', 'struct')
+
+
+def in_line(a: Atom) -> bool:
+    """Whether an atom stands in the line: a word, a formula, or the beginning of \\emph{...} and the like."""
+    return a.kind in INLINE or a.kind == 'struct' and bool(re.fullmatch(r'\\(?!caption)[A-Za-z]+\{', a.key)) and not HEADING.match(a.key)
 
 
 def places_for_text(new: list[Atom]) -> list[bool]:

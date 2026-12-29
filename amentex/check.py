@@ -217,6 +217,18 @@ def references(text: str) -> dict[str, str]:
     return out
 
 
+def biber_labels(bbl: str, log: str) -> dict[str, str]:
+    """What biblatex prints for its citations, by their keys: the label of an alphabetic style, or the place in the list for
+    a style that builds on the numeric one. None where it counts otherwise, as in several lists or by authors."""
+    found = re.findall(r'\\entry\{([^{}]*)\}([\s\S]*?)\\endentry', bbl)
+    if bbl.count('\\datalist[entry]') != 1 or re.search(r'skipbib|dataonly', bbl):
+        return {}
+    if '\\field{labelalpha}' in bbl:
+        more = {key: chr(96 + int(x[1])) if (x := re.search(r'\\field\{extraalpha\}\{(\d+)\}', body)) else '' for key, body in found}
+        return {key: m[1] + more[key] for key, body in found if (m := re.search(r'\\field\{labelalpha\}\{([^{}]*)\}', body))}
+    return {key: str(n) for n, (key, _) in enumerate(found, 1)} if 'File: numeric.bbx' in log else {}
+
+
 def printed(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour = DELETED) -> tuple[Counter[str], Counter[str], list[int]]:
     """The words that only the PDF of the new version prints, and those that only the marked one does, both without what is
     in the colour of deletions; and the pages of the marked one from which something runs off."""

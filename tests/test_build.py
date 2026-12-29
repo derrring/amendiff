@@ -129,6 +129,39 @@ class Build(unittest.TestCase):
         for said in (*words, *(x.upper() for x in words), 'nothingTheorem1ofours', 'p.1,Section1:-\\begin{itemize}+\\begin{enumerate}'):
             self.assertIn(said, listed.replace(' ', ''))
 
+    def test_the_list_names_what_a_reference_leads_to(self) -> None:
+        # It had the number alone, [?] for a citation of biblatex, and the source of a line of an algorithm.
+        page = ('\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage[backend=biber]{biblatex}\n\\begin{filecontents}[overwrite]{own.bib}\n@book{a_b, author={Abel, A.}, title={One}, year=2001}\n'
+                '@book{c, author={Beck, B.}, title={Two}, year=2002}\n\\end{filecontents}\n\\addbibresource{own.bib}\n\\usepackage[ruled]{algorithm2e}\n\\usepackage{hyperref}\n'
+                '\\newtheorem{thm}{Theorem}\n\\begin{document}\n\\section{One}\\label{s}\n\\begin{thm}\\label{t} Words. \\end{thm}\n\\begin{equation}\\label{e_1} a=b \\end{equation}\n'
+                'We cite \\cite{a_b} and \\cite{c}.\n\nWe see %s in this line.\n\n\\begin{algorithm}[H]\n$x=1$\\;\n\\lIf{%s}\n\\end{algorithm}\n'
+                '\\printbibliography\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % ('\\autoref{s} and \\cite{c}', '$x>0$ and \\eqref{e_1} is true for the first of the numbers}{stop'), page % ('\\autoref{t}, \\autoref{e_1} and \\cite[Ch. 2]{a_b}', '$x<9$ or \\eqref{e_1} holds for any other choice of the numbers}{go on'))
+            self.assertEqual(r.errors, [])
+            told = (r.tex.d / 'changes.md').read_text()
+            for words in ('Section 1', '[2]', 'Theorem 1, (1)', '[1, Ch. 2]', '"$x>0$ and (1) is true for the first of ..."'):
+                self.assertIn(words, told)
+            self.assertNotIn('lIf', told)
+            self.assertNotIn('lIf', ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs))
+
+    def test_the_list_prints_what_stands_between_two_changes(self) -> None:
+        # Of the first of these it had one word twice, and nothing between (2026-12-29).
+        page = ('\\documentclass{article}\n\\begin{document}\nIt is known. For %s the last player wins in each of the games here.\n\n'
+                'A %s chair of the first kind in each row has a %s leg.\n\nWe count %s of %s{three} %s cases in this line of the text.\n\n'
+                'Take %s [0, 1] and \\emph{%s words} here in this line of the text as well.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % ('$n$ even', 'wooden', 'wooden', 'some', '\\textbf', 'few', 'old', 'old'), page % ('even $n$', 'iron', 'iron', 'all', '\\emph', 'many', 'new', 'new'))
+            self.assertEqual(r.errors, [])
+            told = (r.tex.d / 'changes.md').read_text()
+            pages = ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs).partition('Changes')[2]
+        self.assertIn('added "even"; unchanged "$n$"; deleted "even"', told)
+        self.assertIn('"wooden" changed to "iron"; "wooden" changed to "iron"', told)
+        self.assertIn('"old" changed to "new"; unchanged "[0, 1] and"; "old" changed to "new"', told)
+        for words in ('evenneven', 'woodeniron...woodeniron', 'someall...fewmany'):
+            self.assertIn(words, pages)
+        self.assertNotIn('of three', told)
+
     def test_what_the_list_cannot_print_costs_no_formula(self) -> None:
         # \\verb does not stand in an argument. For one such entry every formula of the list became the word "formula", in 26
         # of the 71 evaluated papers (2026-12-28). The others are a label in a heading, which the list set again, and a

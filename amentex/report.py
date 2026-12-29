@@ -15,8 +15,8 @@ from pathlib import Path
 from textwrap import dedent
 
 from . import pdf
-from .check import as_written, printed, references, said, silent
-from .engine import CALL, Edit, Missing, Names, blocks
+from .check import as_written, biber_labels, printed, references, said, silent
+from .engine import CALL, Edit, Missing, Names, blocks, fields
 from .files import Flat
 from .marks import ADDED, DELETED, Colour
 from .reader import (
@@ -71,20 +71,44 @@ class Quotes:
 
     def __init__(self, d: Path, new_text: str) -> None:
         self.new_text = new_text
-        self.known = {kind: Names((d / name).read_text(errors='replace') if (d / name).exists() else '', '').known for kind, name in (('del', 'before.aux'), ('add', 'clean.aux'))}
+        self.known: dict[str, dict[str, str]] = {}
+        for kind, job in (('del', 'before'), ('add', 'clean')):
+            aux, bbl, log = ((d / f'{job}{x}').read_text(errors='replace') if (d / f'{job}{x}').exists() else '' for x in ('.aux', '.bbl', '.log'))
+            self.known[kind] = Names(aux, '').known | {f'b:{k}': f'{{{v}}}' for k, v in ({} if 'defernumbers' in new_text else biber_labels(bbl, log)).items()}
+        self.titles = dict(re.findall(r'\\newtheorem\*?\s*\{(\w+)\}\s*(?:\[\w*\]\s*)?\{([^{}\\]*)\}', new_text))
 
     def number(self, kind: str, key: str, cite: bool = False) -> str:
         value = self.known[kind].get(f'{"b" if cite else "n"}:{key.strip()}', '')
         first = value[1:group_end(value, 0) - 1] if value.startswith('{') else value
-        return first if re.fullmatch(r'[\w.\-]{1,12}', first) else '?'
+        return first if re.fullmatch(r'[\w.\-+]{1,12}', first) else re.sub(r'([_&#%$])', r'\\\1', key.strip()) if cite else '?'
+
+    def named(self, kind: str, key: str, clever: bool) -> str:
+        """A number with the name that \\autoref or \\cref puts before it, from the kind of the label in the .aux file. The
+        list is in English, and so is the name, unless \\newtheorem gives another."""
+        n, value = self.number(kind, key), self.known[kind].get(f'n:{key.strip()}', '')
+        found = re.match(r'\{\[(\w+)\]', self.known[kind].get(f'n:{key.strip()}@cref', '')) if clever else re.match(r'(\w+?)\*?\.', ([*fields(value), *[''] * 4])[3])
+        what = re.sub(r'^(?:sub)+', '', found[1]) if found else ''
+        if n == '?' or not what:
+            return n
+        return f'({n})' if what in ('equation', 'AMS') else f'{self.titles.get(what) or COUNTED.get(what) or what.capitalize()} {n}'
 
     def reference(self, kind: str, raw: str) -> str:
         m = CALL.fullmatch(raw)
         if not m:
             return ''
         cite = 'cite' in m[1]
-        numbers = ', '.join([*(self.number(kind, k, cite) for k in m[4].split(',')), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
+        names = m[2] in ('auto', 'c', 'C')
+        numbers = ', '.join([*(self.named(kind, k, m[2] != 'auto') if names else self.number(kind, k, cite) for k in m[4].split(',')), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
         return f'[{numbers}]' if cite else f'({numbers})' if m[2] == 'eq' else numbers
+
+    def held(self, kind: str, raw: str) -> str:
+        """The words in the arguments of a long command, such as a line of an algorithm."""
+        out, i = [], raw.find('{')
+        while 0 <= i and (j := group_end(raw, i)) > 0:
+            out.append(raw[i + 1:j - 1])
+            i = past(r'\s*', raw, j) if raw[past(r'\s*', raw, j):][:1] == '{' else -1
+        said = self.text(kind, ' '.join(out))
+        return said if re.search(r'[^\W\d_]', re.sub(r'\$[^$]*\$', '', said)) else ''
 
     def formula(self, kind: str, raw: str) -> str:
         found = [n for k in re.findall(r'\\label\{([^}]*)\}', raw) if (n := self.number(kind, k)) != '?']
@@ -109,20 +133,24 @@ class Quotes:
         """The beginning of a passage: its words, its short formulas and its references."""
         reader = Reader(source := as_written(source))
         reader.read(0, len(source), 0, 'arg')
+        return self.words(kind, source, [y for x in reader.atoms for y in x.inner or (x,)], most)
+
+    def words(self, kind: str, source: str, atoms: list[Atom], most: int) -> str:
+        """The same for a part of a source that is read already."""
         out = ''
         end, count = -1, 0
-        for a in (y for x in reader.atoms for y in x.inner or (x,)):
+        for a in atoms:
             if a.kind not in INLINE and a.kind != 'display':
                 continue
             raw = source[a.start:a.end]
-            if '\n' in raw and not raw.startswith(('\\href', '\\url')):  # the extract is one line; an address can have a %
+            if '\n' in raw and not raw.startswith(ADDRESS):  # the extract is one line; an address can have a %
                 raw = without_comments(raw)
             if a.kind == 'display':
                 raw = self.formula(kind, raw)
             elif a.kind == 'math':
                 raw = raw if len(raw) <= 40 and raw[0] == '$' else 'formula'
             elif a.kind == 'call':
-                raw = self.reference(kind, raw) or f'\ue000{raw}\ue001'
+                raw = self.reference(kind, raw) or len(raw) > LONG and not raw.startswith(ADDRESS) and self.held(kind, raw) or f'\ue000{raw}\ue001'
             # A footnote can stand at a word without a blank.
             gap = ' ' if re.search(r'[\s~]|\\\\', source[max(end, 0):a.start]) or a.start != end and raw[0].isalnum() and out[-1:] not in '([{-/' else ''
             count += bool(gap) or end < 0
@@ -135,7 +163,10 @@ class Quotes:
 
 Entry = tuple[str, str, list[tuple[str, str]], str]  # where; the page in the marked file if another, or the kind of block; what changed; its file and line
 COMMAND = re.compile('\ue000([^\ue001]*)\ue001')  # a command of the document in an extract, between two characters that no text has
-LONG = 60  # letters of a command of the document that the list prints; a longer one can hold a whole figure
+LONG = 60  # letters of a command of the document that the list prints; of a longer one it has the words
+ADDRESS = '\\href', '\\url'  # what tells two of these apart is no word
+KEPT = 3  # how many unchanged words the list prints between two changes; for more it has three dots
+COUNTED = {'algocf': 'Algorithm', 'AlgoLine': 'Line', 'enumi': 'Item', 'enumii': 'Item', 'enumiii': 'Item'}  # counters with a name of their own
 PRINTS = re.compile(r'(?<![\\A-Za-z@])[^\W_]|[^\w\s\\{}~@]|\\[^A-Za-z@]')  # what prints something, if it is not the name of a command
 LINE = re.compile(r'\\;|\\[a-z]?[A-Z]')  # between two lines of an algorithm
 TRIALS = 12  # how often the list is compiled at most; the last time with words only
@@ -152,15 +183,15 @@ def shown(kind: str, q: str, plain: bool) -> str:
     """An extract in its mark. A command of the document stands there as it is, and as source where it does not compile
     (plain), is long, or has a percent sign, which would begin a comment. Source has the colour only, so that a line can be
     broken in it."""
-    mark, colour = ('TCdel', 'tcdel') if kind == 'del' else ('TCadd', 'tcadd')
+    mark, colour = ('', '') if kind == 'kept' else (f'\\TC{kind}', f'\\color{{tc{kind}}}')
     out = []
     for k, x in enumerate(COMMAND.split(q)):
         if k % 2 == 0:
-            out.append(f'\\{mark}{{{x}}}' if x else '')
+            out.append(f'{mark}{{{x}}}' if x else '')
         elif plain or len(x) > LONG or '%' in x:
-            out.append(f'{{\\color{{{colour}}}\\texttt{{{code(x)}}}}}')
+            out.append(f'{{{colour}\\texttt{{{code(x)}}}}}')
         else:
-            out.append(f'\\{mark}{{\\mbox{{{x}}}}}')
+            out.append(f'{mark}{{\\mbox{{{x}}}}}')
     return ''.join(out)
 
 
@@ -206,6 +237,17 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
     parts = headings(new, new_text, (d / 'clean.aux').read_text(errors='replace'))
     quotes = Quotes(d, new_text)
 
+    single = [y for x in new for y in x.inner or (x,)]
+    places = [a.start for a in single]
+    algorithms = [(x.start, x.end) for x in new if x.kind == 'lines']
+
+    def between(last: int, at: int) -> str:
+        """The unchanged words between two changes, without which "$n$ even" that became "even $n$" is one word twice. Three
+        dots stand for many, for those of an algorithm, which can be of another line, and where a change without a mark is among
+        them."""
+        kept = quotes.words('add', new_text, single[bisect_left(places, last):bisect_left(places, at)], KEPT)
+        return '...' if kept.endswith(' ...') or kept and (any(a <= last < b for a, b in algorithms) or any(last <= x < at for x, *_ in source)) else kept
+
     def page(job: str, line: int, in_title: bool) -> str:
         """The page of a line of a source. A line without a page of its own was taken as an argument before it was
         set, as a slide of beamer is, or a table inside \\resizebox{...}{!}{...}; it is set where the argument ends, at
@@ -244,14 +286,18 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
         at = group[0].at
         items: list[tuple[str, str]] = []
         begins = at  # of the added words that the last item quotes
+        last = -1  # where the last change ends that the items tell in words
         for before, e in zip([group[0], *group], group):
+            n = len(items)
             if e.table >= 0:
+                last = -1
                 if e.table not in told:
                     told.add(e.table)
                     items.append(('note', f'{quotes.block(e.table)} {old.get(e.table, "is new")}'))
                 continue
             if e.kind == 'picture':
                 items.append(('note', pictured(quotes, e)))
+                last = -1
                 continue
             if items and ('cell' in (before.kind, e.kind) or None not in (before.said, e.said) and LINE.search(new_text[before.at:e.at]) or (before.kind, e.kind) == ('del', 'add') and '\\\\' in new_text[before.at:e.at]):
                 items.append(('', ''))  # two cells or lines, or a row that went and another one that came
@@ -266,10 +312,15 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
             elif e.said == '':  # the end of a block, which its beginning tells
                 continue
             elif q := quotes.text(e.kind, e.said or e.gone or e.come):
+                if e.kind == 'add' and re.search(r'\\begin\{[^{}]*\}\s*\[$', new_text[max(e.at - 60, 0):e.at]) and new_text[e.pieces[-1].at] == ']':
+                    q = f'({q})'  # the title of a theorem, as deleted ones have it
                 items.append((e.kind, q))
                 begins = e.at
             else:
                 source += [(e.at, kind, s) for kind, s in (('del', e.gone), ('add', e.come)) if s]
+            if len(items) > n and 'cell' not in (before.kind, e.kind) and 0 <= last < e.at and (kept := between(last, e.at)):
+                items.insert(n, ('', '') if n and kept == '...' == items[n - 1][1][-3:] else ('kept', kept))
+            last = max(last, e.pieces[-1].at)
         if items:
             there, place = page('marked', first[0][0], at < front) if (first := group[0].lines) else '', where(at)
             out.append((place, there if there and place.split(',')[0] != f'p. {there}' else '', items, line(at)))
@@ -313,20 +364,20 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
     changes shown as source only when they are asked for. An entry is one line there, and `level` says how plainly to print
     it, by the number of that line: 0 as it is, though a long command of the document is shown as source, 1 with all of these
     commands as source, 2 with words only. A picture that does not compile goes out at 2."""
-    word, sign = {'del': 'deleted', 'add': 'added'}, {'del': '-', 'add': '+'}
+    word, sign = {'del': 'deleted', 'add': 'added', 'kept': 'unchanged'}, {'del': '-', 'add': '+'}
     text, tex = ['# Changes', ''], ['', f'\\clearpage\\par{LIST_HEAD}\\par\\medskip', '{\\small\\raggedright']
     for where, page, items, line in found:
         said: list[str] = []
         for (kind, q), (before, p) in zip(items, [('', ''), *items]):
             if (before, kind) == ('del', 'add'):
                 said[-1] = f'"{p}" changed to "{q}"'
-            elif kind:
+            elif kind and (kind, q) != ('kept', '...'):
                 said.append(f'{q}:' if kind == 'formula' else q if kind == 'note' else f'{word[kind]} "{q}"')
         text.append('- ' + (f'{there}: ' if (there := ', '.join(x for x in (where, line) if x)) else '') + COMMAND.sub(r'\1', '; '.join(said).replace(':;', ':')))
         if level[len(tex)] > 1:
             items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', re.sub(r'\$[^$]*\$', 'formula', q))) for kind, q in items]
             where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
-        line = ' '.join(q if kind in ('formula', 'note') else shown(kind, q, level[len(tex)] > 0) for kind, q in items if kind)
+        line = ''.join(('' if re.match(r'[,.;:)](?!\.)', q) else ' ') + (q if kind in ('formula', 'note') else shown(kind, q, level[len(tex)] > 0)) for kind, q in items if kind).lstrip()
         place = where + (f' (here p. {page})' if page else '')
         tex.append(f'\\noindent {f"{place}: " if place else ""}{line}\\par')
     if source:
