@@ -32,9 +32,11 @@ temporary folder.
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
 | Compare the pages with those of the new version, find the page of each change, write the list of changes, and run the last passes | `report.py`, with `check.py` and `pdf.py` | yes |
 
-Six papers with little to repair took 12 to 17 runs of TeX each (2026-12-29); the evaluation prints the number. What does
-not wait for each other runs at the same time: the two versions, the two questions to the new preamble, and the run that numbers the
-pages beside the repair. The last run of a repair that found no fault writes the PDF, so it is not run again.
+Six papers with little to repair took 12 to 17 runs of TeX each (2026-12-29); the evaluation prints the number. What does not
+wait for each other runs at the same time: the two versions, the two questions to the new preamble, and the run that numbers
+the pages beside the repair. A document that writes a file under a name of its own, as the package `comment` and `\include`
+do, runs once at a time (`Tex.shares()`), since two runs would write it together. The last run of a repair that found no
+fault writes the PDF, so it is not run again.
 
 Before the first step, `git.fetch()` writes a version that is given as a revision to a temporary folder, with all files
 of that revision. It uses an index file of its own, so the repository stays as it was.
@@ -69,9 +71,11 @@ that is coloured whole, such as a listing: under the name of its environment, by
 them stayed, and else by its beginning. `changes.md` has them always, and the PDF with
 `--source-changes` only (decided 2026-12-28). The command line says how many changes have no mark.
 
-What TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment, `\iffalse`
-with its text, and what stands behind the `\end{document}` at which TeX stops, `reader.end_document()` (decided 2026-12-29). The marked
-file keeps all of it, since the new source is not altered.
+What TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment
+unless the document defines its own, `\iffalse` with its text up to its `\else`, and what stands behind the `\end{document}`
+at which TeX stops (decided 2026-12-29). `reader.end_document()` finds it by reading. One inside a conditional, or between
+the bars of a short `\verb`, is passed over: only TeX knows whether it is read. The marked file keeps all of it, since the
+new source is not altered.
 
 Where nothing but structure changed, as with `\section` that became `\subsection` around the same words, no mark can stand,
 and both forms are in `missing` (`Marker.run()`). The end of a group, a column or a row, and a label are not listed. In the
@@ -114,12 +118,14 @@ alone, a gone entry was taken for its neighbour from the same journal.
 **A picture** that both versions read under one name is compared by what its file holds, without the dates and the programs that it
 names (`pdf.picture()`), so that one that was drawn again from the same data is the same.
 
-**A picture that changed has no mark inside**, since it has colours of its own. This holds for a file and for one that is drawn, as by
-TikZ. Both versions of it stand at the end. The old one cannot be drawn there, since its styles, macros and data may be gone from the
-new document. So each version is compiled once more (`pictures.take()`): its pages are thrown away, and each picture that is wanted
-is shipped as a page of its own size. In the text a bar stands in the margin, as high as the picture, with the page at the end. TeX
-writes where the picture is on the page, and draws the bar in the next run, so that it takes no room and the size of the picture does not matter to it.
-A deleted picture leaves some words in small type. This costs up to three runs of TeX, two of them at the same time as others.
+**A picture that changed has no mark inside**, since it has colours of its own. This holds for a file and for one that is
+drawn, as by TikZ. Both versions of it stand at the end. The old one cannot be drawn there, since its styles, macros and data
+may be gone from the new document. So each version is compiled once more (`pictures.take()`): its pages are thrown away, and
+each picture that is wanted is shipped as a page of its own size. In the text a bar stands in the margin, as high as the
+picture, with the page at the end. TeX writes where the picture is on the page, and draws the bar in the next run, so that it
+takes no room and the size of the picture does not matter to it. A turned picture has no bar, since TeX tells its place as if
+it were not turned. A deleted picture leaves some words in small type. This costs up to three runs of TeX, two of them at the
+same time as others.
 
 **A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
 environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their

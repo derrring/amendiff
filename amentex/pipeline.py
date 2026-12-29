@@ -11,7 +11,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Collection, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from itertools import product
 from pathlib import Path
@@ -279,7 +279,10 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
             shutil.copy(picture, to)
             tex.also = [d / 'gone']
     with ThreadPoolExecutor() as pool:
-        one, two = pool.submit(fixed_labels, tex, flat.text), pool.submit(undefined, tex, before.text, flat.text)
+        one = pool.submit(fixed_labels, tex, flat.text)
+        if tex.shares('clean'):
+            wait([one])
+        two = pool.submit(undefined, tex, before.text, flat.text)
         fixed, unknown = one.result(), two.result()
     started = time.monotonic()
 
@@ -303,9 +306,13 @@ def build(r: Result) -> None:
     olds = {e.number: (e.old_at, e.gone) for e in drawn if e.old_at >= 0}
     news = {e.number: (e.at, e.come) for e in drawn if e.come}
     with ThreadPoolExecutor() as pool:
-        pages = pool.submit(number, r.tex, r.new, r.marks)
         old = pool.submit(pictures.take, r.old_tex, r.old, 'old', 'before', olds) if olds else None
+        pages = pool.submit(number, r.tex, r.new, r.marks)
+        if alone := r.tex.shares('clean'):
+            wait([pages])
         new = pool.submit(pictures.take, r.tex, r.new, 'new', 'clean', news) if news else None
+        if alone and new:
+            wait([new])
         fix.run()
         pages.result()
         for e in drawn:

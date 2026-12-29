@@ -25,7 +25,7 @@ from amentex import engine, pdf, pictures, pipeline, repair, report
 from amentex.check import in_colour, source_kept
 from amentex.marks import ADDED
 from amentex.report import LIST_HEAD
-from amentex.tex import ENGINES, labels, overfull
+from amentex.tex import ENGINES, Tex, labels, overfull
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
@@ -325,6 +325,65 @@ class Build(unittest.TestCase):
                 self.assertEqual((taken, body.count('\\TCbeside{')), ([['alpha', 'PQ'], ['beta', 'gamma']], 2))
                 side = [g for g in pages[0].glyphs if in_colour(g, ADDED)]
                 self.assertEqual((''.join(g.text for g in side).replace(' ', ''), all(g.x < min(g.x for g in pages[0].glyphs if g.text == 'F') for g in side)), ('p.2', True))
+
+    def test_a_picture_in_a_cell_and_one_that_is_turned(self) -> None:
+        # A cell that holds only a picture ended in a traceback. TeX tells the place of a turned picture as if it were not
+        # turned, and its bar stood beside nothing (review of 2026-12-29).
+        drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}'
+        text = ('\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nWords.\n\n\\begin{tabular}{ll}\none & ' + drawn + ' \\\\\n\\end{tabular}\n\n'
+                '\\rotatebox{90}{' + drawn + '}\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), text % ('alpha', 'gamma'), text % ('beta', 'delta'))
+            page = pdf.read(r.tex.d / 'marked.pdf')[0]
+        self.assertEqual((r.errors, r.faults, r.pages, r.unmarked, [e.kind for e in r.marks]), ([], [], [], 0, ['picture'] * 2))
+        self.assertEqual(''.join(g.text for g in page.glyphs if in_colour(g, ADDED)).replace(' ', ''), 'p.2')
+        full, empty = text % ('beta', 'delta'), (text % ('beta', 'delta')).replace(drawn % 'beta', '')
+        for old, new in ((full, empty), (empty, full)):
+            with tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), old, new)
+            self.assertEqual((r.errors, [e.kind for e in r.marks]), ([], ['cell']))
+
+    def test_the_bar_of_a_picture_in_the_right_column_is_at_the_right(self) -> None:
+        # The width of the column was read when the page was shipped, behind the columns (review of 2026-12-29), and of two
+        # bars at one height only the left one named its page.
+        drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}\n\n'
+        text = ('\\documentclass{article}\n\\usepackage{tikz,multicol}\n\\begin{document}\n\\begin{multicols}{2}\n' + drawn + 'Words.\n\n\\columnbreak\n' + drawn
+                + 'Words.\n\\end{multicols}\nBehind them.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            page = pdf.read(marked(Path(t), text % ('a', 'b'), text % ('c', 'd')).tex.d / 'marked.pdf')[0]
+        sides = sorted(g.x > page.box[2] / 2 for g in page.glyphs if g.text == 'p' and in_colour(g, ADDED))
+        self.assertEqual(sides, [False, True])
+
+    def test_a_list_of_references_read_as_a_file_is_compared(self) -> None:
+        # Many papers paste it so. With "0 marks" nothing said that it was not compared (review of 2026-12-29).
+        text = '\\documentclass{article}\n\\begin{document}\nAs in \\cite{a}.\n\\input{%s.bbl}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            for name, year in (('old', 2003), ('new', 2004)):
+                (Path(t) / f'{name}s.bbl').write_text(f'\\begin{{thebibliography}}{{9}}\n\\bibitem{{a}} Anna Abel. A paper, {year}.\n\\end{{thebibliography}}\n')
+            r = marked(Path(t), text % 'olds', text % 'news')
+        self.assertEqual((r.errors, r.faults, [(e.gone, e.come) for e in r.marks]), ([], [], [('2003', ''), ('', '2004')]))
+
+    def test_a_document_that_writes_a_file_of_its_own_runs_alone(self) -> None:
+        # Two runs beside each other wrote comment.cut at the same time, and a sound mark was taken out for the error (review of
+        # 2026-12-29).
+        text = '\\documentclass{article}\n%s\\begin{document}\n%s\\end{document}\n'
+        body = ''.join(f'Paragraph {n} says %s.\n\n\\begin{{solution}}\nOf {n} the answer is $x_{n}$.\n\\end{{solution}}\n\n' for n in range(40))
+        went: list[str] = []
+        run = Tex.run
+
+        def slowly(tex: Tex, job: str, *a: bool, **how: bool) -> object:
+            went.append(f'{tex.d.name} {job} begins')
+            found = run(tex, job, *a, **how)
+            went.append(f'{tex.d.name} {job} ends')
+            return found
+
+        for head, alone in (('\\usepackage{comment}\n\\includecomment{solution}\n', True), ('\\newenvironment{solution}{}{}\n', False)):
+            went.clear()
+            with self.subTest(head), tempfile.TemporaryDirectory() as t, mock.patch.object(Tex, 'run', slowly):
+                r = marked(Path(t), text % (head, body.replace('%s', 'little')), text % (head, body.replace('%s', 'much')))
+                self.assertEqual((r.errors, r.rounds, r.tex.shares('clean'), [e.level for e in r.marks if e.level]), ([], 1, alone, []))
+                here = [x.split()[2] for x in went if x.split()[0] == r.tex.d.name]
+                self.assertEqual(here == ['begins', 'ends'] * (len(here) // 2), alone)
 
     def test_a_picture_that_cannot_be_read_at_the_end_is_reported(self) -> None:
         text = '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nWords.\n\n\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}\n\\end{document}\n'
@@ -787,6 +846,18 @@ class Build(unittest.TestCase):
                 self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
                 self.assertIn('- p. 1: Algorithm 1 changed in many places; its old form follows it', (r.tex.d / 'changes.md').read_text())
                 self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('clean', 'marked')))
+
+    def test_the_lines_behind_a_deleted_one_print_their_numbers(self) -> None:
+        # With algpseudocodex they printed none, though a reference to them was right (review of 2026-12-29).
+        for package in ('algpseudocode', 'algpseudocodex'):
+            # The first list has numbers of its own, which must not reach the second.
+            page = f'\\documentclass{{article}}\n\\usepackage{{{package}}}\n\\begin{{document}}\n{{\\renewcommand\\alglinenumber[1]{{(#1):}}\\begin{{algorithmic}}[1]\n%s\\State One\n\\end{{algorithmic}}}}\n\\begin{{algorithmic}}[1]\n%s\\State one\n\\If{{so}}\n\\State two\n\\EndIf\n%s\\State three\n\\end{{algorithmic}}\n\\end{{document}}\n'
+            for old in (('\\State gone\n', '\\State gone\n', ''), ('', '', '\\State gone\n')):
+                with self.subTest(package, old=old), tempfile.TemporaryDirectory() as t:
+                    r = marked(Path(t), page % old, page % ('', '', ''))
+                    printed = [re.findall(r'\(?\d+\)?(?=:)', ''.join(g.text for g in pdf.read(r.tex.d / f'{job}.pdf')[0].glyphs)) for job in ('clean', 'marked')]
+                    self.assertGreaterEqual(len(printed[0]), 4)
+                    self.assertEqual((r.errors, printed[0]), ([], printed[1]))
 
     def test_a_name_that_ends_in_xspace_keeps_the_blank_before_a_mark(self) -> None:
         # \\xspace looks at what follows, and expanded the mark up to its brace, before which it sets no blank: "Foocarefully"

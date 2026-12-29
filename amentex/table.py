@@ -75,7 +75,7 @@ def before(s: str, i: int, end: int, what: re.Pattern[str]) -> int:
         i = past(BLANK, s, i)
         if m := what.match(s, i, end):
             i = m.end()
-        elif s.startswith('\\iffalse', i) and (j := conditional_end(s, i + 8, end)) > 0:
+        elif s.startswith('\\iffalse', i) and (j := conditional_end(s, i + 8, end, True)) > 0:
             i = j
         else:
             return i
@@ -110,7 +110,7 @@ def grid(s: str, start: int, end: int) -> list[Row]:
         elif c == '\\' and (m := NAME.match(s, i)):
             depth += {'begin': 1, 'end': -1}.get(m[1], 0)
             i = m.end()
-            if (m[1] or '').startswith('if') and m[1] not in ('iff', 'ifthenelse') and (j := conditional_end(s, i, end)) > 0:
+            if (m[1] or '').startswith('if') and m[1] not in ('iff', 'ifthenelse') and (j := conditional_end(s, i, end, m[1] == 'iffalse')) > 0:
                 i = j  # what is in it is read as one piece
                 if m[1] == 'iffalse':
                     continue

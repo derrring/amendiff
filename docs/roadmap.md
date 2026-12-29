@@ -29,8 +29,8 @@ not look at the page, and every version had been improved against that count.
 8. **TikZ and other pictures, old and new side by side** at the end of the document, with a bar in the margin at their place: done. No
    colour of ours goes into a picture, which has its own. Each version ships its pictures as pages of their own, since the styles
    and data of the old one may be gone from the new one.
-9. **Tests of the command line**: done (`tests/test_cli.py`). **A run of all tests on Linux** for each push is written
-   (`.github/workflows/tests.yml`) and has not run yet.
+9. **Tests of the command line, and a run of all tests on Linux** for each push: done (`tests/test_cli.py`,
+   `.github/workflows/tests.yml`). The first run on Linux, on 2026-12-29, passed.
 10. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
    up when it is met in use.
 11. **CTAN** (§ *Packaging*), after the use on our own documents.
@@ -64,6 +64,11 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
   with an optional argument is one (review of 2026-12-28). The message names the files. The first page that prints something else
   could tell which file it is.
 - **An added passage that goes from one file into the next** is one entry of the list, under the first file (same review).
+- **The list can give the page before**, for a change in the paragraph at which a page breaks: `tex.pages()` counts what TeX puts
+  around the page to the line that it reads then. In a made-up document 6 of 60 entries were one page too low (review of 2026-12-29).
+- **The second list of references of `multibib` is not compared**, and nothing says so (same review).
+- **In REVTeX an entry that went and one that came can be shown as one that changed**, since each word of an entry has a command, and
+  these count as words that both have (same review).
 - **A number that changed in the PDF alone is not reported.** `check.silent()` compares words. A table of data that `filecontents`
   writes, with 0.12 that became 0.77, is one case (same review).
 - **`\input{gen}` of a file that `filecontents` wrote** is refused, and `\input{gen.tex}` works: TeX does not add the ending in the

@@ -85,14 +85,16 @@ Shown less well than one would like:
 
 - A listing that changed is coloured whole, and the lines that changed are in the list.
 - A picture that changed has no mark inside, since it has colours of its own. A bar in the margin names the page at the end
-  where the old and the new one stand side by side.
+  where the old and the new one stand side by side. One in a turned box or on a turned page has no bar. In a row of a table
+  that came or went, and in a macro of your own, a picture is marked as the words around it are, and one there or in a cell
+  whose file changed under the same name is only named in the list.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.
 
 Tried little or not at all:
 
-- It was developed on macOS with TeX Live 2026. Linux and Windows were not tried.
+- It was developed on macOS with TeX Live 2026. All tests also run on Linux at each push. Windows was not tried.
 - The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. XeLaTeX, LuaLaTeX, `beamer`, books, and
   documents in Chinese or Japanese were tried on made-up examples only. Documents that go through `dvips` or upLaTeX are
   not supported.

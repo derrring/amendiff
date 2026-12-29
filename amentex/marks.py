@@ -70,7 +70,7 @@ MARKS = r'''\makeatletter
 \protected\def\TCpush{{\let\aftergroup\@gobble\color{tcadd}}}
 \protected\def\TCline{\let\TC@was\current@color\let\TC@after\aftergroup\let\aftergroup\@gobble\color{tcadd}\let\aftergroup\TC@after}
 \protected\def\TCpop{\reset@color\ifdefined\TC@was\let\current@color\TC@was\let\TC@was\@undefined\fi}
-\protected\long\def\TColdstep#1{\ifdefined\ALG@step\addtocounter{ALG@line}\m@ne\addtocounter{ALG@rem}\m@ne\let\TC@number\alglinenumber\let\alglinenumber\@gobble\State\let\alglinenumber\TC@number\else\item[]\fi\leavevmode{\color{tcdel}#1}}
+\protected\long\def\TColdstep#1{\ifdefined\ALG@step\addtocounter{ALG@line}\m@ne\ifnum\ALG@numberfreq>\z@\addtocounter{ALG@rem}\m@ne\fi\State\else\item[]\fi\leavevmode{\color{tcdel}#1}}
 \protected\long\def\TColdend#1{{\let\nl\relax\color{tcdel}#1\;}}
 \newcommand{\TC@nocolor}[2][]{}
 \protected\long\def\TColdfloat#1{\par{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\let\color\TC@nocolor#1\TC@counts}}

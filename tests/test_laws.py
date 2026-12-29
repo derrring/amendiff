@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import random
 import sys
+import tempfile
 import unittest
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -14,7 +16,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 from made import Paper
 
-from amentex import engine
+from amentex import engine, pdf
 from amentex.check import source_kept, undone, unexplained, words
 from amentex.reader import begin_document
 
@@ -102,6 +104,41 @@ class Laws(unittest.TestCase):
         marks, missing, _ = engine.compare(old, new)
         self.assertEqual([(e.kind, e.at) for e in marks], [('del', new.index('\\bibitem'))])
         self.assertEqual(unexplained(old, new, marks, missing), ({}, {}))
+
+    def test_what_has_no_place_in_an_argument_goes_behind_it(self) -> None:
+        # Before the closing brace it ran off the page or did not compile, and the mark was given up (2603.03933, 2603.01462; one
+        # was put so in 10 of 78 papers).
+        page = '\\begin{document}\n%s\n\nThe text behind it.\n\\end{document}'
+        for form in ('\\own{%s}', '\\section{%s}', '\\begin{theorem}[%s] New.\\end{theorem}', '\\begin{itemize}\\item[%s] New.\\end{itemize}'):
+            new = page % form % '\\textbf{Tight} bounds on the search'
+            with self.subTest(form):
+                gone = [e.at for e in engine.compare(page % form % 'Exact bounds on the search', new)[0] if e.gone == 'Exact']
+                self.assertGreater(gone, [new.index('search') + len('search')])
+
+    def test_each_list_of_references_keeps_its_own_order(self) -> None:
+        # The order was taken from the last list, and unchanged entries of the first came as deleted and added; a label that
+        # changed was not told (review of 2026-12-29).
+        def page(*lists: str) -> str:
+            return '\\begin{document}' + ''.join('\\begin{thebibliography}{9}' + ''.join(f'\\bibitem{{{k}}} The paper of {k * 4}.\n' for k in x) + '\\end{thebibliography}\n' for x in lists) + '\\end{document}'
+        for old, new in ((('abcd', 'dcba'), ('abcd', 'dcba')), (('abcd', 'dcba'), ('badc', 'cdab')), (('efgh', 'abcd'), ('abcd',)), (('abcd',), ('efgh', 'dcba')), (('abcd', 'bdcae'), ('bcd', 'bdcae')), (('efgh', 'abcd'), ('dcba', 'ijkl'))):
+            marks, missing, _ = engine.compare(page(*old), page(*new))
+            changed = {f'The paper of {k * 4}.' for k in Counter(''.join(old)) - Counter(''.join(new)) | Counter(''.join(new)) - Counter(''.join(old))}
+            self.assertEqual({(e.gone or e.come).strip() for e in marks}, changed, (old, new))
+        labelled = page('a').replace('\\bibitem', '\\bibitem[Al99]')
+        marks, missing, _ = engine.compare(labelled, labelled.replace('Al99', 'Al00'))
+        self.assertEqual((marks, [x.text for x in missing]), ([], ['\\bibitem[Al99]{a}', '\\bibitem[Al00]{a}']))
+
+    def test_pictures_that_look_different_are_different(self) -> None:
+        # Every line of an EPS file that begins with a percent sign was left out, and of one with the line ends of old Mac
+        # programs all of it (review of 2026-12-29).
+        source = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 9 9\n%%CreationDate: today\n%%Creator: one 1.0\n0 0 moveto 9 9 lineto stroke\n'
+        with tempfile.TemporaryDirectory() as t:
+            one, other = Path(t) / 'one.eps', Path(t) / 'other.eps'
+            for end in ('\n', '\r', '\r\n'):
+                for a, b, same in (('today', 'yesterday', True), ('one 1.0', 'one 2.0', True), ('9 9 lineto', '9 0 lineto', False), ('0 0 9 9', '0 0 5 5', False)):
+                    for path, text in ((one, source), (other, source.replace(a, b))):
+                        path.write_bytes(text.replace('\n', end).encode())
+                    self.assertEqual(pdf.picture(one) == pdf.picture(other), same, (a, end))
 
     def test_damaged_sources_are_compared_without_an_error(self) -> None:
         for seed in range(1, 7):

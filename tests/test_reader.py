@@ -206,10 +206,30 @@ class Reading(unittest.TestCase):
         for old, new in (('An old draft.', 'A new one.'), ('', 'A draft.')):
             self.assertEqual(engine.compare(page % ('% old\n', '', old + '\n\\end{document}'), page % ('% new\n', '', new + '\n\\end{document}'))[:2], ([], []))
 
+    def test_what_prints_is_no_comment(self) -> None:
+        # Both changed without a word (review of 2026-12-29): the other branch of \\iffalse, and a theorem named `comment`.
+        page = '\\newtheorem{comment}{Comment}\n\\begin{document}\nFirst words.\n%s\nLast words.\n\\end{document}\n'
+        marks, missing, _ = engine.compare(page % '\\iffalse 0.12 off \\else It says 0.12. \\fi', page % '\\iffalse 0.77 off \\else It says 0.77. \\fi')
+        self.assertEqual(([(e.gone, e.come) for e in marks], missing), ([('0.12', ''), ('', '0.77')], []))
+        for own in ('\\newtheorem{comment}{Comment}', '\\spnewtheorem{comment}{Comment}{}{}', '\\includecomment{comment}'):
+            told = page.replace('\\newtheorem{comment}{Comment}', own) % '\\begin{comment} It says 0.12. \\end{comment}'
+            marks, missing, _ = engine.compare(told, told.replace('0.12', '0.77'))
+            self.assertEqual((marks, [x.kind for x in missing]), ([], ['del', 'add']), own)
+
+    def test_a_picture_in_the_argument_of_a_command_is_a_picture(self) -> None:
+        # In \\subfloat it was coloured and underlined as a word (review of 2026-12-29).
+        for command in ('\\subfloat[t]', '\\subfloat', '\\fbox', '\\makebox[3cm][c]', '\\own'):
+            for picture in ('\\includegraphics[width=3cm]{a}', '\\begin{tikzpicture}\\draw (0,0);\\end{tikzpicture}'):
+                self.assertEqual([a.kind for a in atoms(f'{command}{{{picture}}}')], ['struct', 'picture', 'struct'])
+        settings = '\\adjustbox{trim=0.2cm 0.2cm 1.5cm 0.2cm, clip, center, max width=3cm}{\\includegraphics{a}}'  # printed as a caption
+        self.assertEqual([a.kind for a in atoms(settings)], ['struct', 'picture', 'struct'])
+        for caption in ('[Noisy]', '[$K=3$]', '{The noisy data of it}'):
+            self.assertEqual([a.kind for a in atoms(f'\\subfloat{caption}{{\\includegraphics{{a}}}}') if a.kind != 'word'], ['struct', *['math'] * ('$' in caption), 'struct', 'picture', 'struct'])
+
     def test_the_document_ends_at_the_first_end_that_tex_reads(self) -> None:
         end = '\\end{document}'
         page = '\\newcommand{\\own}{%s}\\lstnewenvironment{mine}{}{}\n\\begin{document}\n%%s\nLast.\n%s\nDraft.\n%s\n' % ((end,) * 3)
-        for hides in ('5\\%%', '%% %s', '\\verb|%s|', '\\verb*+%s+', '\\iffalse %s \\fi', *(f'\\begin{{{x}}}\n%s\n\\end{{{x}}}' for x in ('verbatim', 'verbatim*', 'lstlisting', 'mine', 'comment'))):
+        for hides in ('5\\%%', '%% %s', '\\verb|%s|', '\\verb*+%s+', '\\lstinline|%s|', '\\newcommand{\\stop}{%s}', '\\ifshort%s\\fi', '\\ifshort\n\\else\n%s\n\\fi', '\\iftoggle{short}{%s}{}', '\\ifthenelse{\\boolean{short}}{}{%s}', '|%s|', '\\iffalse %s \\fi', *(f'\\begin{{{x}}}\n%s\n\\end{{{x}}}' for x in ('verbatim', 'verbatim*', 'lstlisting', 'mine', 'comment'))):
             text = page % (hides % (end if '%s' in hides else ()))
             self.assertEqual(text[end_document(text):], f'{end}\nDraft.\n{end}\n', hides)
         by_macro = '\\begin{document}\nA macro ends it.'

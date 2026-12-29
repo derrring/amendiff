@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
 CODE_ENV = {'verbatim', 'Verbatim', 'BVerbatim', 'LVerbatim', 'alltt', 'lstlisting', 'minted',
@@ -72,6 +73,7 @@ ENTRY = re.compile(f'{COMMENT}|{BIBITEM}')
 # The commands that begin a part of the document, from the highest level down.
 HEADINGS = ('part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph')
 HEADING = re.compile(r'\\(' + '|'.join(HEADINGS) + r')(\*?)(?![A-Za-z])')
+HOLDS_PICTURE = re.compile(r'\\(?:' + '|'.join(sorted(GRAPHICS - {'includepdf'})) + r')(?![A-Za-z])|\\begin\{(?:' + '|'.join(sorted(DRAWN)) + r')\}')
 ONLY_DRAWN = re.compile(r'\s*(?:\\label\{[^{}]*\}\s*)?\\begin\{(' + '|'.join(sorted(DRAWN)) + r')\}')
 FORMULA = re.compile(r'(?s)(?<!\\)(\$\$?).*?(?<!\\)\1|\\\(.*?\\\)|\\\[.*?\\\]|\\begin\{(' + '|'.join(sorted(MATH_ENV)) + r')(\*?)\}.*?\\end\{\2\3\}')
 ITEMS = re.compile(r'\\(?:alg)?(?:re)?(?:new|provide)command\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[\d\])?\s*\{\s*\\item(?![A-Za-z])')  # a macro that begins an item
@@ -89,7 +91,7 @@ class Atom:
     start: int
     end: int
     place: int   # the innermost argument, group or environment; a mark never crosses its border
-    flow: str    # 'text' where paragraphs are allowed, 'arg' inside an argument, 'cell' inside a table
+    flow: str    # 'text' where a paragraph can stand before it, 'arg' inside an argument, 'cell' inside a table
     par: bool    # a paragraph starts here
     weight: int  # letters and digits a reader would miss
     inner: tuple[Atom, ...] = ()  # of a 'table' and of the 'lines' of an algorithm: what it holds, from its \\begin to its \\end
@@ -183,16 +185,14 @@ def without_formulas(s: str) -> str:
     return FORMULA.sub(' ', without_comments(s))
 
 
-def code_environments(text: str) -> set[str]:
-    """The environments whose text is printed as it is written, with those that the document defines."""
-    defined = {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
-    return CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | defined
-
-
-def conditional_end(s: str, i: int, end: int) -> int:
-    """The position after the \\fi that ends the conditional whose test starts at i, or -1."""
+def conditional_end(s: str, i: int, end: int, branch: bool = False) -> int:
+    """The position after the \\fi that ends the conditional whose test starts at i, or -1. branch: after its \\else, if it has one."""
     depth = 1
-    for m in re.compile(COMMENT + r'|\\(if|fi)([A-Za-z@]*)').finditer(s, i, end):
+    for m in re.compile(COMMENT + r'|\\(if|fi|else(?![A-Za-z@]))([A-Za-z@]*)').finditer(s, i, end):
+        if m[1] == 'else':
+            if branch and depth == 1:
+                return m.end()
+            continue
         if m[1] == 'if' and m[2] not in ('f', 'thenelse') or m[1] == 'fi' and not m[2]:
             depth += 1 if m[1] == 'if' else -1
             if depth == 0:
@@ -213,13 +213,15 @@ class Reader:
 
     def __init__(self, text: str) -> None:
         self.s, self.places, self.par = text, 0, True
+        self.stop = -1  # where an \\end{document} was met, after which nothing is read
+        self.open = 0  # the end of the conditionals that are open, in which none counts
         self.atoms: list[Atom] = []
         self.lines = ''  # in an algorithm: 'begin' where a command begins each line, 'end' where \\; ends it
         self.items = {*ITEMS.findall(text)}
         self.macros = {a or b for a, b in MACRO.findall(text)} - self.items
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
-        self.code = code_environments(text)
+        self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
         # Environments written as \\proof ... \\endproof.
         self.plain = {x for x in re.findall(r'\\end([A-Za-z]+)(?![A-Za-z{])', text) if re.search(rf'\\{x}(?![A-Za-z])', text)} - NOT_PLAIN
 
@@ -253,7 +255,7 @@ class Reader:
 
     def read(self, i: int, end: int, place: int, flow: str) -> None:
         s = self.s
-        while i < end:
+        while i < end and self.stop < 0:
             if m := SPACE.match(s, i, end):
                 # A line that holds only a comment does not end a paragraph; an empty line does.
                 if re.search(r'\n[^\S\n]*\n', re.sub(r'%[^\n]*\n[^\S\n]*', '', m[0]) if '%' in m[0] else m[0]) or re.search(r'%[^\n]*\n[^\S\n]*\n', m[0]):
@@ -331,6 +333,8 @@ class Reader:
         r"""\end{name}, met where no \begin of this reading opened it."""
         if name != 'end':
             return 0
+        if i >= self.open and re.compile(r'\{document\}(?![|"])').match(self.s, after):  # not between the bars of \MakeShortVerb
+            self.stop = i
         j = group_end(self.s, after)
         j = j if 0 < j <= end else after
         self.add('struct', i, j, place, flow, None, 0)
@@ -355,7 +359,7 @@ class Reader:
             return after
         self.add('struct', i, j + 1, place, flow, f'\\begin{{{name}}}[', 0)
         self.inside(j + 1, k - 1, 'arg')
-        self.add('struct', k - 1, k, place, flow)
+        self.add('struct', k - 1, k, place, 'arg')
         return k
 
     def verbatim(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
@@ -380,8 +384,9 @@ class Reader:
         if not name.startswith('if') or name == 'iff':
             return 0
         s = self.s
-        j = conditional_end(s, after, end)
+        j = conditional_end(s, after, end, name == 'iffalse')
         if j < 0 or name != 'iffalse' and '\n' in s[i:j]:
+            self.open = max(self.open, j, *(y for _, y in self.groups(after, 3)))  # \iftoggle{...}{...}{...} has no \fi
             j = past(r'(?:\s*(?:\\csname[^\\{}]*\\endcsname|\\[A-Za-z@]+)){0,2}', s, after, end) if name in TESTS else after
         self.add('struct', i, j, place, flow, 'comment' if name == 'iffalse' and j > after else None, 0)
         return j
@@ -435,7 +440,7 @@ class Reader:
         if name == 'item' and found:
             self.add('struct', i, found[0][0] + 1, place, flow, '\\item[', 0)
             self.inside(found[0][0] + 1, found[0][1] - 1, 'arg')
-            self.add('struct', found[0][1] - 1, found[0][1], place, flow)
+            self.add('struct', found[0][1] - 1, found[0][1], place, 'arg')
             return found[0][1]
         j = found[-1][1] if found else after
         self.add('struct', i, j, place, flow, None, 0)
@@ -522,9 +527,15 @@ class Reader:
             return after
         if name in TEXT and len(braces) == TEXT[name] + 1 or name not in TEXT and not REFERENCE.fullmatch(name) and braces and self.is_text(braces[-1]):
             a, b = braces[-1]
+            for x, y in found[:found.index((a, b))] if name not in TEXT and HOLDS_PICTURE.search(s, a, b) else []:
+                said = re.sub(r'\$[^$]*\$', '$', s[x:y])  # the caption of a \subfloat, or settings such as those of \adjustbox
+                if '=' not in said and (self.is_text((x, y)) or re.match(r'\[(?:[^\\]*[A-Za-z]{3}|[^$]*\$)', said)):
+                    self.add('struct', i, x + 1, place, flow, None, weigh(s[after:x]))
+                    self.inside(x + 1, y - 1, 'arg')
+                    i, after, flow = y - 1, y, 'arg'
             self.add('struct', i, a + 1, place, flow, None, 0 if name in TEXT else weigh(s[after:a]))
             self.inside(a + 1, b - 1, 'arg')
-            self.add('struct', b - 1, b, place, flow)
+            self.add('struct', b - 1, b, place, 'arg')
             self.par = bool(alone)
             return b
         self.add('call', i, found[-1][1], place, flow)
@@ -533,8 +544,8 @@ class Reader:
 
     def is_text(self, span: tuple[int, int]) -> bool:
         """Whether the argument of an unknown command reads as running text: some words, with blanks between them, or some
-        Chinese or Japanese characters."""
-        if len(re.findall(f'[{CJK}]', self.s[span[0]:span[1]])) >= 4:
+        Chinese or Japanese characters. One that holds a picture is read too, since no mark goes around a picture."""
+        if HOLDS_PICTURE.search(self.s, *span) or len(re.findall(f'[{CJK}]', self.s[span[0]:span[1]])) >= 4:
             return True
         return len(re.findall(r'\s', self.s[span[0] + 1:span[1] - 1].strip())) >= 2 and len(re.findall(r'(?<![\\\w])[A-Za-z]{2,}(?=[\s,.;:])', re.sub(r'\$[^$]*\$', '', self.s[span[0] + 1:span[1] - 1]))) >= 3
 
@@ -572,12 +583,12 @@ class Reader:
         if first and (bare in TITLED_ENV or (not title or first < title) and bare not in ENV_ARGS and bare not in CELL_ENV and self.is_text(first)):
             self.add('struct', i, first[0] + 1, place, flow, f'\\begin{{{name}}}{{', 0)
             self.inside(first[0] + 1, first[1] - 1, 'arg')
-            self.add('struct', first[1] - 1, first[1], place, flow)
+            self.add('struct', first[1] - 1, first[1], place, 'arg')
             j = first[1]
         elif title:
             self.add('struct', i, title[0] + 1, place, flow, f'\\begin{{{name}}}[', 0)
             self.inside(title[0] + 1, title[1] - 1, 'arg')
-            self.add('struct', title[1] - 1, title[1], place, flow)
+            self.add('struct', title[1] - 1, title[1], place, 'arg')
             j = title[1]
         else:
             j = found[-1][1] if found else j
@@ -657,17 +668,14 @@ def begin_document(text: str) -> re.Match[str]:
     return m
 
 
+@lru_cache(maxsize=8)
 def end_document(text: str) -> int:
-    """Where TeX stops: at the first \\end{document} of the body that is no comment and no code. What stands behind it, such as
-    an old draft, is not part of the document."""
-    code = '|'.join(map(re.escape, sorted({*code_environments(text), 'comment'}, key=len, reverse=True)))
-    form = re.compile(COMMENT + rf'|\\verb\*?([^\w\s*]).*?\1|\\begin\{{((?:{code})\*?)\}}|(\\iffalse)(?![A-Za-z])|\\end\{{document\}}')
-    i = begin_document(text).end(1)
-    while m := form.search(text, i):
-        if m[0] == '\\end{document}':
-            return m.start()
-        i = max(m.end(), text.find(f'\\end{{{m[2]}}}', m.end()) if m[2] else conditional_end(text, m.end(), len(text)) if m[3] else 0)
-    return len(text)
+    """Where TeX stops: at the first \\end{document} of the body that is no comment, no code and no part of a definition. What
+    stands behind it, such as an old draft, is not part of the document. One in a conditional is passed over, since only TeX
+    knows whether it is read."""
+    reader = Reader(text)
+    reader.read(begin_document(text).end(1), len(text), 0, 'text')
+    return len(text) if reader.stop < 0 else reader.stop
 
 
 def read(text: str) -> tuple[list[Atom], int]:

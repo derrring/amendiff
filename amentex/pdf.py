@@ -91,7 +91,7 @@ def value(found: list[bytes], i: int) -> tuple[Any, int]:
         return bytes.fromhex((digits + b'0' * (len(digits) % 2)).decode()), i + 1
     if t.isdigit() and found[i + 2:i + 3] == [b'R']:
         return Ref(int(t)), i + 3
-    return float(t) if t[:1] in b'+-.0123456789' else None, i + 1
+    return float(t) if t[:1] in b'+-.0123456789' else {b'true': True, b'false': False}.get(t), i + 1
 
 
 def unpacked(head: dict[str, Any], body: bytes | None) -> bytes:
@@ -298,7 +298,7 @@ def picture(path: Path) -> object:
             out += [data[at:stop]] if data[at + 4:at + 8] not in (b'tEXt', b'zTXt', b'iTXt', b'tIME') else []
             at = stop
         return out
-    return re.sub(rb'(?m)^%.*$', b'', data) if data.startswith(b'%!PS') else data
+    return re.sub(rb'(?<=[\r\n])%%(?:CreationDate|Creator|Title|For):[^\r\n]*', b'', data) if data.startswith(b'%!PS') else data
 
 
 def read(path: Path) -> list[Page]:

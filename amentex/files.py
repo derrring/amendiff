@@ -204,7 +204,7 @@ class Join:
                     if self.call(inside, 0, read, (0, len(inside) + 1)):
                         return Call(m.start(), m.end() - len(m[4]) + ends(m[4], count), m[3], inside, None)
                 continue
-            if not file or (m[3] == 'bibliography') != (file.suffix == '.bbl') or m[3] not in LATEX and not (self.every and file.suffix == '.tex' and READS.match(m[3])):
+            if not file or m[3] == 'bibliography' and file.suffix != '.bbl' or m[3] not in LATEX and not (self.every and file.suffix == '.tex' and READS.match(m[3])):
                 continue
             count = min(len(args), 1) if m[3] == 'bibliography' else next((n for n in range(1, len(args) + 1) if names(args[n - 1], file) or names(''.join(args[:n]), file)), 0)
             if not count:

@@ -47,7 +47,9 @@ from .reader import (
 )
 
 Block = list[int]
-UNSEEN = re.compile(r'\\begin\{comment\}|\\iffalse(?![A-Za-z])')  # text that is switched off is a comment, and no change of the document
+# Text that is switched off is a comment, and no change of the document. A document can have a `comment` of its own, which prints.
+OWN_COMMENT = re.compile(r'\\\w*(?:new|declare|provide|includecomment)\w*\*?\s*(?:\[[^\]]*\]\s*)?\{comment\}', re.IGNORECASE)
+UNSEEN = re.compile(r'\\begin\{comment\}|\\iffalse(?![A-Za-z])'), re.compile(r'\\iffalse(?![A-Za-z])')
 BIBLIOGRAPHY = re.compile(r'\\begin\s*\{thebibliography\}[\s\S]*?(?=\\end\s*\{thebibliography\})')
 
 
@@ -93,8 +95,10 @@ def same_order(old_text: str, new_text: str) -> str:
             if begins:
                 yield begins[0].start(), [(x[1], text[x.start():y]) for x, y in zip(begins, [*(x.start() for x in begins[1:]), m.end()])], m.end()
 
-    rank = {key: k for k, key in enumerate(key for _, found, _ in entries(new_text) for key, _ in found)}
-    for start, found, end in reversed([*entries(old_text)]):
+    before, lists = [*entries(old_text)], [{key: k for k, (key, _) in enumerate(found)} for _, found, _ in entries(new_text)]
+    for n, (start, found, end) in reversed([*enumerate(before)]):
+        # Each chapter can have a list, with keys that others have too. If one came or went, the list that shares most keys.
+        rank = lists[n] if len(lists) == len(before) and any(key in lists[n] for key, _ in found) else max(lists, key=lambda x: sum(key in x for key, _ in found), default={})
         after, order = -1, []
         for k, (key, text) in enumerate(found):
             after = rank.get(key, after)
@@ -577,11 +581,11 @@ class Marker:
                              come=come, gone=gone, number=n, old_at=before.start if before and self.deletions else -1))
 
     def arguments(self, a: Atom, b: Atom) -> None:
-        """What two paired atoms hide in their keys: an argument of \\begin{...} that is not text, such as a width, an overlay
-        of beamer, and whether a displayed formula has a number. No mark shows a change in it. It is listed without a
+        """What two paired atoms hide in their keys: an argument of \\begin{...} that is not text, such as a width, the label of
+        an entry of the bibliography, an overlay of beamer, and whether a displayed formula has a number. No mark shows a change in it. It is listed without a
         weight, since most of it is not text."""
         old, new = self.old_text[a.start:a.end], self.new_text[b.start:b.end]
-        if a.kind == 'struct' and plain(old) != plain(new) and (old.startswith('\\begin') and new.startswith('\\begin') or OVERLAID.match(old) or OVERLAID.match(new)):
+        if a.kind == 'struct' and plain(old) != plain(new) and (old.startswith(('\\begin', '\\bibitem')) and new.startswith(old[:6]) or OVERLAID.match(old) or OVERLAID.match(new)):
             self.missing += [Missing('del', old, 0, b.start), Missing('add', new, 0, b.start)]
         if a.kind == 'display' and bool(COUNTED.match(old)) != bool(COUNTED.match(new)):
             self.missing += [Missing(kind, s[:s.index('}') + 1] if s.startswith('\\begin') else s[:2], 0, b.start) for kind, s in (('del', old), ('add', new))]
@@ -736,7 +740,8 @@ class Marker:
         gone, come = self.old_text[c.start:c.end], self.new_text[d.start:d.end]
         if [x.key for x in old if x.kind != 'struct'] == [x.key for x in new if x.kind != 'struct']:
             self.missing += [Missing('del', gone, 0, d.start), Missing('add', come, 0, d.start)]
-        elif old and new and (min(weigh(gone), weigh(come)) > LONG or '\\footnote' in gone + come):  # a box holds no note
+        elif old and new and (min(weigh(gone), weigh(come)) > LONG or '\\footnote' in gone + come or any(x.kind == 'picture' for x in old + new)):
+            # A box holds no note, and a picture has no mark inside.
             self.nested(old, new)
         else:
             shown = self.names.rename(gone)
@@ -1132,4 +1137,5 @@ def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = ''
     marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions, redrawn, count(1))
     marker.run(align(old, new))
     macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
-    return marker.out, [x for x in marker.missing if (deletions or x.kind == 'add') and not UNSEEN.match(x.text)], for_formulas(style, new_text) + macros + marker.names.definitions() + (PICTURES if any(e.kind == 'picture' for e in marker.out) else '')
+    unseen = UNSEEN[bool(OWN_COMMENT.search(old_text + new_text))]
+    return marker.out, [x for x in marker.missing if (deletions or x.kind == 'add') and not unseen.match(x.text)], for_formulas(style, new_text) + macros + marker.names.definitions() + (PICTURES if any(e.kind == 'picture' for e in marker.out) else '')

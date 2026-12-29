@@ -112,6 +112,13 @@ class Tex:
         return {f for x in set(names) if not (f := (self.home / x).resolve()).is_relative_to(self.d)
                 and (not Path(x).is_absolute() or any(f.is_relative_to(y) for y in (self.home, *self.also)))}
 
+    def shares(self, job: str) -> bool:
+        """Whether a run wrote a file that has not the name of its job, as \\include and the package comment do. Another run of
+        the document in this folder writes it too, so the two cannot go at the same time."""
+        record = self.d / f'{job}.fls'
+        written = re.findall(r'(?m)^OUTPUT (.+)$', record.read_text(errors='surrogateescape')) if record.exists() else []
+        return any(Path(x).is_relative_to(self.d) and not Path(x).name.startswith(job) for x in written)
+
     def bibliography(self, job: str) -> bool:
         """Runs biber or BibTeX when the first run of a job asked for one and the job has no .bbl file. Whether there is
         a new .bbl file, which the next run reads."""

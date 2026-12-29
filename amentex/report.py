@@ -246,7 +246,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                 items.append((e.kind, q))
                 begins = e.at
             else:
-                source.append((e.at, e.kind, e.gone or e.come))
+                source += [(e.at, kind, s) for kind, s in (('del', e.gone), ('add', e.come)) if s]
         if items:
             there, place = page('marked', first[0][0], at < front) if (first := group[0].lines) else '', where(at)
             out.append((place, there if there and place.split(',')[0] != f'p. {there}' else '', items, line(at)))
