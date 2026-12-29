@@ -183,7 +183,7 @@ class Build(unittest.TestCase):
                 self.assertEqual(r.errors, [])
                 glyphs = pdf.read(r.tex.d / 'marked.pdf')[0].glyphs
                 deleted = ''.join(g.text for g in glyphs if in_colour(g, DELETED))
-                self.assertIn(f'in{went}andin{moved}', deleted.replace(' ', ''))
+                self.assertIn(f'{went}andin{moved}', deleted.replace(' ', ''))
                 self.assertRegex(deleted, rf'{re.escape(went)}\s*high\s*{re.escape(was)}\s*low')
                 self.assertIn(f'asin{stays}.', ''.join(g.text for g in glyphs if not in_colour(g, DELETED)).replace(' ', ''))
                 self.assertIn('$\\sqrt[1]{x}$', (r.tex.d / 'changes.md').read_text())

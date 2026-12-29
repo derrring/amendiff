@@ -381,6 +381,11 @@ finds nothing to lower and the bisection starts late: 21 rounds in place of 9 fo
   only LuaLaTeX has it (decided 2026-12-28).
 - **No precompiled preamble.** With pdfLaTeX a format took 0.6 seconds for a page in place of 2.2, but LuaLaTeX ends with a fatal
   error on one that loads OpenType fonts (tried 2026-12-29).
+- **A word that both versions have is no change**, even alone between two long ones. Two paragraphs with little in common are the
+  exception: they are not taken for versions of each other. Until 2026-12-30 one or two such words were marked with the changes
+  around them. To cross out a sentence with few words left as a whole was tried on twenty sentences and not taken: it says that
+  words changed which did not, and where it begins is not for the tool to decide. A lone comma can now part an old formula from
+  its new form, so that both are marked whole: 5 of 224 formulas in the eight papers it was tried on.
 - **No code from latexdiff**, whose licence is GPL-3. amentex has the MIT licence.
 - **The engine of the document, not one of ours.** `tex.engine_of()` finds it: what the author names in the source, what
   wrote the `.log` beside it, the engine of the other version, what the packages need, in this order. The marks differ

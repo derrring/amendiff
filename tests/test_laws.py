@@ -129,6 +129,13 @@ class Laws(unittest.TestCase):
         old = '\\begin{document}It is stable.\\end{document}'
         self.assertEqual(unexplained(old, old.replace('stable', 'unstable'), [], []), ({'stable': 1}, {'unstable': 1}))
 
+    def test_a_word_that_both_versions_have_is_no_change(self) -> None:
+        text = '\\documentclass{article}\n\\begin{document}\nThe valley is wide and green in spring. %s\n\\end{document}\n'
+        for kept in (',', 'stone', 'small stones'):
+            with self.subTest(kept):
+                edits, _, _ = engine.compare(text % f'Every river runs down {kept} until night falls.', text % f'Few old birds sing {kept} when morning comes.')
+                self.assertEqual([(e.kind, e.gone or e.come) for e in edits], [('del', 'Every river runs down'), ('add', 'Few old birds sing'), ('del', 'until night falls'), ('add', 'when morning comes')])
+
     def test_only_new_shows_nothing_that_was_deleted(self) -> None:
         for seed in SEEDS:
             old, new = versions(seed)

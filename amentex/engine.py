@@ -184,18 +184,12 @@ def words_of(atoms: list[Atom], block: Block) -> list[str]:
 
 
 def words(p: Block, q: Block, old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None]]:
-    """The word-level pairing of two blocks. A few common words between two changes count as changed too."""
+    """The word-level pairing of two blocks. A word that both have is no change, however much changed around it."""
     if not p or not q:
         return [(i, None) for i in p] + [(None, j) for j in q]
-    ops = SequenceMatcher(None, [old[i].key for i in p], [new[j].key for j in q], autojunk=False).get_opcodes()
     out: list[tuple[int | None, int | None]] = []
-    for n, (tag, a, b, c, d) in enumerate(ops):
-        if tag != 'equal':
-            out += [(i, None) for i in p[a:b]] + [(None, j) for j in q[c:d]]
-            continue
-        short = 0 < n < len(ops) - 1 and all(new[j].kind == 'word' for j in q[c:d]) and sum(new[j].weight > 0 for j in q[c:d]) <= 2
-        around = short and min(ops[n - 1][2] - ops[n - 1][1] + ops[n - 1][4] - ops[n - 1][3], ops[n + 1][2] - ops[n + 1][1] + ops[n + 1][4] - ops[n + 1][3])
-        out += [(i, None) for i in p[a:b]] + [(None, j) for j in q[c:d]] if short and around >= 3 else zip(p[a:b], q[c:d])
+    for tag, a, b, c, d in SequenceMatcher(None, [old[i].key for i in p], [new[j].key for j in q], autojunk=False).get_opcodes():
+        out += zip(p[a:b], q[c:d]) if tag == 'equal' else [(i, None) for i in p[a:b]] + [(None, j) for j in q[c:d]]
     return versions(out, old, new)
 
 
