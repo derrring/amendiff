@@ -55,6 +55,20 @@ class Laws(unittest.TestCase):
                 self.assertTrue(marks, f'seed {seed}: no change was found')
                 self.assertTrue(source_kept(new, marks, extra), f'seed {seed}, {style}')
 
+    def test_a_command_of_the_document_that_refers_is_printed_with_the_old_numbers(self) -> None:
+        # Its second argument was printed as text, which is the name of a label (2026-12-29).
+        page = ('\\documentclass{article}\n\\usepackage{hyperref}\n%s\\begin{document}\nWe show it. %s\n\\end{document}\n')
+        old = page % ('\\newcommand{\\seepart}[2]{part~\\ref{#2} \\hyperref[#1]{on page~\\pageref*{#1}}}\n\\newcommand\\lem[1]{Lemma~\\ref{#1}}\n', 'See \\seepart{p:a}{s:b} and \\lem{l} for it.')
+        new = page % ('', 'It is easy.')
+        aux = '\\newlabel{p:a}{{}{22}{}{section*.3}{}}\n\\newlabel{s:b}{{A.1}{21}{}{subsection.1}{}}\n\\newlabel{l}{{2.3}{4}{}{lem.3}{}}\n'
+        marks, missing, extra = engine.compare(old, new, old_aux=aux)
+        text = engine.render(new, marks, extra)
+        self.assertIn('part~\\ref{TCold:s:b} \\hyperref[TCold:p:a]{on page~\\pageref*{TCold:p:a}}', text)
+        self.assertIn('Lemma~\\ref{TCold:l}', text)
+        self.assertNotIn('\\seepart', text)
+        self.assertIn('\\seepart{p:a}{s:b}', ' '.join(e.gone for e in marks))
+        self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
+
     def test_a_formula_marked_in_parts_gives_the_old_one_back(self) -> None:
         seen = 0
         for seed in SEEDS:

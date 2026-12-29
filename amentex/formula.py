@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from .reader import past, trimmed, without_comments
+from .reader import SWITCH, past, symbols, trimmed, without_comments
 
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 BLANK = re.compile(r'(?:\s|~|%[^\n]*(?:\n|$))+')
@@ -21,9 +21,9 @@ DELIMITER = r'\s*(?:\\[A-Za-z]+|\\[{}|]|[()\[\]|./<>])'
 BIG = re.compile(r'\\(?:[bB]igg?[lrm]?|not|mathop|mathbin|mathrel)(?![A-Za-z])')
 # Commands whose arguments are formulas. An argument of any other command is compared as a whole.
 OPEN = {'frac': 2, 'dfrac': 2, 'tfrac': 2, 'cfrac': 2, 'binom': 2, 'dbinom': 2, 'tbinom': 2, 'sqrt': 1, 'overline': 1, 'underline': 1, 'widehat': 1, 'widetilde': 1, 'overbrace': 1, 'underbrace': 1, 'underset': 2, 'overset': 2, 'stackrel': 2, 'boxed': 1, 'substack': 1, 'mathop': 1}
+# The accents of LaTeX and its alphabets take one too, with braces or without.
+OPEN |= dict.fromkeys('hat check breve acute grave tilde bar vec dot ddot mathring mathbf mathrm mathit mathsf mathtt mathcal mathnormal mathbb mathfrak mathscr boldsymbol bm'.split(), 1)
 CLOSED = re.compile(r'(?:text|math|mbox|hbox|operatorname|ref|eqref|cite|color|tag|begin|end|boldsymbol|bm|intertext|shortintertext|phantom|hphantom|vphantom|rule|raisebox)')
-# In a group with one of these the braces matter.
-SWITCH = re.compile(r'\\(?:over|atop|choose|above|bf|rm|it|sf|tt|cal|mit|sl|color|displaystyle|textstyle|scriptstyle|scriptscriptstyle|bfseries|itshape)(?![A-Za-z])')
 LIGHT = set(',.;:()[]|+-')
 WHOLE = {'tikzpicture', 'tikzcd', 'picture'}
 RELATIONS = {'=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\in', '\\to', '\\approx', '\\sim', '\\subset', '\\subseteq', '\\equiv', '\\neq', '\\ne', '\\ll', '\\gg', '\\mapsto', '\\rightarrow', '\\coloneqq'}
@@ -132,7 +132,7 @@ def parse(s: str, i: int, end: int) -> tuple[Unit, ...]:
 
 
 def whole(s: str, i: int, j: int, kind: str = 'unit') -> Unit:
-    key = tokens(s[i:j])
+    key = ' '.join(symbols(without_comments(s[i:j])))
     return Unit(key, i, j, kind, key, size=max(1, len(re.findall(r'\\[A-Za-z]+|[^\W_]', s[i:j])) // (1 if kind == 'tag' else 2)))
 
 
@@ -199,7 +199,7 @@ def nucleus(s: str, i: int, end: int) -> Unit:
             u = argument(s, gap, end)
             parts.append(Part(u.start, u.end, True, (u,)))
             k = u.end
-        return build(m[0], i, k, parts)
+        return whole(s, i, k) if CLOSED.match(name) else build(m[0], i, k, parts)
     if not groups:
         return Unit(m[0], i, j, 'unit', m[0])
     if CLOSED.match(name):

@@ -78,7 +78,8 @@ ONLY_DRAWN = re.compile(r'\s*(?:\\label\{[^{}]*\}\s*)?\\begin\{(' + '|'.join(sor
 FORMULA = re.compile(r'(?s)(?<!\\)(\$\$?).*?(?<!\\)\1|\\\(.*?\\\)|\\\[.*?\\\]|\\begin\{(' + '|'.join(sorted(MATH_ENV)) + r')(\*?)\}.*?\\end\{\2\3\}')
 ITEMS = re.compile(r'\\(?:alg)?(?:re)?(?:new|provide)command\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[\d\])?\s*\{\s*\\item(?![A-Za-z])')  # a macro that begins an item
 IN_MATH = re.compile(r'(?<!\\)[_^&]')
-MACRO = re.compile(r'\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\([A-Za-z@]+)|\\def\s*\\([A-Za-z@]+)')
+# A macro of the document, how many arguments it has, and whether the first is an option.
+MACRO = re.compile(r'\\(?:(?:re)?newcommand|providecommand|DeclareRobustCommand)\*?\s*\{?\\([A-Za-z@]+)(?:\}?\s*\[(\d)\]\s*(\[)?)?|\\def\s*\\([A-Za-z@]+)((?:#\d)*)')
 SPACE = re.compile(r'(?:[^\S\n]|\n|~|\\ |%[^\n]*(?:\n|$))+')
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 
@@ -200,6 +201,38 @@ def conditional_end(s: str, i: int, end: int, branch: bool = False) -> int:
     return -1
 
 
+# In a group with one of these the braces matter.
+SWITCH = re.compile(r'\\(?:over|atop|choose|above|bf|rm|it|sf|tt|cal|mit|sl|color|displaystyle|textstyle|scriptstyle|scriptscriptstyle|bfseries|itshape)(?![A-Za-z])')
+# What the comparison sees of a formula: a command, a text in it, whose blanks count, or one character.
+SYMBOL = re.compile(r'\\(?:text(?:rm|bf|it|sl|sf|tt|sc|up|md|normal)?|[mhf]box|(?:short)?intertext|tag)\*?\s*' + BRACES + r'|\\[A-Za-z@]+\*?|\\.|\S', re.DOTALL)
+IN_LINE = re.compile(r'(?<!\\)\$((?:[^$\\]|\\.)+)\$|\\\(([\s\S]*?)\\\)')
+
+
+def symbols(s: str) -> list[str]:
+    """What TeX reads of a formula. Blanks do not count, nor do the braces around one letter, one digit or one command: \\bar u is
+    \\bar{u}, and x^2 is x^{2}."""
+    out: list[str] = []
+    for x in SYMBOL.findall(s):
+        if x == '}' and len(out) > 1 and out[-2] == '{' and re.fullmatch(r'[^\W_]|\\[A-Za-z@]+', out[-1]) and not SWITCH.match(out[-1]):
+            del out[-2]
+        else:
+            out.append(x)
+    return out
+
+
+def symbolic(s: str) -> str:
+    """A formula as the comparison sees it, still one that can be read as a formula."""
+    out = ''
+    for x in symbols(plain(s)):
+        out += ' ' * (x[0].isalpha() and bool(re.search(r'\\[A-Za-z@]+$', out))) + x
+    return out
+
+
+def with_formulas(s: str) -> str:
+    """A text with formulas in it, such as a cell of a table, as the comparison sees it."""
+    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2] or "")}$', plain(s))
+
+
 def plain(s: str) -> str:
     """A formula or a block as the comparison sees it: without comments, labels and the exact spacing."""
     s = without_comments(s, join=True)
@@ -218,7 +251,9 @@ class Reader:
         self.atoms: list[Atom] = []
         self.lines = ''  # in an algorithm: 'begin' where a command begins each line, 'end' where \\; ends it
         self.items = {*ITEMS.findall(text)}
-        self.macros = {a or b for a, b in MACRO.findall(text)} - self.items
+        defined = {a or b: int(n or 0) - bool(option) + len(more) // 2 for a, n, option, b, more in MACRO.findall(text)}
+        self.macros = {*defined} - self.items
+        self.keys = KEYS | {name: n for name, n in defined.items() if n > 0}
         body = BODY.search(text)
         self.overlays = bool(body and BEAMER.search(without_comments(text[:body.start(1)])))  # only beamer has them
         self.code = CODE_ENV | {a or b or c + 'code' for a, b, c in CODE_DEFINED.findall(text)} | {m[1] for m in ENV_DEFINED.finditer(text) if BEGINS_CODE.search(text, m.end(), group_end(text, m.end() - 1))}
@@ -269,7 +304,7 @@ class Reader:
                 j = dollar_end(s, i, mark)
                 if 0 < j <= end:
                     if mark == '$' or not self.only_drawn(i, i + 2, j - 2, j, place, flow):
-                        self.add('display' if mark == '$$' else 'math', i, j, place, flow, plain(s[i + len(mark):j - len(mark)]))
+                        self.add('display' if mark == '$$' else 'math', i, j, place, flow, symbolic(s[i + len(mark):j - len(mark)]))
                     i = j
                 else:
                     self.add('struct', i, i + 1, place, flow)
@@ -313,7 +348,7 @@ class Reader:
             j = s.find('\\)' if name == '(' else '\\]', after, end)
             if j > 0:
                 if name == '(' or not self.only_drawn(i, after, j, j + 2, place, flow):
-                    self.add('math' if name == '(' else 'display', i, j + 2, place, flow, plain(s[after:j]))
+                    self.add('math' if name == '(' else 'display', i, j + 2, place, flow, symbolic(s[after:j]))
                 return j + 2
         if name == '\\':
             j = past(r'\*?(?:\[[^\]]*\])?', s, after, end)
@@ -514,7 +549,7 @@ class Reader:
         found = self.groups(after, 9)
         if REFERENCE.fullmatch(name):
             j = past(r'\s*(?=[\[{])|', s, after, end)
-            found = self.groups(j, KEYS.get(name, 1), name in ADDRESS)
+            found = self.groups(j, self.keys.get(name, 1), name in ADDRESS)
         elif name in TEXT:
             j = past(r'\s*', s, after, end)
             found = self.groups(j, TEXT[name] + 1)
@@ -566,7 +601,8 @@ class Reader:
                 elif bare in self.code:
                     self.add('block', i, stop, place, flow, re.sub(r'[^\S\n]+(?=\n)', '', s[j:stop]))
                 elif bare not in MATH_ENV or not self.only_drawn(i, j, stop - len(name) - 6, stop, place, flow):
-                    inner = plain(re.sub(r'^\{\d+\}', '', s[j:stop - len(name) - 6]))
+                    inner = s[j:stop - len(name) - 6]
+                    inner = symbolic(re.sub(r'^\{\d+\}', '', inner)) if bare in MATH_ENV else plain(inner)
                     self.add('display' if bare in MATH_ENV else 'picture' if bare in DRAWN else 'block', i, stop, place, flow, inner)
                 return stop
         j, first_atom = self.overlay(j, end), len(self.atoms)
@@ -606,9 +642,9 @@ class Reader:
         # What has cells and rows is a table, whatever its name is.
         held = self.atoms[first_atom:]
         if algorithm:
-            self.atoms[first_atom:] = [Atom('lines', plain(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
+            self.atoms[first_atom:] = [Atom('lines', with_formulas(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
         elif bare != 'tabbing' and {'&', '\\\\'} <= {a.key for a in held if a.place == home}:
-            self.atoms[first_atom:] = [Atom('table', plain(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
+            self.atoms[first_atom:] = [Atom('table', with_formulas(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
         return stop + len(name) + 6
 
     def only_drawn(self, i: int, a: int, b: int, stop: int, place: int, flow: str) -> bool:

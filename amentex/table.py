@@ -12,8 +12,8 @@ from .reader import (
     conditional_end,
     group_end,
     past,
-    plain,
     weigh,
+    with_formulas,
     without_comments,
 )
 
@@ -88,7 +88,7 @@ def cell(s: str, a: int, at: int) -> Cell:
     while (m := SPAN.match(s, start, end)) and group_end(s, m.end() - 1) == end:
         span = max(span, int(m[1] or 1))
         start, end = m.end(), end - 1
-    return Cell(a, at, start, end, plain(s[start:end]), span)
+    return Cell(a, at, start, end, with_formulas(s[start:end]), span)
 
 
 def grid(s: str, start: int, end: int) -> list[Row]:

@@ -16,7 +16,7 @@ from textwrap import dedent
 from typing import NamedTuple
 
 from . import pdf
-from .check import as_written, biber_labels, printed, references, said, silent
+from .check import as_written, cited, printed, references, said, silent
 from .engine import CALL, Edit, Missing, Names, blocks, fields, inside
 from .files import Flat
 from .formula import beginning
@@ -94,13 +94,17 @@ class Quotes:
     def __init__(self, d: Path, new_text: str) -> None:
         self.new_text = new_text
         self.known: dict[str, dict[str, str]] = {}
+        self.names: dict[str, Names] = {}
         for kind, job in (('del', 'before'), ('add', 'clean')):
-            aux, bbl, log = ((d / f'{job}{x}').read_text(errors='replace') if (d / f'{job}{x}').exists() else '' for x in ('.aux', '.bbl', '.log'))
-            self.known[kind] = Names(aux, '').known | {f'b:{k}': f'{{{v}}}' for k, v in ({} if 'defernumbers' in new_text else biber_labels(bbl, log)).items()}
+            aux = (d / f'{job}.aux').read_text(errors='replace') if (d / f'{job}.aux').exists() else ''
+            self.names[kind] = Names(aux, '', (d / 'before.tex').read_text(errors='replace') if kind == 'del' else new_text)
+            self.known[kind] = self.names[kind].known | {f'b:{k}': f'{{{v}}}' for k, v in cited(d, job, new_text).items()}
         self.titles = dict(re.findall(r'\\newtheorem\*?\s*\{(\w+)\}\s*(?:\[\w*\]\s*)?\{([^{}\\]*)\}', new_text))
 
-    def number(self, kind: str, key: str, cite: bool = False) -> str:
+    def number(self, kind: str, key: str, cite: bool = False, page: bool = False) -> str:
         value = self.known[kind].get(f'{"b" if cite else "n"}:{key.strip()}', '')
+        if page and len(entries := fields(value)) > 1:
+            value = entries[1]
         first = value[1:group_end(value, 0) - 1] if value.startswith('{') else value
         return first if re.fullmatch(r'[\w.\-+]{1,12}', first) else re.sub(r'([_&#%$])', r'\\\1', key.strip()) if cite else '?'
 
@@ -120,7 +124,7 @@ class Quotes:
             return ''
         cite = 'cite' in m[1]
         names = m[2] in ('auto', 'c', 'C')
-        numbers = ', '.join([*(self.named(kind, k, m[2] != 'auto') if names else self.number(kind, k, cite) for k in m[4].split(',')), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
+        numbers = ', '.join([*(self.named(kind, k, m[2] != 'auto') if names else self.number(kind, k, cite, m[1] == 'pageref') for k in m[4].split(',')), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
         return f'[{numbers}]' if cite else f'({numbers})' if m[2] == 'eq' else numbers
 
     def held(self, kind: str, raw: str) -> str:
@@ -162,7 +166,10 @@ class Quotes:
 
     def text(self, kind: str, source: str, most: int = 9) -> str:
         """The beginning of a passage: its words, its short formulas and its references."""
-        reader = Reader(source := as_written(source))
+        source = as_written(source)
+        for start, end, text in reversed([*self.names[kind].macros_in(source)]):
+            source = source[:start] + text + source[end:]
+        reader = Reader(source)
         reader.read(0, len(source), 0, 'arg')
         out = ''
         end, count = -1, 0
@@ -382,7 +389,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                 items[-1] = 'add', quotes.text('add', new_text[begins:e.pieces[-1].at])  # only commands stand between the two
             elif e.said == '':  # the end of a block, which its beginning tells
                 continue
-            elif q := quotes.text(e.kind, e.said or e.gone or e.come):
+            elif e.kind != 'cell' and (q := quotes.text(e.kind, e.said or e.gone or e.come)):  # a cell without a word holds a picture or commands
                 if e.kind == 'add' and re.search(r'\\begin\{[^{}]*\}\s*\[$', new_text[max(e.at - 60, 0):e.at]) and new_text[e.pieces[-1].at] == ']':
                     q = f'({q})'  # the title of a theorem, as deleted ones have it
                 items.append((e.kind, q))

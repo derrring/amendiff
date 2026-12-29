@@ -32,6 +32,24 @@ class Reading(unittest.TestCase):
                 self.assertEqual(*([(a.kind, a.key) for a in atoms(f'The {x} here.')] for x in (one, two)))
         self.assertEqual([a.key for a in atoms('{KdV} is')], ['{', 'KdV', '}', 'is'])
 
+    def test_blanks_and_needless_braces_make_no_other_formula(self) -> None:
+        # \bar u that became \bar{u} was a change, in a quarter of the marks of a document of our own (2026-12-29).
+        same = (r'\bar u', r'\bar{u}'), (r'\hat V_n', r'\hat{V}_{n}'), (r'\frac12', r'\frac{1}{2}'), (r'\mathcal Cf', r'\mathcal{C}f'), (r'\bar\gamma^2', r'\bar{\gamma}^{2}'), ('a b', 'ab'), (r'a \alpha', r'a\alpha'), (r'\norm x', r'\norm{x}')
+        other = (r'\bar uv', r'\bar{uv}'), ('x^12', 'x^{12}'), ('1{,}000', '1,000'), (r'\text{a b}', r'\text{ab}'), (r'{\bf}x', r'\bf x'), (r'\{a\}', 'a'), (r'\bar u', r'\bar v')
+        for wrap in ('$%s$', r'\[%s\]', '\\begin{align}%s&=1\\end{align}', '\\begin{tabular}{ll}$%s$ & b\\\\ c & d\\end{tabular}'):
+            for pairs, equal in ((same, True), (other, False)):
+                for one, two in pairs:
+                    with self.subTest(wrap % one, other=two):
+                        first, second = ([a.key for a in atoms(wrap % x)] for x in (one, two))
+                        self.assertEqual(first == second, equal)
+
+    def test_a_formula_with_other_braces_is_marked_where_it_changed(self) -> None:
+        page = '\\documentclass{article}\n\\begin{document}\n\\[%s\\]\n\\end{document}\n'
+        for one, two, step in ((r'\bar u=\hat q_n+1', r'\bar{u}=\hat{q}_n+2', ('1', '2')), (r'\boldsymbol\alpha+x_{\mathrm a}=c', r'\boldsymbol{\alpha}+x_{\mathrm{a}}=d', ('c', 'd'))):
+            with self.subTest(one):
+                marks, _, _ = engine.compare(page % one, page % two)
+                self.assertEqual([e.steps for e in marks], [[step]])
+
     def test_a_switch_of_the_document_does_not_take_the_next_command(self) -> None:
         # \\ifreport \\begin was read as one test, and the option of the float as words (2603.03498).
         found = [a.key for a in atoms('\\ifreport\n\\begin{table}[ht!]\n\\fi\n\\ifx\\one\\two\n\\section{A}\n\\fi\n')]
@@ -255,7 +273,7 @@ class Reading(unittest.TestCase):
         self.assertEqual(lines('\\begin{algorithmic}[1]\\Require a list\n\\If{$x$ is large} \\Comment{rare}\n\\State go\n on\n\\EndIf\\end{algorithmic}'),
                          ['\\item\\Require a list', '\\item\\If { x is large } \\Comment { rare }', '\\item\\State go on', '\\item\\EndIf'])
         self.assertEqual(lines('\\begin{algorithm}[H]\\SetAlgoLined\n\\KwIn{a list}\n$a \\; b$ is set\\;\n\\If{$x$ is large}{go\n on\\tcp*[f]{rare}\n\\Foo{$x$}\\;}\n\\Return $x$\\;\\end{algorithm}'),
-                         ['\\SetAlgoLined', '\\item\\KwIn { a list }', 'a \\;b is set \\;', '\\item\\If { x is large }', '\\item{If1', 'go on \\tcp*[f] { rare }', '\\Foo{$x$} \\;', '\\item}If1', '\\Return x \\;'])
+                         ['\\SetAlgoLined', '\\item\\KwIn { a list }', 'a\\;b is set \\;', '\\item\\If { x is large }', '\\item{If1', 'go on \\tcp*[f] { rare }', '\\Foo{$x$} \\;', '\\item}If1', '\\Return x \\;'])
         self.assertEqual(lines('\\algnewcommand\\Data{\\item[Data:]}\\begin{algorithmic}\\State go\n\\Data a list\\end{algorithmic}'), ['\\item\\State go', '\\item\\Data a list'])
         # One that is written as text has no lines of its own.
         self.assertEqual([a.kind for a in atoms('\\begin{algorithm}\\textbf{Input:} $a \\; b$\n\nDo it.\\end{algorithm}') if a.kind == 'lines'], [])

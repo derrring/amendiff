@@ -22,7 +22,8 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 import made
 
 from amentex import engine, pdf, pictures, pipeline, repair, report
-from amentex.check import source_kept
+from amentex.check import in_colour, source_kept
+from amentex.marks import DELETED
 from amentex.report import LIST_HEAD
 from amentex.tex import ENGINES, Tex, labels, overfull, pages
 
@@ -167,6 +168,22 @@ class Build(unittest.TestCase):
                 self.assertIn(words, told)
             self.assertNotIn('lIf', told)
             self.assertNotIn('lIf', ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs))
+
+    def test_a_deleted_citation_of_biblatex_has_its_old_number(self) -> None:
+        # The page had the new number and the list the old one; of an entry that went, the page had the key (2026-12-29).
+        entry = '@book{%s, author={%s, A.}, title={One}, year=2001}\n'
+        page = ('\\documentclass{article}\n\\usepackage[backend=biber,style=%s]{biblatex}\n\\begin{filecontents}[overwrite]{own.bib}\n%s\\end{filecontents}\n\\addbibresource{own.bib}\n'
+                '\\begin{document}\nWe cite \\cite{mid} and \\cite{last}. %s\n\n\\nocite{*}\\printbibliography\n\\end{document}\n')
+        old = entry % ('gone', 'Beck') + entry % ('mid', 'Moore') + entry % ('last', 'Young')
+        new = entry % ('mid', 'Moore') + entry % ('last', 'Young')
+        for style, went, moved, stays in (('numeric-comp', '[1]', '[2,Thm.4]', '[2]'), ('alphabetic', '[Bec01]', '[Moo01,Thm.4]', '[You01]')):
+            with self.subTest(style), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), page % (style, old, 'It is in \\cite{gone} and in \\cite[Thm. 4]{mid} too.'), page % (style, new, 'It is new.'))
+                self.assertEqual(r.errors, [])
+                glyphs = pdf.read(r.tex.d / 'marked.pdf')[0].glyphs
+                deleted = ''.join(g.text for g in glyphs if in_colour(g, DELETED))
+                self.assertIn(f'in{went}andin{moved}', deleted.replace(' ', ''))
+                self.assertIn(stays, ''.join(g.text for g in glyphs))
 
     def test_the_list_has_only_what_changed(self) -> None:
         # Of the first of these it had one word twice, and nothing between; then what did not change was in it too (2026-12-29).

@@ -12,6 +12,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterator
 from itertools import pairwise
+from pathlib import Path
 
 from . import pdf
 from .engine import Edit, Missing, render
@@ -36,7 +37,7 @@ SAME_SYMBOLS = re.compile(r'\\(?:nonumber|notag|limits|nolimits|displaystyle|tex
 def as_written(s: str) -> str:
     """Deleted text as the old source had it: without the prefix of old labels, and with the commands that the marked file
     prints by name as commands again."""
-    return re.sub(r'\\TCname\{([A-Za-z]+)\}', r'\\\1 ', s.replace('TCold:', ''))
+    return re.sub(r'\\TCname\{([A-Za-z]+)\}', r'\\\1 ', s.replace('TCold:', '').replace('\\TCcites ', ''))
 
 
 def source_kept(new: str, marks: list[Edit], extra: str) -> bool:
@@ -215,6 +216,12 @@ def references(text: str) -> dict[str, str]:
         if m := re.match(r'\s*(?:\[.*?\]\s*)?\{([^{}]*)\}', body, re.DOTALL):
             out[m[1].strip()] = ' '.join(x for x in body[m.end():].split() if not re.match(r'\\(?:strng|true|false)|\\field\{(?:sort|extra|label)', x))
     return out
+
+
+def cited(d: Path, job: str, text: str) -> dict[str, str]:
+    """What biblatex printed for the citations of a run in this folder; {} when it did not, or numbers each list by itself."""
+    bbl, log = ((d / f'{job}{x}').read_text(errors='replace') if (d / f'{job}{x}').exists() else '' for x in ('.bbl', '.log'))
+    return {} if 'defernumbers' in text else biber_labels(bbl, log)
 
 
 def biber_labels(bbl: str, log: str) -> dict[str, str]:

@@ -19,7 +19,7 @@ from types import MappingProxyType
 from typing import NamedTuple, TypedDict, Unpack
 
 from . import engine, pdf, pictures
-from .check import said, unexplained
+from .check import cited, said, unexplained
 from .files import (
     ARGUMENT,
     WATCH,
@@ -299,7 +299,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     def names_one(source: str, files: Collection[Path]) -> bool:
         return any(m[1] and names(m[1], x) for m in ARGUMENT.finditer(source) for x in files)
 
-    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn))
+    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn), (cited(d, 'before', flat.text), cited(d, 'clean', flat.text)))
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
     colours = how.get('colours')
