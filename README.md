@@ -59,6 +59,8 @@ amentex HEAD~3:paper.tex paper.tex -o out
   after a change of a macro, which references changed or are not defined, on which pages of the marked PDF text runs off the page, and which
   words are missing there because of a mark. It reports this and does not repair it.
 - **`--only-new`** marks what is new and leaves out what was deleted.
+- **`--no-list`** ends the PDF with the last page of the document, without the list and the old pictures. `changes.md` has the
+  list. With `--only-new` it gives the new version with its additions marked, and nothing else.
 - **`--colors 274762,A56B7A`** gives the marks other colours, the first for what is new and the second for what was deleted.
 
 The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line

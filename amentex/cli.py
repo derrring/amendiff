@@ -1,6 +1,6 @@
 """Mark the changes between two versions of a LaTeX document in a PDF, and list them.
 
-    amentex old.tex new.tex [-o DIR] [--only-new] [--shade] [--colors ADDED,DELETED] [--source-changes]
+    amentex old.tex new.tex [-o DIR] [--only-new] [--no-list] [--shade] [--colors ADDED,DELETED] [--source-changes]
     amentex HEAD~3:paper.tex paper.tex
 
 A version is a file, or a revision in git and a file in it, written REVISION:PATH.
@@ -48,7 +48,9 @@ def main() -> int:
     parser.add_argument('--shade', action='store_true', help='put changed displayed formulas on a pale background')
     parser.add_argument('--colors', type=colours, metavar='ADDED,DELETED', help='the colors of the marks, as in 2660A4,B03A48, which are the usual ones')
     parser.add_argument('--bbl', type=Path, metavar='FILE', help='the bibliography of the new version, when it is not the .bbl file beside it')
-    parser.add_argument('--source-changes', action='store_true', help='end the PDF with the other changes too, as LaTeX source: those that the text does not mark, and the lines that changed in code or pictures')
+    end = parser.add_mutually_exclusive_group()
+    end.add_argument('--no-list', action='store_true', help='end the PDF with the last page of the document; the list of changes is in changes.md only')
+    end.add_argument('--source-changes', action='store_true', help='end the PDF with the other changes too, as LaTeX source: those that the text does not mark, and the lines that changed in code or pictures')
     a = parser.parse_args()
     started = time.monotonic()
 
@@ -60,11 +62,11 @@ def main() -> int:
     try:
         with tempfile.TemporaryDirectory() as t:
             old, new = fetch(a.old, Path(t) / 'old'), fetch(a.new, Path(t) / 'new')
-            r = run(old, new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine, colours=a.colors, bbl=a.bbl, source_changes=a.source_changes, tell=tell)
+            r = run(old, new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine, colours=a.colors, bbl=a.bbl, source_changes=a.source_changes, with_list=not a.no_list, tell=tell)
     except Failure as e:
         print(f'amentex: {e}', file=sys.stderr)
         return 2
-    hint = '' if a.source_changes else ' (--source-changes puts them into the PDF)'
+    hint = '' if a.source_changes or a.no_list else ' (--source-changes puts them into the PDF)'
     print(f'{len(r.marks)} marks' + (f'; {r.unmarked} changes without a mark are in changes.md{hint}' if r.unmarked and not r.errors else ''))
     for x in r.faults + r.pages:
         print(f'to check by eye: {x}')

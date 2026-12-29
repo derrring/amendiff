@@ -69,7 +69,8 @@ A change that no edit can show goes to the list `missing`. An edit that the repa
 are in the list of changes under *Other changes, shown as LaTeX source*, as source with `-` and `+`. So is a block
 that is coloured whole, such as a listing: under the name of its environment, by the lines that changed when two thirds of
 them stayed, and else by its beginning. The lines of the preamble that changed come first (`report.in_preamble()`). `changes.md` has them always, and the PDF with
-`--source-changes` only (decided 2026-12-28). The command line says how many changes have no mark.
+`--source-changes` only (decided 2026-12-28). With `--no-list` nothing stands behind the last page of the document, so no
+picture is taken out for the end, and a changed one counts as shown when its bar is there (`Edit.at_end`). The command line says how many changes have no mark.
 
 What TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment
 unless the document defines its own, `\iffalse` with its text up to its `\else`, and what stands behind the `\end{document}`

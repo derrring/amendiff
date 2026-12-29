@@ -257,6 +257,7 @@ class Edit:
     old_at: int = -1  # and where it begins in the old source, if the old one is to be shown
     old_shot: Shot | None = None  # and itself, once a run of each version has taken it out
     new_shot: Shot | None = None
+    at_end: bool = True  # whether the marked file shows changed pictures at its end
     level: int = 0
     lines: list[tuple[int, int]] = field(default_factory=list)  # of each piece in the marked source, as render() left it
     spans: list[tuple[int, int]] = field(default_factory=list)  # and its characters there
@@ -280,8 +281,8 @@ class Edit:
 
     @property
     def told(self) -> bool:
-        """Whether the marked file shows the change: a picture at its end, whatever becomes of the sign in the text."""
-        return bool((self.old_shot or self.old_at < 0) and (self.new_shot or not self.come)) if self.kind == 'picture' else self.shown
+        """Whether the marked file shows the change: a picture at its end, if it has one, whatever becomes of the sign in the text."""
+        return bool((self.old_shot or self.old_at < 0) and (self.new_shot or not self.come)) if self.kind == 'picture' and self.at_end else self.shown
 
     def lower(self) -> None:
         """One level simpler."""

@@ -59,6 +59,7 @@ class How(TypedDict, total=False):
     bbl: Path | None  # the bibliography of the new version, when it is not the .bbl file beside its main file
     old_bbl: Path | None
     source_changes: bool  # True: the list in the PDF has what the text does not mark as well, as LaTeX source
+    with_list: bool  # False: nothing stands behind the last page of the document, and only changes.md has the list
     colours: tuple[Colour, Colour] | None  # of what is new and of what was deleted; without them those of marks.MARKS
     engine: str | None  # a name of tex.ENGINES for both versions; without it each version tells (tex.engine_of)
     tell: Callable[[str], None]  # is called with what begins now, in a few words
@@ -77,6 +78,7 @@ class Result:
     fixed: dict[str, str]  # the labels whose number the marked file has to keep
     compare_sec: float
     source_changes: bool = False  # as in How
+    with_list: bool = True  # as in How
     rounds: int = 0
     log: list[Step] = field(default_factory=list)
     errors: list[Error] = field(default_factory=list)  # of the marked file as build() left it
@@ -301,7 +303,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
     colours = how.get('colours')
-    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
+    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), how.get('with_list', True), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
     gone, come = unexplained(r.old, r.new, marks, missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
@@ -312,7 +314,9 @@ def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
     r.tell(f'compiling the new version with {len(r.marks)} marks')
     fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed, r.tell)
-    drawn = [e for e in r.marks if e.kind == 'picture']
+    for e in r.marks:
+        e.at_end = r.with_list
+    drawn = [e for e in r.marks if e.kind == 'picture' and e.at_end]
     olds = {e.number: (e.old_at, e.gone) for e in drawn if e.old_at >= 0}
     news = {e.number: (e.at, e.come) for e in drawn if e.come}
     with ThreadPoolExecutor() as pool:
@@ -334,7 +338,7 @@ def build(r: Result) -> None:
             r.tex.also = [*r.tex.also, r.tex.d]  # XeTeX does not look for a picture where it writes
     r.rounds, r.log = fix.rounds, fix.log
     r.tell('reading the pages, and compiling the list of changes')
-    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.deletions, r.flat, fix.sound, r.colours)
+    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.with_list, r.deletions, r.flat, fix.sound, r.colours)
     r.faults += faults
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
         with changes.open('a') as f:

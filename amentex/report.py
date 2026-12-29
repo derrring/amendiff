@@ -430,7 +430,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
 def pictured(quotes: Quotes, e: Edit) -> str:
     """What became of a picture."""
     if not e.come:
-        return 'a picture was deleted, shown at the end'
+        return 'a picture was deleted' + (', shown at the end' if e.old_shot else '')
     return f'{quotes.block(e.at, True)} ' + ('is new' if not e.gone else 'changed' + (', both are shown at the end' if e.old_shot else ''))
 
 
@@ -511,8 +511,8 @@ def number(tex: Tex, new: str, marks: list[Edit]) -> None:
     tex.run('numbered', synctex=True)
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool, flat: Flat | None = None, ready: bool = False, colours: tuple[Colour, Colour] = (ADDED, DELETED)) -> tuple[list[Error], list[str], list[str]]:
-    """The last runs: the marked file, unless the last one of the repair left it ready, and with the list at its end. The errors
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, with_list: bool, deletions: bool, flat: Flat | None = None, ready: bool = False, colours: tuple[Colour, Colour] = (ADDED, DELETED)) -> tuple[list[Error], list[str], list[str]]:
+    """The last runs: the marked file, unless the last one of the repair left it ready, and with the list at its end if it is wanted. The errors
     that are left, what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
@@ -541,10 +541,11 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     level, first = Counter[int](), marked[:end].count('\n') + 1
     for trial in range(TRIALS):
         tail = write_list(listed, source, d / 'changes.md', with_source, level, pictures)
+        tail = tail if with_list else ''
         (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
         found, now = tex.run('marked'), labels(d / 'marked.aux')
         if not found and all(now.get(k) == before.get(k) for k in fixed):
-            if '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
+            if pictures and '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
                 found = tex.run('marked')
             if out := len(pictures) - tail.count('\\TCbeside'):
                 pages_wrong.append(f'{out} of the {len(pictures)} pictures that changed or were deleted do not compile at the end of marked.pdf')
@@ -556,4 +557,4 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         level.update(failed if failed and trial < TRIALS - 2 else dict.fromkeys(lines, 2))
     # The list stays a file of its own when it does not compile here.
     (d / 'marked.tex').write_text(marked, errors='surrogateescape')
-    return tex.run('marked'), faults, [*pages_wrong, 'the list of changes is not in marked.pdf, where it does not compile']
+    return tex.run('marked'), faults, pages_wrong + ['the list of changes is not in marked.pdf, where it does not compile'] * (tail != '')

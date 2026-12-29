@@ -53,9 +53,9 @@ class CommandLine(unittest.TestCase):
                 self.assertEqual(bool(got[2]), bool(err))
 
     def test_every_option_reaches_the_run(self) -> None:
-        plain = {'style': 'line', 'deletions': True, 'engine': None, 'colours': None, 'bbl': None, 'source_changes': False}
+        plain = {'style': 'line', 'deletions': True, 'engine': None, 'colours': None, 'bbl': None, 'source_changes': False, 'with_list': True}
         for args, changed in ((['--shade'], {'style': 'shade'}), (['--only-new'], {'deletions': False}), (['--engine', 'xelatex'], {'engine': 'xelatex'}),
-                              (['--source-changes'], {'source_changes': True}), (['--bbl', 'out/b.bbl'], {'bbl': Path('out/b.bbl')}),
+                              (['--source-changes'], {'source_changes': True}), (['--no-list'], {'with_list': False}), (['--bbl', 'out/b.bbl'], {'bbl': Path('out/b.bbl')}),
                               (['--colors', '#274762,a56b7A'], {'colours': ((39, 71, 98), (165, 107, 122))}), ([], {})):
             with self.subTest(args):
                 run = call('a.tex', 'b.tex', '-o', 'there', *args, result=result())[3]
@@ -70,7 +70,7 @@ class CommandLine(unittest.TestCase):
                 self.assertEqual(err.getvalue(), '   0 s  comparing them\n' if terminal else '')
 
     def test_a_wrong_call_ends_before_any_work(self) -> None:
-        for args in (['old.tex'], ['old.tex', 'new.tex', '--engine', 'tex'], ['old.tex', 'new.tex', '--unknown'],
+        for args in (['old.tex'], ['old.tex', 'new.tex', '--engine', 'tex'], ['old.tex', 'new.tex', '--unknown'], ['old.tex', 'new.tex', '--no-list', '--source-changes'],
                      ['old.tex', 'new.tex', '--colors', '274762'], ['old.tex', 'new.tex', '--colors', 'blue,red'], ['old.tex', 'new.tex', '--colors', 'a56b7a,A56B7A']):
             with self.subTest(args):
                 status, _, err, run = call(*args)

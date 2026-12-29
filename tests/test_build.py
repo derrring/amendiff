@@ -492,6 +492,19 @@ class Build(unittest.TestCase):
                 side = bars(r.tex.d / 'marked.pdf')
                 self.assertEqual((len(side), all(x < min(g.x for g in pages[0].glyphs if g.text == 'F') for x, _ in side)), (2, True))
 
+    def test_without_the_list_the_pdf_ends_with_the_document(self) -> None:
+        drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}'
+        text = '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nIt has %s words.\n\n%s\n\n%s\n\nThe end.\n\\end{document}\n'
+        for deletions, told in ((True, 'Ithasfewmanywords.beta[picturedeleted]Theend.'), (False, 'Ithasmanywords.betaTheend.')):
+            with self.subTest(deletions=deletions), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), text % ('few', drawn % 'alpha', drawn % 'gamma'), text % ('many', drawn % 'beta', ''), with_list=False, deletions=deletions)
+                pages, changes = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'changes.md').read_text()
+                self.assertEqual((r.errors, r.faults, r.pages, r.unmarked, len(pages), len(bars(r.tex.d / 'marked.pdf'))), ([], [], [], 0, 1, 1))
+                self.assertEqual(''.join(g.text for g in pages[0].glyphs if g.colour != (.55,)).replace(' ', ''), told + '1')
+                self.assertEqual(list(r.tex.d.glob('pictures-*.pdf')), [])
+                self.assertIn('a picture changed\n', changes)
+                self.assertNotIn('at the end', changes)
+
     def test_a_picture_in_a_cell_and_one_that_is_turned(self) -> None:
         # A cell that holds only a picture ended in a traceback. TeX tells the place of a turned picture as if it were not
         # turned, and its bar stood beside nothing (review of 2026-12-29).
