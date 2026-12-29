@@ -83,6 +83,7 @@ worked on.
 Wrong without a message, or with one under *to check by eye*:
 
 - **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
+- **A number that is read from a file of data** changes in the PDF without a message, since only words are compared there.
 - **The bibliography of `biblatex` is not marked** when each chapter has one of its own (`refsection`), or with the option
   `defernumbers`: a message names the entries that are new, gone or changed. A deleted citation of an entry that is gone prints
   its key there.
@@ -104,12 +105,14 @@ Shown less well than one would like:
   cell whose file changed under the same name is only named in the list.
 - A page has no line numbers where something else stands in the margin beside the text, as a note, or where the margin is
   too narrow, as on most slides. The list names the page and the section there. In a document that is set from right to left
-  the numbers are printed off the page.
+  the numbers are printed off the page, and with XeLaTeX a mark over the end of a line colours words that did not change.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
+- A change in the paragraph at which a page breaks can be listed under the page before.
+- With `\DocumentMetadata{tagging=on}` a marked passage that holds a formula or a citation has its colour and no line.
 - In the references of `biblatex` a changed DOI or address shows only its new form, one that is gone is in the list only, and the
   "and" before an author who went has no mark. The list tells a change also when the style does not print that field, or
-  prints it in a way of its own, as the year in `phys`.
+  prints it in a way of its own, as the year in `phys`. A deleted `\footcites{b}{c}` prints its second key as text.
 
 Tried little or not at all:
 
@@ -118,9 +121,9 @@ Tried little or not at all:
   documents in Chinese or Japanese were tried on made-up examples only. Documents that go through `dvips` or upLaTeX are
   not supported.
 - From git, only tracked files come with a revision: a new version given in this way does not compile when its pictures
-  are not tracked.
+  are not tracked. A file that it reads through an absolute link is taken as it is today.
 
-The full list, with what is planned, is in [`docs/roadmap.md`](docs/roadmap.md).
+What is planned is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How well it does
 

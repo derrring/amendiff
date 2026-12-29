@@ -376,7 +376,11 @@ finds nothing to lower and the bisection starts late: 21 rounds in place of 9 fo
   to positions of the source, which the invariant needs. The cost is the tables. § *Facts asked of TeX* is the way to
   shrink them: a fact that TeX can report in one run is not kept in a table.
 - **Python with the standard library only.** The people who would use the tool have TeX and a Python, and nothing
-  should have to be installed beside them.
+  should have to be installed beside them. The comparison stays there, since TeX forgets blanks, comments and places when it
+  reads a source. For what only TeX knows, its primitives and LaTeX3 may be asked. Lua may not be needed for anything, since
+  only LuaLaTeX has it (decided 2026-12-28).
+- **No precompiled preamble.** With pdfLaTeX a format took 0.6 seconds for a page in place of 2.2, but LuaLaTeX ends with a fatal
+  error on one that loads OpenType fonts (tried 2026-12-29).
 - **No code from latexdiff**, whose licence is GPL-3. amentex has the MIT licence.
 - **The engine of the document, not one of ours.** `tex.engine_of()` finds it: what the author names in the source, what
   wrote the `.log` beside it, the engine of the other version, what the packages need, in this order. The marks differ
