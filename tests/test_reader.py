@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex import engine
+from amentex import check, engine
 from amentex.reader import Atom, Reader, end_document, plain, read
 
 
@@ -167,6 +167,43 @@ class Reading(unittest.TestCase):
             page = f'\\documentclass{{beamer}}\n\\begin{{document}}\n{old}{rest}\n\\end{{document}}\n'
             marks, missing, _ = engine.compare(page, page.replace(old, new))
             self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('del', old), ('add', new)]))
+
+    def test_a_short_title_that_came_or_went_is_listed(self) -> None:
+        # The words of a \\caption[...]{ that is new were neither marked nor listed (lecture notes of our own, 2026-12-30).
+        page = '\\documentclass{article}\n\\begin{document}\nSome words.\n\n%s\n\\end{document}\n'
+        for part, head in (('\\begin{figure}\n\\caption[Two ponds]{The ponds behind the mill.}\n\\end{figure}', '\\caption[Two ponds]{...}'),
+                           ('\\section[The mill]{The mill and its two ponds}\n\nIt grinds.', '\\section[The mill]{...}')):
+            for kind, old, new in (('add', '', part), ('del', part, '')):
+                marks, missing, _ = engine.compare(page % old, page % new)
+                self.assertIn((kind, head), [(x.kind, x.text) for x in missing])
+                self.assertEqual(check.unexplained(page % old, page % new, marks, missing), ({}, {}))
+
+    def test_the_settings_of_a_slide_are_no_title(self) -> None:
+        # They were marked as the name of a theorem is, and beamer stopped at each. The marks were taken out one by one, after
+        # some 45 runs (slides of our own, 2026-12-30).
+        page = '\\documentclass{beamer}\n\\begin{document}\n%s\\end{document}\n'
+        slide = ('\\begin{frame}[plain]\n\\begin{columns}[T,onlytextwidth]\n\\begin{column}[bottom]{0.5\\textwidth}\nA half.\n\\end{column}\n\\end{columns}\n\\end{frame}\n')
+        marks, _, _ = engine.compare(page % '', page % slide)
+        self.assertEqual([e.come for e in marks], ['A half.'])
+
+    def test_a_slide_that_went_stands_between_the_others(self) -> None:
+        # It stood in the next one, which it ran off (slides of our own, 2026-12-30).
+        def slide(title: str, *points: str) -> str:
+            return f'\\begin{{frame}}{{{title}}}\n\\begin{{itemize}}\n' + ''.join(f'\\item {x}\n' for x in points) + '\\end{itemize}\n\\end{frame}\n\n'
+
+        page = '\\documentclass{beamer}\n\\begin{document}\n%s\\end{document}\n'
+        first, last = slide('Rivers', 'Water runs to the sea.', 'Bridges are narrow.'), slide('Hills', 'Paths climb in turns.', 'Sheep graze there.')
+        lakes, ice = slide('Lakes', 'A lake keeps the rain.', 'Fish winter at the bottom.'), slide('Ice', 'It carries a man.')
+        new = page % (first + last)
+        for gone, words in ((lakes, ['Lakes', 'bottom']), (lakes + '\\section{Winter}\n\n' + ice, ['Lakes', 'Winter', 'Ice', 'carries'])):
+            for old in (first + gone + last, first.replace('narrow', 'low') + gone + last.replace('Paths climb', 'A path climbs')):
+                marks, _, _ = engine.compare(page % old, new)
+                told = [(p.at, p.levels[0]) for e in sorted(marks, key=lambda e: e.at) if e.kind == 'del' for p in e.pieces]
+                spots = [next(at for at, text in told if w in text) for w in words]
+                for at in spots:
+                    self.assertEqual(new.count('\\begin{frame}', 0, at), new.count('\\end{frame}', 0, at))
+                whole = ' '.join(text for _, text in told)
+                self.assertEqual(sorted(words, key=whole.index), words)
 
     def test_a_changed_command_around_text_that_stayed_is_listed(self) -> None:
         # The command said that there are no changes (reviews of 2026-12-27 and 2026-12-28).

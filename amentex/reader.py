@@ -19,7 +19,7 @@ CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array':
 ENV_ARGS = {'CJK': 2, 'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
 LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum', 'algorithmic'}
 ALGORITHM = {'algorithm', 'algorithm2e', 'procedure', 'function'}  # algorithm2e has its lines in these, others an algorithmic
-PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfigure', 'wraptable', 'tcolorbox', 'multicols', 'adjustbox', 'mdframed', 'spacing'} | LIST_ENV | ALGORITHM
+PLAIN_OPTION = {'figure', 'table', 'minipage', 'subfigure', 'subtable', 'wrapfigure', 'wraptable', 'tcolorbox', 'multicols', 'adjustbox', 'mdframed', 'spacing', 'frame', 'columns', 'column'} | LIST_ENV | ALGORITHM
 
 # Commands whose last argument is running text, with the number of arguments before it.
 TEXT = dict.fromkeys('part chapter section subsection subsubsection paragraph subparagraph caption footnote footnotetext emph textbf textit textsl textsc textrm textsf texttt textup textmd textnormal underline uline title author date thanks address email institute abstract keywords subtitle mbox centerline text uppercase MakeUppercase captionof'.split(), 0)

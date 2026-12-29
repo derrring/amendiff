@@ -35,9 +35,9 @@ jobs:
       - name: The programs that the tests need
         run: |
           apt-get update -q && apt-get install -qy --no-install-recommends mupdf-tools
-          for x in pdflatex xelatex lualatex bibtex kpsewhich gs git mutool; do command -v $x; done
+          for x in pdflatex xelatex lualatex bibtex biber kpsewhich gs git mutool; do command -v $x; done
           python3 --version && pdflatex --version | head -1
-      - name: The tests that do not run TeX
-        run: python3 -m unittest tests.test_cli tests.test_files tests.test_git tests.test_laws tests.test_reader tests.test_table
+      - name: Every file of tests but the build tests
+        run: python3 -m unittest $(ls tests/test_*.py | grep -v test_build | sed 's#/#.#; s#[.]py$##')
       - name: The build tests, four at a time
         run: grep -o 'def test_[A-Za-z0-9_]*' tests/test_build.py | cut -c5- | xargs -P 4 -I{} python3 -m unittest tests.test_build.Build.{}

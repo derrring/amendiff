@@ -163,7 +163,10 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
     out: list[tuple[Block, Block]] = []
     x = y = 0
     while x < n and y < m:
-        if gain[x][y] and best[x][y] == best[x + 1][y + 1] + gain[x][y]:
+        # An environment stands close around what is the same in it: of several places as good, a \\begin takes the last one, and an
+        # \\end the first. A deleted slide stood in the next one, which it ran off.
+        later = gain[x][y] and old[P[x][0]].key.startswith('\\begin') and best[x][y] in (best[x + 1][y], best[x][y + 1])
+        if gain[x][y] and best[x][y] == best[x + 1][y + 1] + gain[x][y] and not later:
             out.append((P[x], Q[y]))
             x, y = x + 1, y + 1
         elif best[x][y] == best[x + 1][y]:
@@ -619,10 +622,23 @@ class Marker:
                 if seen > 0 and first >= 0 and self.old[gone[-1]].key == '\\item' == self.old[first].key == self.new[seen].key and gone == [*range(gone[0], gone[-1] + 1)]:
                     self.deletion([first, *gone[:-1]], seen - 1)
                 else:
-                    self.deletion(gone, seen)
+                    for part, behind in self.slides(gone, seen):
+                        self.deletion(part, behind)
             if come:
                 self.addition(come)
                 seen = come[-1]
+
+    def slides(self, gone: list[int], seen: int) -> list[tuple[list[int], int]]:
+        """What was deleted, in parts, each with the atom of the new source that it goes behind: slides that went as a whole
+        go behind the one that they would stand in, since the text of a slide has no other page to go on."""
+        edge = next((j for j in range(seen + 1, len(self.new)) if FRAME.match(self.new[j].key)), None)
+        keys = [self.old[i].key for i in gone]
+        ends = [n for n, key in enumerate(keys) if key == '\\end{frame}']
+        first = next((n for n, key in enumerate(keys) if key.startswith('\\begin{frame}') and ends and n < ends[-1]), None)
+        if edge is None or first is None or not self.new[edge].key.startswith('\\end'):
+            return [(gone, seen)]
+        rest = gone[:first] + gone[ends[-1] + 1:]
+        return [(rest, seen)] * bool(rest) + [(gone[first:ends[-1] + 1], edge)]
 
     def picture(self, i: int | None, j: int) -> None:
         """A picture that came or changed gets a sign beside it and no mark inside. One from a file can change under its name."""
@@ -866,8 +882,8 @@ class Marker:
                 wrap, shut = ('\\TCcode ', '\n\\endgroup ') if code else ('\\begingroup\\color{tcadd}', '\\endgroup ')
                 box = a.kind == 'display' and a.flow == 'text' and rows(text[a.start:a.end]) <= TALL
                 out.append(Edit('add', [Piece(a.start, ('\\TCopen ' if box else wrap, wrap)), Piece(a.end, ('\\TCclose ' if box else shut, shut))], a.weight, come=text[a.start:a.end]))
-            elif a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and j == lone:
-                missing.append(Missing('add', text[a.start:a.end], lost(a), a.start))
+            elif a.weight or a.key.startswith('\\begin') or SHORT.match(a.key) or a.key.startswith('\\item') and j == lone:
+                missing.append(Missing('add', opened(text[a.start:a.end]) if SHORT.match(a.key) else text[a.start:a.end], lost(a), a.start))
         if run:
             close()
 
@@ -962,8 +978,8 @@ class Marker:
                 parts.append(('picture', f'\\TCnopicture{{{n}}}', a.weight, False))
                 pictures[parts[-1][1]] = n, a.start, raw
             else:
-                if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
-                    missing.append(Missing('del', raw, lost(a), here))
+                if a.weight or a.key.startswith('\\begin') or SHORT.match(a.key) or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
+                    missing.append(Missing('del', opened(raw) if SHORT.match(a.key) else raw, lost(a), here))
                 item = a.key.startswith(('\\item', '\\bibitem')) or item and a.kind == 'struct'
                 if a.key.startswith('\\begin') and a.key.endswith('['):
                     title_at, closes = a.place, False
@@ -1053,6 +1069,8 @@ def deleted_display(source: str) -> tuple[str, str]:
     return f'\\[\\TCblock{{{box}}}\\]' if box and rows(box) <= TALL else shown, shown
 
 
+FRAME = re.compile(r'\\(?:begin|end)\{frame\}')
+SHORT = re.compile(rf'(?:{HEADING.pattern}|\\caption)\s*\[(?P<title>.+)\]\s*\{{$', re.DOTALL)  # the title for the list of contents
 FLOAT = re.compile(r'\\(begin|end)\{\w*(?:figure|table|algorithm|listing)\*?\}')
 MANY = 8  # changed cells of a table; with more the list gives only their number
 LONG = 40  # letters in a cell; with more in the old and the new one, its words are marked
@@ -1118,6 +1136,8 @@ def in_captions(atoms: list[Atom]) -> set[int]:
 
 def lost(a: Atom) -> int:
     """What a piece of structure counts when no mark shows it: an environment by its name."""
+    if m := SHORT.match(a.key):
+        return a.weight or weigh(m['title'])
     return a.weight or (weigh(a.key.split('{')[-1]) if a.key.startswith(('\\begin', '\\item')) else 0)
 
 

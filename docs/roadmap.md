@@ -8,7 +8,7 @@ case occurs, counted on documents, before it is built.
 
 ## Before CTAN
 
-1. **Two trials, once each**: all tests on Windows, and slides and lecture notes of our own.
+1. **All tests on Windows**, once.
 2. **CTAN**, with what it asks for and no more.
 
 What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on

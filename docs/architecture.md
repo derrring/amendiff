@@ -107,7 +107,8 @@ in the same two steps. Until
 2026-12-28 one such entry turned every formula of the list into the word "formula", in 26 of the 71 papers, and nothing
 said so (`report.finish()`).
 
-An `\item` is in `missing` only when its text carries no mark. An argument of `\begin{...}` that is not text, such as a
+An `\item` is in `missing` only when its text carries no mark, and a heading or a caption when it has a short title for the list of
+contents. An argument of `\begin{...}` that is not text, such as a
 width or a placement, and an overlay of `beamer` are left out of the key of their atom, so that the text around them is
 paired as if nothing had changed there; when they differ in a pair, both forms are listed (`Marker.arguments()`).
 
@@ -217,7 +218,8 @@ argument is running text when it holds several words with blanks between them, a
 braced argument of an environment that is in no table is read the same way.
 
 In a `beamer` document, and only there, an overlay specification such as `<3->` belongs to the command or the
-`\begin{...}` before it, and the titles of frames and blocks are text.
+`\begin{...}` before it, and the titles of frames and blocks are text. A slide that was deleted as a whole goes behind the one that it
+would stand in, since the text of a slide has no other page to go on (`Marker.slides()`).
 
 What the reader does not understand becomes a single character and never an error. A wrong reading therefore does not
 fail. It gives a mark at a place where TeX does not accept one, the repair takes the mark out, and the paper still

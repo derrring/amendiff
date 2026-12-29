@@ -139,6 +139,7 @@ Shown less well than one would like:
   the numbers are printed off the page, and with XeLaTeX a mark over the end of a line colours words that did not change.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
+- The old and the new text of a slide that was rewritten can be more than the slide holds. A message names the pages.
 - A change in the paragraph at which a page breaks can be listed under the page before.
 - With `\DocumentMetadata{tagging=on}` a marked passage that holds a formula or a citation has its colour and no line.
 - In the references of `biblatex` a changed DOI or address shows only its new form, one that is gone is in the list only, and the
@@ -148,9 +149,9 @@ Shown less well than one would like:
 Tried little or not at all:
 
 - It was developed on macOS with TeX Live 2026. All tests also run on Linux at each push. Windows was not tried.
-- The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. XeLaTeX, LuaLaTeX, `beamer`, books, and
-  documents in Chinese or Japanese were tried on made-up examples only. Documents that go through `dvips` or upLaTeX are
-  not supported.
+- The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. LuaLaTeX was tried on three documents of our
+  own: a manuscript, lecture notes in eight files, and slides in `beamer`. XeLaTeX, and documents in Chinese or Japanese, were tried
+  on made-up examples only. Documents that go through `dvips` or upLaTeX are not supported.
 - From git, only tracked files come with a revision: a new version given in this way does not compile when its pictures
   are not tracked. A file that it reads through an absolute link is taken as it is today.
 
