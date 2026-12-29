@@ -84,7 +84,7 @@ def one(paper: str) -> dict[str, Any]:
     pipeline.build(r)
     final = r.errors
     res |= {'faults': r.faults, 'pages': r.pages}
-    good, now = tex.labels(d / 'clean.aux'), tex.labels(d / 'marked.aux')
+    good, now = tex.labels(d / f'{tex.CLEAN}.aux'), tex.labels(d / 'marked.aux')
     changes = d / 'changes.md'
     res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
     res['list in the PDF'] = LIST_HEAD in (d / 'marked.tex').read_text(errors='replace')

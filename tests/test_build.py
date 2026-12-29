@@ -188,6 +188,32 @@ class Build(unittest.TestCase):
                 self.assertIn(f'asin{stays}.', ''.join(g.text for g in glyphs if not in_colour(g, DELETED)).replace(' ', ''))
                 self.assertIn('$\\sqrt[1]{x}$', (r.tex.d / 'changes.md').read_text())
 
+    def test_a_document_can_have_files_of_any_plain_name(self) -> None:
+        # TeX looks first where it writes. With a picture named clean the new version "did not compile by itself" (2026-12-30).
+        names = 'before', 'clean', 'numbered', 'marked'
+        text = ('\\begin{filecontents}[overwrite]{own.tex}\nOf its own.\n\\end{filecontents}\n\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nSome %s words.'
+                + ''.join(f'\\includegraphics{{{x}}}' for x in names) + ' \\input{own}\n\\end{document}\n')
+        for name in ENGINES:
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                for x in names:
+                    (Path(t) / f'{x}.png').write_bytes(base64.b64decode(PIXEL))
+                r = marked(Path(t), text % 'old', text % 'new', engine=name)
+                self.assertEqual((r.errors, r.faults, r.pages, r.rounds), ([], [], [], 1))
+                self.assertIn('Ofitsown.', ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs).replace(' ', ''))
+
+    def test_a_file_that_is_no_text_is_named_when_it_changed(self) -> None:
+        # A number in a table of data changed without a word (2026-12-30). A chapter is compared, and has an .aux file beside it.
+        text = ('\\documentclass{article}\n\\usepackage{csvsimple,own}\n\\begin{document}\n\\include{chapter}\n\\csvautotabular{data.csv}\\csvautotabular{same.csv}\n'
+                'It is \\ref{a}.\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            for version, number in (('old', '0.12'), ('new', '0.77')):
+                (home := Path(t) / version).mkdir()
+                for name, content in (('paper.tex', text), ('own.sty', f'% {number}\n'), ('data.csv', f'a,b\n1,{number}\n'), ('same.csv', 'a,b\n1,2\n'),
+                                      ('chapter.tex', f'The {version} words.\n\\section{{One}}\\label{{a}}\n'), ('chapter.aux', f'% {number}\n')):
+                    (home / name).write_text(content)
+            r = pipeline.mark(Path(t) / 'old/paper.tex', Path(t) / 'new/paper.tex', Path(t) / 'work')
+        self.assertEqual((r.errors, r.faults), ([], ['data.csv, own.sty: changed, and not compared, since the document reads it in a way that amentex does not follow']))
+
     def test_what_the_author_ran_before_is_taken_up(self) -> None:
         text = '\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\\section{One}\nSee \\ref{e}. Some %s words.\n\\begin{equation}\\label{e} a=b \\end{equation}\n\\end{document}\n'
         results = {}
@@ -215,7 +241,7 @@ class Build(unittest.TestCase):
                 '\\end{filecontents}\n\\addbibresource{own.bib}\n\\begin{document}\n\\tableofcontents\n\\section{One}\nSome %s words \\cite{a}.\n\\printbibliography[heading=bibintoc]\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), text % 'old', text % 'new')
-            printed = [''.join(g.text for p in pdf.read(r.tex.d / f'{x}.pdf') for g in p.glyphs).count('References') for x in ('before', 'clean')]
+            printed = [''.join(g.text for p in pdf.read(r.tex.d / f'{x}.pdf') for g in p.glyphs).count('References') for x in ('TCbefore', 'TCclean')]
         self.assertEqual((r.errors, r.faults, r.pages, printed), ([], [], [], [2, 2]))
 
     def test_the_lines_are_measured_again_when_a_page_number_moves_them(self) -> None:
@@ -235,7 +261,7 @@ class Build(unittest.TestCase):
         text = '\\documentclass{article}\n\\newcommand{\\leave}{\\egroup\\begin{center}}\n\\newcommand{\\name}[1]{\\textsf{#1}}\n\\begin{document}\nIt is in %s here.\n\nSee \\name{%s} too.\\typeout{STRETCH \\the\\emergencystretch}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t, mock.patch.object(Tex, 'run', autospec=True, side_effect=Tex.run) as run:
             r = marked(Path(t), text % ('Physics', 'Abel'), text % ('Physics, {\\emph Journal of Physics}', 'Beck'))
-            last = [x for x in run.call_args_list if x.args[1] == 'marked' and not x.kwargs]
+            last = [x for x in run.call_args_list if x.args[1] == 'TCmarked' and not x.kwargs]
             listed = (r.tex.d / 'marked.tex').read_text().partition(LIST_HEAD)[2]
             self.assertEqual((r.errors, r.faults, r.pages, len(last)), ([], [], [], 1))
             self.assertIn('\\char92{}emph}', listed)
@@ -244,8 +270,8 @@ class Build(unittest.TestCase):
             items = [('add', x) for x in ('\ue000\\leave\ue001', '\ue000\\name{Beck}\ue001', 'so \ue002${$\ue003', '\ue002$x_1$\ue003', '\ue000\\emph\ue001', 'words')]
             plain = report.number(r.tex, text % ('two', 'Beck'), [], r.extra, [report.Entry(report.NOWHERE, items)])
             self.assertEqual([plain.get(x, 0) for x in items], [1, 0, 2, 0, 1, 0])
-            self.assertEqual(pages(r.tex.d, 'numbered')[5], 1)
-            self.assertIn('\nSTRETCH 0.0pt\n', (r.tex.d / 'numbered.log').read_text())  # as in the new version, and not as the marks need it
+            self.assertEqual(pages(r.tex.d, 'TCnumbered')[5], 1)
+            self.assertIn('\nSTRETCH 0.0pt\n', (r.tex.d / 'TCnumbered.log').read_text())  # as in the new version, and not as the marks need it
 
     def test_the_list_has_only_what_changed(self) -> None:
         # Of the first of these it had one word twice, and nothing between; then what did not change was in it too (2026-12-29).
@@ -534,7 +560,7 @@ class Build(unittest.TestCase):
                             + f'\\begin{{{name}}}\n' + ''.join(f'{r} \\\\\n' for r in x) + f'\\end{{{name.split("}")[0]}}}\n\nMore words.\n\\end{{document}}\n' for x in ([head, *rows], now))
                 r = marked(Path(t), old, new)
                 self.assertEqual((r.errors, [e.kind for e in r.marks if e.level]), ([], []))
-                before, clean, shown = (pdf.read(Path(t) / 'work' / x)[0].glyphs for x in ('before.pdf', 'clean.pdf', 'marked.pdf'))
+                before, clean, shown = (pdf.read(Path(t) / 'work' / x)[0].glyphs for x in ('TCbefore.pdf', 'TCclean.pdf', 'marked.pdf'))
                 text = ''.join(g.text for g in shown)
                 self.assertEqual([x for x in ('4.5', '4.7', 'gamma', '5.5', 'omega', '9.7') if x not in text], [])
                 right, most = (max(g.x + g.width for g in x if g.text and g.text in '57') for x in (shown, [*before, *clean]))
@@ -705,7 +731,7 @@ class Build(unittest.TestCase):
             went.clear()
             with self.subTest(head), tempfile.TemporaryDirectory() as t, mock.patch.object(Tex, 'run', slowly):
                 r = marked(Path(t), text % (head, body.replace('%s', 'little')), text % (head, body.replace('%s', 'much')))
-                self.assertEqual((r.errors, r.rounds, r.tex.shares('clean'), [e.level for e in r.marks if e.level]), ([], 1, alone, []))
+                self.assertEqual((r.errors, r.rounds, r.tex.shares('TCclean'), [e.level for e in r.marks if e.level]), ([], 1, alone, []))
                 here = [x.split()[2] for x in went if x.split()[0] == r.tex.d.name]
                 self.assertEqual(here == ['begins', 'ends'] * (len(here) // 2), alone)
 
@@ -742,7 +768,7 @@ class Build(unittest.TestCase):
                                                       + ''.join(f'{x} & 1{cell} \\\\\n' for x in ('alpha', 'beta', 'gamma')) + '\\end{tabular}\n\\end{document}\n')
             (d / 'old/fig/gone.png').write_bytes(base64.b64decode(PIXEL))
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
-            read = {x.name for x in Path(d / 'work').rglob('*.png')} if 'gone/fig/gone.png' in (d / 'work/marked.fls').read_text() else set()
+            read = {x.name for x in Path(d / 'work').rglob('*.png')} if 'TCgone/fig/gone.png' in (d / 'work/marked.fls').read_text() else set()
         self.assertEqual((r.errors, [e.level for e in r.marks if e.level], read), ([], [], {'gone.png'}))
 
     def test_a_document_that_reads_what_its_last_run_wrote(self) -> None:
@@ -822,7 +848,7 @@ class Build(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), begin + table + end, begin + table.replace(gone, come) + end)
                 self.assertEqual((r.errors, r.faults), ([], []))
-                clean, shown = (''.join(g.text for q in pdf.read(Path(t) / 'work' / x) for g in q.glyphs).replace(' ', '') for x in ('clean.pdf', 'marked.pdf'))
+                clean, shown = (''.join(g.text for q in pdf.read(Path(t) / 'work' / x) for g in q.glyphs).replace(' ', '') for x in ('TCclean.pdf', 'marked.pdf'))
                 self.assertIn(printed, shown)
                 for x in ('Table1:Last', 'Anote1', 'Anote2'):
                     self.assertEqual(x in clean, x in shown, x)
@@ -1068,7 +1094,7 @@ class Build(unittest.TestCase):
         old = '\\documentclass{article}\n\\usepackage{totpages}\n\\begin{document}\nThe text stays.\n\n' + 'Many words that go out. ' * 300 + '\n\nThe end.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('Many words that go out. ', ''))
-            pages = [labels(r.tex.d / f'{x}.aux')['TotPages'] for x in ('clean', 'marked')]
+            pages = [labels(r.tex.d / f'{x}.aux')['TotPages'] for x in ('TCclean', 'marked')]
             self.assertNotEqual(*pages)
             self.assertEqual((r.errors, r.rounds, [e for e in r.marks if not e.shown]), ([], 1, []))
             self.assertIn('Changes', (r.tex.d / 'marked.tex').read_text().partition('The end.')[2])
@@ -1082,7 +1108,7 @@ class Build(unittest.TestCase):
             for name, word in (('old.tex', 'old'), ('new.tex', 'new')):
                 (Path(t) / name).write_text(source.replace('old', word))
             r = pipeline.prepare(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
-            self.assertEqual(labels(r.tex.d / 'clean.aux'), {'e': '3.1', 'TotPages': '3'})
+            self.assertEqual(labels(r.tex.d / 'TCclean.aux'), {'e': '3.1', 'TotPages': '3'})
             self.assertEqual(r.numbers.wrong({'e': '3.1', 'TotPages': '4'}), [])
             self.assertEqual(r.numbers.kept, {'e': '3.1'})
             self.assertEqual(r.numbers.wrong({'e': '4.1', 'TotPages': '4'}), ['e'])
@@ -1191,13 +1217,13 @@ class Build(unittest.TestCase):
                 listed = (r.tex.d / 'changes.md').read_text()
                 self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
                 self.assertIn(plain % ('' if extra == '' else 'else"; added "'), listed)
-                self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('clean', 'marked')))
+                self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('TCclean', 'marked')))
                 # A block that goes gives the lines around it another meaning: the old algorithm stands below the new one.
                 shutil.rmtree(r.tex.d)
                 r = marked(Path(t), page % b, page % a)
                 self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
                 self.assertIn('- p. 1: Algorithm 1 changed in many places; its old form follows it', (r.tex.d / 'changes.md').read_text())
-                self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('clean', 'marked')))
+                self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('TCclean', 'marked')))
 
     def test_the_lines_behind_a_deleted_one_print_their_numbers(self) -> None:
         # With algpseudocodex they printed none, though a reference to them was right (review of 2026-12-29).
@@ -1207,7 +1233,7 @@ class Build(unittest.TestCase):
             for old in (('\\State gone\n', '\\State gone\n', ''), ('', '', '\\State gone\n')):
                 with self.subTest(package, old=old), tempfile.TemporaryDirectory() as t:
                     r = marked(Path(t), page % old, page % ('', '', ''))
-                    printed = [re.findall(r'\(?\d+\)?(?=:)', ''.join(g.text for g in pdf.read(r.tex.d / f'{job}.pdf')[0].glyphs)) for job in ('clean', 'marked')]
+                    printed = [re.findall(r'\(?\d+\)?(?=:)', ''.join(g.text for g in pdf.read(r.tex.d / f'{job}.pdf')[0].glyphs)) for job in ('TCclean', 'marked')]
                     self.assertGreaterEqual(len(printed[0]), 4)
                     self.assertEqual((r.errors, printed[0]), ([], printed[1]))
 

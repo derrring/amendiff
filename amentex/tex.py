@@ -13,6 +13,9 @@ from pathlib import Path
 
 from .reader import BODY, Failure, begin_document, without_comments
 
+# The jobs, whose files are in the work folder: the old version, the new one, that with the pages of the changes, and the marked one.
+# TeX looks there before it looks beside the document, which can have a file of any plain name.
+BEFORE, CLEAN, NUMBERED, MARKED = 'TCbefore', 'TCclean', 'TCnumbered', 'TCmarked'
 Error = tuple[str, int, str, str]  # file, line, message, and the text of the line before the place of the error
 NOT_CARRIED = {'tex', 'pdf', 'xdv', 'log', 'blg', 'fls', 'fdb_latexmk', 'synctex.gz', 'synctex', 'bcf', 'run.xml'}  # any other file of a job can be read by its next run
 RERUN = re.compile(r'Rerun (?:to|LaTeX)|may have changed')  # how LaTeX and packages ask for one run more
@@ -80,10 +83,11 @@ class Tex:
 
     @property
     def env(self) -> dict[str, str]:
-        # After these come the user's own search paths. An empty entry stands for the paths of the installation. BibTeX
-        # reads the .bib file that biblatex writes for it into the work folder.
-        folders = os.pathsep.join(['.', *(str(x) for x in self.also), ''])
-        paths = {name: first + os.environ.get(name, '') for name, first in (('TEXINPUTS', folders), ('BIBINPUTS', f'{self.d}{os.pathsep}{folders}'), ('BSTINPUTS', folders))}
+        # After these come the user's own search paths. An empty entry stands for the paths of the installation. The work folder
+        # is first, as it is for TeX, which looks there for a full name only: not for \input{gen}, where the document writes
+        # gen.tex, and XeTeX not for a picture. BibTeX reads the .bib file there that biblatex writes for it.
+        folders = os.pathsep.join([str(self.d), '.', *(str(x) for x in self.also), ''])
+        paths = {name: folders + os.environ.get(name, '') for name in ('TEXINPUTS', 'BIBINPUTS', 'BSTINPUTS')}
         # BibTeX writes to an absolute path only when it is below TEXMFOUTPUT.
         return dict(os.environ, **paths, max_print_line='10000', openout_any='p', TEXMFOUTPUT=str(self.d), shell_escape_commands=PROGRAMS)
 
@@ -118,10 +122,12 @@ class Tex:
         return found or ([] if draft or 'Output written' in log else [('?', 0, 'no PDF', '')])
 
     def inputs(self, job: str) -> set[Path]:
-        """The files of the document that a run read. What TeX found in the installation has a full path in its record."""
+        """The files of the document that a run read, without those that it writes itself, as the .aux file of a chapter, which the
+        author's last run left. What TeX found in the installation has a full path in its record."""
         record = self.d / f'{job}.fls'
-        names = re.findall(r'(?m)^INPUT (.+)$', record.read_text(errors='surrogateescape')) if record.exists() else []
-        return {f for x in set(names) if not (f := (self.home / x).resolve()).is_relative_to(self.d)
+        lines = record.read_text(errors='surrogateescape') if record.exists() else ''
+        written = {self.home / Path(x).relative_to(self.d) for x in re.findall(r'(?m)^OUTPUT (.+)$', lines) if Path(x).is_relative_to(self.d)}
+        return {f for x in set(re.findall(r'(?m)^INPUT (.+)$', lines)) if not (f := (self.home / x).resolve()).is_relative_to(self.d) and f not in written and f.is_file()  # and no program
                 and (not Path(x).is_absolute() or any(f.is_relative_to(y) for y in (self.home, *self.also)))}
 
     def shares(self, job: str) -> bool:
@@ -160,7 +166,7 @@ class Tex:
         for e, content in files.items():
             (self.d / f'{job}.{e}').write_bytes(content)
 
-    def start(self, job: str, like: str = 'clean') -> None:
+    def start(self, job: str, like: str = CLEAN) -> None:
         """Gives a job the auxiliary files of another one, so that its first run sets the contents, the references and the
         bibliography as that one did, whatever an earlier run of the job left. The job has its own .bbl file if `bbl` says so."""
         self.give(job, self.carried(like))
@@ -202,11 +208,11 @@ def labels(aux: Path) -> dict[str, str]:
 def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
     """The labels of the clean version whose number the marked file has to keep. A number that is two more with two pages
     before the document counts pages, as that of `totpages` does, and marks add pages. Two keep left and right pages."""
-    good, body = labels(tex.d / 'clean.aux'), begin_document(new)
-    tex.start('paged')
-    (tex.d / 'paged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage\\null\\clearpage {new[body.end(1):]}', errors='surrogateescape')
-    tex.run('paged', draft=True)
-    paged = labels(tex.d / 'paged.aux')
+    good, body = labels(tex.d / f'{CLEAN}.aux'), begin_document(new)
+    tex.start('TCpaged')
+    (tex.d / 'TCpaged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage\\null\\clearpage {new[body.end(1):]}', errors='surrogateescape')
+    tex.run('TCpaged', draft=True)
+    paged = labels(tex.d / 'TCpaged.aux')
     return {k: v for k, v in good.items() if not v.isdecimal() or paged.get(k) != str(int(v) + 2)}
 
 
@@ -215,7 +221,7 @@ class Numbers:
     a number is another one, and not before, since it takes a run."""
 
     def __init__(self, tex: Tex, new: str) -> None:
-        self.tex, self.new, self.kept, self.asked = tex, new, labels(tex.d / 'clean.aux'), False
+        self.tex, self.new, self.kept, self.asked = tex, new, labels(tex.d / f'{CLEAN}.aux'), False
 
     def wrong(self, now: dict[str, str], right: dict[str, str] | None = None) -> list[str]:
         """The labels that have another number now than they had in the clean version, or in `right`."""
@@ -244,9 +250,9 @@ def undefined(tex: Tex, asked: str) -> frozenset[str]:
     """The answer to question(), in one run."""
     if not asked:
         return frozenset()
-    (tex.d / 'probe.tex').write_text(asked, errors='surrogateescape')
-    tex.run('probe', draft=True)
-    first, _, second = (tex.d / 'probe.log').read_text(errors='replace').partition('TCINSIDE')
+    (tex.d / 'TCprobe.tex').write_text(asked, errors='surrogateescape')
+    tex.run('TCprobe', draft=True)
+    first, _, second = (tex.d / 'TCprobe.log').read_text(errors='replace').partition('TCINSIDE')
     found, there = (set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', part)) for part in (first, second))
     found &= there if CONTROL in there else found
     return frozenset(found - {CONTROL}) if CONTROL in found else frozenset()

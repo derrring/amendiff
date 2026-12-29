@@ -17,7 +17,7 @@ from test_laws import damaged, survives
 
 
 def one(folder: str) -> tuple[str, int, list[str]]:
-    new = (Path(folder) / 'new.tex').read_text(errors='surrogateescape')
+    new = (Path(folder) / 'TCnew.tex').read_text(errors='surrogateescape')
     pairs, failures = 0, []
     for k, broken in enumerate(damaged(new, random.Random(1))):
         for old, now in ((new, broken), (broken, new)):
@@ -32,7 +32,7 @@ def one(folder: str) -> tuple[str, int, list[str]]:
 
 if __name__ == '__main__':
     work = HERE.parent / 'data' / 'w'
-    folders = sorted(str(p.parent) for p in work.rglob('new.tex') if (p.parent / 'old.tex').exists() and (not sys.argv[1:] or any(x in p.parts for x in sys.argv[1:])))
+    folders = sorted(str(p.parent) for p in work.rglob('TCnew.tex') if (p.parent / 'TCold.tex').exists() and (not sys.argv[1:] or any(x in p.parts for x in sys.argv[1:])))
     with ProcessPoolExecutor(6) as pool:
         results = list(pool.map(one, folders))
     for folder, _, failures in results:

@@ -78,17 +78,48 @@ you compile it yourself.
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
 worked on.
 
+## What it does
+
+```text
+      old version        new version
+           │                  │
+           ▼                  ▼
+  1    compile it         compile it         both at the same time, until the numbers stay
+           └────────┬─────────┘
+                    ▼
+  2     compare the two sources              without TeX
+                    │
+                    ▼
+  3     compile the new version  ◄──────┐    beside it: a run for the page of each change,
+        with the marks in it            │    and one of each version for changed pictures
+                    │                   │
+                    ▼                   │
+  4     does it compile, with the       │
+        numbers of the new version? ─no─┘    the mark at fault gets simpler, or is taken out
+                    │ yes
+                    ▼
+  5     read the pages, compile once         what no mark shows is in the list, and what
+        more with the list of changes        looks wrong is told
+                    │
+                    ▼
+      marked.pdf   marked.tex   changes.md
+```
+
+Eight papers took 14 to 36 runs of TeX each. Up to four of them go at the same time: in a paper with 14 runs, 7 waited for
+each other, and it took 19 seconds (2026-12-30).
+
 ## Known limits
 
 Wrong without a message, or with one under *to check by eye*:
 
 - **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
-- **A number that is read from a file of data** changes in the PDF without a message, since only words are compared there.
 - **The bibliography of `biblatex` is not marked** when each chapter has one of its own (`refsection`), or with the option
   `defernumbers`: a message names the entries that are new, gone or changed. A deleted citation of an entry that is gone prints
   its key there.
 - **A change in the preamble** other than the title, the authors and the date has no mark. Its lines are in `changes.md`, and a
-  message gives the words that print differently for it, but not the symbols. A change in a package of your own is not listed.
+  message gives the words that print differently for it, but not the symbols.
+- **What the document reads that is no text**, as a package of your own or a file of data, is not compared: a message names the
+  files that changed.
 - An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
   `\crefalias`, after which references print "Section A" for "Appendix A".
 - In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of

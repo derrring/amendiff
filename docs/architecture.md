@@ -60,8 +60,13 @@ is tested without TeX.
 
 The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as
 pictures and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means
-what it means when the author compiles it, and writes to the work folder only (`-output-directory`). A run of the
-marked file is given three times the seconds that the new version took by itself, and 90 at least.
+what it means when the author compiles it, and writes to the work folder only (`-output-directory`). TeX looks there first,
+so every file of ours begins with `TC`: with a picture named `clean` a document read our own page. The results get their plain
+names when all is done. A run of the marked file is given three times the seconds that the new version took by itself, and 90 at
+least.
+
+TeX writes down which files it read (`Tex.inputs()`). One that both versions read under the same name, with another content, and
+that is not in its place in the source, is named in a message, whatever it is and whichever package reads it.
 
 `python3 -m amentex` ends with status 0 when the marked file compiled, 1 when an error is left in it, and 2 when the
 input could not be worked on: a file that is missing or has no `\begin{document}`, a new version that does not compile
@@ -123,7 +128,7 @@ version has, or a file that a document writes for itself, was taken from the oth
 versions are lent the files of the new one: one with no chapters beside its main file, which may have been put away alone, and one
 at which TeX stops without them, such as a revision in git without a style that git does not follow. A message names what TeX took,
 but for pictures; a `.bib` file, which BibTeX takes, is not named. Pictures that
-only the old version has are copied to `gone/` in the work folder, since an old table that is printed again can hold them.
+only the old version has are copied to `TCgone/` in the work folder, since an old table that is printed again can hold them.
 
 **The bibliography** that BibTeX writes is one more file that TeX reads, so it is put in the place of `\bibliography` as a
 chapter is, with the same check. If one version cannot have it there, it stays out of both, and a message names the entries that

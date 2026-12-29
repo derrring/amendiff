@@ -25,9 +25,8 @@ from typing import NamedTuple
 
 from .engine import FULL, WHOLE, Edit, Piece, definitions, render
 from .reader import end_document
-from .tex import Error, Numbers, Tex, labels, overfull, steady
+from .tex import CLEAN, MARKED, Error, Numbers, Tex, labels, overfull, steady
 
-JOB = 'marked'
 ROUNDS = 60
 Step = tuple[str, int, str]  # of the log: the file or the kind of step, a line or a count, and a message
 
@@ -54,7 +53,7 @@ def blame(marks: list[Edit], error: Error, text: str = '', near: bool = True) ->
 
 def too_wide(d: Path, new: str, marks: list[Edit]) -> list[Edit]:
     """The displayed formulas that the parts put into them make wider than the line, when they are not so without marks."""
-    clean, marked = overfull(d / 'clean.log'), overfull(d / 'marked.log')
+    clean, marked = overfull(d / f'{CLEAN}.log'), overfull(d / f'{MARKED}.log')
 
     def most(table: list[tuple[int, int, float]], a: int, b: int) -> float:
         return max((x for p, q, x in table if p <= b and q >= a), default=0)
@@ -115,19 +114,19 @@ class Repair:
         """Writes the marked file and compiles it, from the auxiliary files of the clean version, and once more when it wrote
         other contents than these, as with a mark in a heading. With a position in the new source: compiles it once and up to
         there, and looks for errors only. last: when it has no fault, no other trial follows, so it writes the PDF."""
-        self.tex.start(JOB)
+        self.tex.start(MARKED)
         end = [] if cut is None else [Edit('end', [Piece(cut, ('\n\\csname @@end\\endcsname\n',))], 0)]
         last_page = [Edit('end', [Piece(end_document(self.new), ('\\TClist\n',))], 0)] if self.more and not end else []
         self.written = render(self.new, [*self.marks, *end, *last_page], self.extra, places=True)
-        (self.d / f'{JOB}.tex').write_text(self.written, errors='surrogateescape')
+        (self.d / f'{MARKED}.tex').write_text(self.written, errors='surrogateescape')
         for run in (1, 2)[:2 - len(end)]:
-            if found := self.tex.run(JOB, draft=not last, halt=True, synctex=last):
+            if found := self.tex.run(MARKED, draft=not last, halt=True, synctex=last):
                 f, line, message, _ = found[0]
-                return Fault(found[0], message, line, self.place(line) if line and f.endswith(f'{JOB}.tex') else None, run == 1)
+                return Fault(found[0], message, line, self.place(line) if line and f.endswith(f'{MARKED}.tex') else None, run == 1)
             self.runs = run
-            if not end and steady(self.tex.carried('clean'), self.tex.carried(JOB), marked=True):
+            if not end and steady(self.tex.carried(CLEAN), self.tex.carried(MARKED), marked=True):
                 break
-        bad = [] if end else [(self.new.find(f'\\label{{{k}}}'), k) for k in self.numbers.wrong(labels(self.d / f'{JOB}.aux'))]
+        bad = [] if end else [(self.new.find(f'\\label{{{k}}}'), k) for k in self.numbers.wrong(labels(self.d / f'{MARKED}.aux'))]
         if not bad:
             return None
         spot, label = min(bad)
@@ -169,13 +168,13 @@ class Repair:
 
     def printing(self) -> str:
         """The entry of biblatex that the last run was printing when it stopped."""
-        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', (self.d / f'{JOB}.log').read_text(errors='replace'))
+        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', (self.d / f'{MARKED}.log').read_text(errors='replace'))
         return seen[-1] if seen else ''
 
     def at_errors(self) -> list[Edit]:
         """The edits around the errors of a run to the end of the file that fault() wrote."""
-        self.tex.start(JOB)
-        errors = [x for x in self.tex.run(JOB, draft=True) if x[0].endswith(f'{JOB}.tex')]
+        self.tex.start(MARKED)
+        errors = [x for x in self.tex.run(MARKED, draft=True) if x[0].endswith(f'{MARKED}.tex')]
         return list({id(e): e for x in errors if (e := blame(self.marks, x, self.written, near=False))}.values())
 
     def live(self) -> list[Edit]:

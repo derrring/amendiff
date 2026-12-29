@@ -8,14 +8,8 @@ case occurs, counted on documents, before it is built.
 
 ## Before CTAN
 
-1. **A file of data that changed is named.** A number that is read from a file, as from a `.csv` table, changes in the PDF
-   without a word: the check compares words, since numbers move for many reasons. TeX says which files it read, so one that
-   differs between the versions can be named, whatever package reads it. The second list of `multibib` is one of these files.
-2. **No document is refused that compiles by itself.** Two are today: one with a picture named as a work file of ours is
-   (`clean.pdf`, `marked.pdf`), and one with `\input{gen}` of a `gen.tex` that `filecontents` writes. The message says that the
-   new version does not compile (both tried on 2026-12-30).
-3. **Two trials, once each**: all tests on Windows, and slides and lecture notes of our own.
-4. **CTAN**, with what it asks for and no more.
+1. **Two trials, once each**: all tests on Windows, and slides and lecture notes of our own.
+2. **CTAN**, with what it asks for and no more.
 
 What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
 the old form.

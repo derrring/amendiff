@@ -47,7 +47,18 @@ from .reader import (
     without_comments,
 )
 from .ruler import drawn, places, rulers, stayed
-from .tex import Error, Numbers, Tex, count, labels, pages
+from .tex import (
+    BEFORE,
+    CLEAN,
+    MARKED,
+    NUMBERED,
+    Error,
+    Numbers,
+    Tex,
+    count,
+    labels,
+    pages,
+)
 
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -105,9 +116,9 @@ class Quotes:
         self.new_text = new_text
         self.known: dict[str, dict[str, str]] = {}
         self.names: dict[str, Names] = {}
-        for kind, job in (('del', 'before'), ('add', 'clean')):
+        for kind, job in (('del', BEFORE), ('add', CLEAN)):
             aux = (d / f'{job}.aux').read_text(errors='replace') if (d / f'{job}.aux').exists() else ''
-            self.names[kind] = Names(aux, '', (d / 'before.tex').read_text(errors='replace') if kind == 'del' else new_text)
+            self.names[kind] = Names(aux, '', (d / f'{BEFORE}.tex').read_text(errors='replace') if kind == 'del' else new_text)
             bbl = (d / f'{job}.bbl').read_text(errors='replace') if (d / f'{job}.bbl').exists() else ''
             self.known[kind] = self.names[kind].known | {f'b:{k}': f'{{{v}}}' for k, v in (cited(d, job, new_text) or biblatex.labels(bbl)).items()}
         self.titles = dict(re.findall(r'\\newtheorem\*?\s*\{(\w+)\}\s*(?:\[\w*\]\s*)?\{([^{}\\]*)\}', new_text))
@@ -318,11 +329,11 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
     its title and its LaTeX, one line for the end of the marked file."""
     new, begin = read(new_text)
     starts = [new[b[0]].start for b in blocks(new)]
-    tables = {job: pages(d, job) for job in ('numbered', 'marked')}
+    tables = {job: pages(d, job) for job in (NUMBERED, MARKED)}
     order = {job: sorted(table) for job, table in tables.items()}
     front = next((a.start for a in new if a.key == '\\maketitle'), begin)  # the title block ends here
     numbered = own_lines(new_text, [e.at for e in marks])
-    parts = headings(new, new_text, (d / 'clean.aux').read_text(errors='replace'))
+    parts = headings(new, new_text, (d / f'{CLEAN}.aux').read_text(errors='replace'))
     quotes = Quotes(d, new_text)
 
     number_of = {id(e): n for n, e in enumerate(marks)}
@@ -358,8 +369,8 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
             first = b + new_text.count('\n', p, at) if p <= at else a - new_text.count('\n', at, p)
         k = bisect_left([p for p, _ in parts], at) - 1
         front_page = 'title' if at < front else ''
-        in_new = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
-        in_marked = page('marked', first, at < front) if first else in_new  # without any mark the pages are the same
+        in_new = page(NUMBERED, numbered.count('\n', 0, at) + 1, at < front)
+        in_marked = page(MARKED, first, at < front) if first else in_new  # without any mark the pages are the same
         return Place(in_new and f'p. {in_new}' or front_page, in_marked, front_page, parts[k][1] if k >= 0 else '', line(at))
 
     def line(at: int) -> str:
@@ -539,18 +550,18 @@ def look(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour) -> list
 def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool, colours: tuple[Colour, Colour], in_list: bool = False) -> list[str]:
     """What the two versions print differently although no mark and no entry of the list says so. in_list: the
     references of biblatex are marked."""
-    bbl = [f.read_text(errors='replace') if (f := d / f'{x}.bbl').exists() else '' for x in ('before', 'clean')]
+    bbl = [f.read_text(errors='replace') if (f := d / f'{x}.bbl').exists() else '' for x in (BEFORE, CLEAN)]
     written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
     first, second = (references(s if here else b) for s, b, here in zip((old, new), bbl, written))
     out = []
     if any(bbl) and not written[1] and first != second and not in_list:
         kinds = (('new', [k for k in second if k not in first]), ('gone', [k for k in first if k not in second]), ('changed', [k for k in second if first.get(k, second[k]) != second[k]]))
         out.append('the references are not marked: ' + '; '.join(f'{len(keys)} {kind} ({", ".join(keys[:8])}{" ..." if len(keys) > 8 else ""})' for kind, keys in kinds if keys))
-    if not (d / 'before.pdf').exists():
+    if not (d / f'{BEFORE}.pdf').exists():
         return [*out, 'the pages of the two versions are not compared, since the old one gave no PDF']
     # The list has \\begin{thm}, and the page has the title that both versions give to it.
     titles = set.intersection(*(set(re.findall(r'\\newtheorem\*?\s*\{[^{}]*\}\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}', s)) for s in (old, new)))
-    gone, come = silent(pdf.read(d / 'before.pdf'), clean, marked, [old, new, *bbl], [*listed, *bbl, *titles], colours)
+    gone, come = silent(pdf.read(d / f'{BEFORE}.pdf'), clean, marked, [old, new, *bbl], [*listed, *bbl, *titles], colours)
     return out + [f'words that only the PDF of the {which} version prints, and that are neither marked nor listed: {said(words)}'
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 
@@ -577,18 +588,18 @@ def number(tex: Tex, new: str, marks: list[Edit], extra: str = '', found: Sequen
     if tries:
         begin, end = begin_document(text).start(1), list_end(text, end_document(text))
         # A file, so that no line has another number. The marks let TeX stretch the lines more; the pages here have none.
-        (tex.d / 'numbered-marks.tex').write_text(f'\\AtBeginDocument{{\\edef\\TCstretch{{\\the\\emergencystretch}}}}{definitions(extra)}\\AtBeginDocument{{\\emergencystretch\\TCstretch}}\n', errors='surrogateescape')
+        (tex.d / f'{NUMBERED}-marks.tex').write_text(f'\\AtBeginDocument{{\\edef\\TCstretch{{\\the\\emergencystretch}}}}{definitions(extra)}\\AtBeginDocument{{\\emergencystretch\\TCstretch}}\n', errors='surrogateescape')
         first = text.count('\n', 0, end) + 3
         tail = ''.join(f'\\setbox0\\vbox{{\\small\\raggedright\\noindent {line}\\par}}\\TCendtry\n' for _, _, line in tries)
-        tex.start('numbered')
-        (tex.d / 'numbered.tex').write_text(f'{text[:begin]}\\input{{"{tex.d.as_posix()}/numbered-marks"}}{text[begin:end]}\n{TRY}\n{tail}\\typeout{{TCTRIED}}\n{text[end:]}', errors='surrogateescape')
-        wrong = {e[1] - first for e in tex.run('numbered', synctex=True) if e[0].endswith('numbered.tex')}
-        if '\nTCTRIED\n' in (tex.d / 'numbered.log').read_text(errors='replace') and (tex.d / 'numbered.synctex.gz').exists():
+        tex.start(NUMBERED)
+        (tex.d / f'{NUMBERED}.tex').write_text(f'{text[:begin]}\\input{{"{tex.d.as_posix()}/{NUMBERED}-marks"}}{text[begin:end]}\n{TRY}\n{tail}\\typeout{{TCTRIED}}\n{text[end:]}', errors='surrogateescape')
+        wrong = {e[1] - first for e in tex.run(NUMBERED, synctex=True) if e[0].endswith(f'{NUMBERED}.tex')}
+        if '\nTCTRIED\n' in (tex.d / f'{NUMBERED}.log').read_text(errors='replace') and (tex.d / f'{NUMBERED}.synctex.gz').exists():
             fails = {(item, level) for k, (item, level, _) in enumerate(tries) if k in wrong}
             return {item: 2 if (item, 1) in fails else 1 for item, level in fails if level == 0}
-    tex.start('numbered')
-    (tex.d / 'numbered.tex').write_text(text, errors='surrogateescape')
-    tex.run('numbered', synctex=True)
+    tex.start(NUMBERED)
+    (tex.d / f'{NUMBERED}.tex').write_text(text, errors='surrogateescape')
+    tex.run(NUMBERED, synctex=True)
     return {}
 
 
@@ -596,17 +607,17 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     """The last runs: the marked file, unless the repair left it ready, after so many runs of it, and with the list at its end if it is wanted.
     The errors that are left, what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
-    marked = (d / 'marked.tex').read_text(errors='surrogateescape')
-    if found := [] if runs else tex.run('marked', synctex=True):
+    marked = (d / f'{MARKED}.tex').read_text(errors='surrogateescape')
+    if found := [] if runs else tex.run(MARKED, synctex=True):
         return found, [], []
     measured, marked = marked, marked.replace('\\TClist\n', '')  # it is for the run that was measured only
-    before = labels(d / 'marked.aux')
-    log = (d / 'marked.log').read_text(errors='replace')
-    length = shipped = count(d / 'marked.log')
+    before = labels(d / f'{MARKED}.aux')
+    log = (d / f'{MARKED}.log').read_text(errors='replace')
+    length = shipped = count(d / f'{MARKED}.log')
     if m := re.search(r'(?m)^TCLIST (\d+)', log):  # what a class prints behind the last page, as the notes of REVTeX, will come behind the list
         length = int(m[1]) - 1
     try:
-        clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
+        clean, now_marked = pdf.read(d / f'{CLEAN}.pdf'), pdf.read(d / f'{MARKED}.pdf')
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
         faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours, any(e.entry for e in marks)), look(clean, now_marked, colours[1])
@@ -614,37 +625,37 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         now_marked, faults, pages_wrong = [], [], [f'the pages are not checked: {e}']
     # A document that prints four pages on one sheet, or throws one away, has other pages than it counts.
     counts = f'\nTCEND {shipped}\n' in log
-    numbered = {n: x for n, x in rulers(d / 'marked.synctex.gz', now_marked).items() if n <= length} if counts else {}
+    numbered = {n: x for n, x in rulers(d / f'{MARKED}.synctex.gz', now_marked).items() if n <= length} if counts else {}
     listed, source, pictures = entries(new, marks, missing, d, flat, places(log, numbered) if counts else {})
     if head := in_preamble(old, new, deletions):
         source.insert(0, Entry(NOWHERE._replace(page='preamble', title='preamble'), head))
     plain = marked
     if listed:  # the numbers need no other run, and the marked file has them for whoever compiles it again
         marked = marked.replace(MARKS, MARKS + drawn(numbered), 1)
-    faults += without_number(d / 'marked.log')
+    faults += without_number(d / f'{MARKED}.log')
     end = list_end(marked, len(marked.rsplit('\\end{document}', new[end_document(new):].count('\\end{document}'))[0]))  # the marked file has as many behind it
     # What does not compile in the list costs the entry it stands in, and all of them only when that does not help.
     level, first = Counter[int](), marked[:end].count('\n') + 1
     for trial in range(TRIALS):
         tail = write_list(listed, source, d / 'changes.md', with_source, level, pictures, plainly)
         tail = tail if with_list else ''
-        (d / 'marked.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
-        found, now = tex.run('marked'), labels(d / 'marked.aux')
+        (d / f'{MARKED}.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape')
+        found, now = tex.run(MARKED), labels(d / f'{MARKED}.aux')
         if not found and not numbers.wrong(now, before):
-            if runs == 1 and listed and not stayed(log, (d / 'marked.log').read_text(errors='replace'), length):
+            if runs == 1 and listed and not stayed(log, (d / f'{MARKED}.log').read_text(errors='replace'), length):
                 # The first run read the pages of the clean version, and a longer number moved a line: it is measured again.
-                (d / 'marked.tex').write_text(measured, errors='surrogateescape')
+                (d / f'{MARKED}.tex').write_text(measured, errors='surrogateescape')
                 return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, plainly)
             if pictures and '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
-                found = tex.run('marked')
+                found = tex.run(MARKED)
             if out := len(pictures) - tail.count('\\TCbeside'):
                 pages_wrong.append(f'{out} of the {len(pictures)} pictures that changed or were deleted do not compile at the end of marked.pdf')
-            return found, faults, pages_wrong + ['the list of changes is not in marked.pdf'] * (tail != '' and count(d / 'marked.log') <= length)
+            return found, faults, pages_wrong + ['the list of changes is not in marked.pdf'] * (tail != '' and count(d / f'{MARKED}.log') <= length)
         lines = range(3, tail.count('\n') - 1)
         failed = {n for e in found if (n := e[1] - first) in lines and level[n] < 2}
         if all(level[n] > 1 for n in lines):
             break
         level.update(failed if failed and trial < TRIALS - 2 else dict.fromkeys(lines, 2))
     # The list stays a file of its own when it does not compile here.
-    (d / 'marked.tex').write_text(plain, errors='surrogateescape')
-    return tex.run('marked'), faults, pages_wrong + ['the list of changes is not in marked.pdf, where it does not compile'] * (tail != '')
+    (d / f'{MARKED}.tex').write_text(plain, errors='surrogateescape')
+    return tex.run(MARKED), faults, pages_wrong + ['the list of changes is not in marked.pdf, where it does not compile'] * (tail != '')
