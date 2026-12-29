@@ -518,8 +518,12 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     marked = (d / 'marked.tex').read_text(errors='surrogateescape')
     if found := [] if ready else tex.run('marked', synctex=True):
         return found, [], []
+    marked = marked.replace('\\TClist\n', '')  # it is for the run that was measured only
     before = labels(d / 'marked.aux')
-    length = count(d / 'marked.log')
+    log = (d / 'marked.log').read_text(errors='replace')
+    length = shipped = count(d / 'marked.log')
+    if m := re.search(r'(?m)^TCLIST (\d+)', log):  # what a class prints behind the last page, as the notes of REVTeX, will come behind the list
+        length = int(m[1]) - 1
     try:
         clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
@@ -527,10 +531,13 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours), look(clean, now_marked, colours[1])
     except ValueError as e:
         now_marked, faults, pages_wrong = [], [], [f'the pages are not checked: {e}']
-    numbered = rulers(d / 'marked.synctex.gz', now_marked)
-    listed, source, pictures = entries(new, marks, missing, d, flat, places((d / 'marked.log').read_text(errors='replace'), numbered))
+    # A document that prints four pages on one sheet, or throws one away, has other pages than it counts.
+    counts = f'\nTCEND {shipped}\n' in log
+    numbered = {n: x for n, x in rulers(d / 'marked.synctex.gz', now_marked).items() if n <= length} if counts else {}
+    listed, source, pictures = entries(new, marks, missing, d, flat, places(log, numbered) if counts else {})
     if head := in_preamble(old, new, deletions):
         source.insert(0, Entry(NOWHERE._replace(page='preamble', title='preamble'), head))
+    plain = marked
     if listed:  # the numbers need no other run, and the marked file has them for whoever compiles it again
         marked = marked.replace(MARKS, MARKS + drawn(numbered), 1)
     faults += without_number(d / 'marked.log')
@@ -556,5 +563,5 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
             break
         level.update(failed if failed and trial < TRIALS - 2 else dict.fromkeys(lines, 2))
     # The list stays a file of its own when it does not compile here.
-    (d / 'marked.tex').write_text(marked, errors='surrogateescape')
+    (d / 'marked.tex').write_text(plain, errors='surrogateescape')
     return tex.run('marked'), faults, pages_wrong + ['the list of changes is not in marked.pdf, where it does not compile'] * (tail != '')

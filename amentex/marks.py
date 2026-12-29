@@ -43,8 +43,9 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@fit}{\ifdim\wd\z@>\linewidth\setbox\z@\hbox{\resizebox{\linewidth}{!}{\box\z@}}\fi}
 \ifdefined\pdfsavepos\else\let\pdfsavepos\savepos\let\pdflastxpos\lastxpos\let\pdflastypos\lastypos\fi
 \ifdefined\pdfpageheight\else\let\pdfpageheight\pageheight\fi
+\def\TClist{\clearpage\thispagestyle{empty}\write\m@ne{TCLIST \the\TC@sheet}}
 \def\TC@onpage#1{\put(\strip@pt\dimexpr-\hoffset\relax,\strip@pt\voffset){#1}}
-\newcount\TC@sheet\ifdefined\AddToHook\AddToHook{shipout/before}{\global\advance\TC@sheet\@ne}\fi
+\newcount\TC@sheet\ifdefined\AddToHook\AddToHook{shipout/before}{\global\advance\TC@sheet\@ne}\AddToHook{enddocument/afterlastpage}{\immediate\write\m@ne{TCEND \the\TC@sheet}}\fi
 \protected\def\TCat#1{\ifvmode\TC@at{#1}{+131072}\else\TC@at{#1}{}\fi}
 \newcommand{\TC@at}[2]{\pdfsavepos\write\m@ne{TCAT #1 \the\TC@sheet\space\the\pdflastxpos\space\the\numexpr\pdfpageheight-\pdflastypos#2\relax}}
 \newcommand{\TC@here}[1]{\ifx\relax#1\relax\else\TCat{#1}\fi}
@@ -74,7 +75,7 @@ MARKS = r'''\makeatletter
 \protected\def\TCdelbox#1#{\TC@delbox{#1}}
 \newcommand{\TC@addbox}[2]{\TC@blank{#2}\ifvmode\leavevmode\fi\TC@here{#1}\ifmmode\TC@boxed{tcadd}\TC@wavy{\TC@math{#2}}\else\TC@boxed{tcadd}\TC@wavy{#2}\fi}
 \newcommand{\TC@delbox}[2]{\TC@blank{#2}\ifvmode\leavevmode\fi\TC@here{#1}\TC@hold\ifmmode\TC@boxed{tcdel}\TC@struck{\TC@math{#2}}\else\TC@boxed{tcdel}\TC@struck{#2}\fi\TC@counts}
-\protected\def\TCcell#1#{\TC@here{#1}\TC@cell}
+\protected\def\TCcell#1#{\ifvmode\leavevmode\fi\TC@here{#1}\TC@cell}
 \newcommand{\TC@cell}[2]{\ifmmode\TC@over{\TCdelbox{\TC@math{#1}}}{\TCaddbox{\TC@math{#2}}}\else\TCswap{\TCdelbox{#1} }{\TCaddbox{#2}}\fi}
 \protected\long\def\TCswap#1#2{\ifhmode\ifinner\TC@over{#1}{#2}\else#1#2\fi\else#1#2\fi}
 \newcommand{\TC@over}[2]{\setbox\z@\hbox{#2}\setbox\tw@\hbox{\scriptsize#1\unskip}\@tempdima\wd\ifdim\wd\tw@>\wd\z@\tw@\else\z@\fi

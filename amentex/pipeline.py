@@ -313,7 +313,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
     r.tell(f'compiling the new version with {len(r.marks)} marks')
-    fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed, r.tell)
+    fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed, r.tell, r.with_list)
     for e in r.marks:
         e.at_end = r.with_list
     drawn = [e for e in r.marks if e.kind == 'picture' and e.at_end]

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .engine import FULL, WHOLE, Edit, Piece, definitions, render
+from .reader import end_document
 from .tex import Error, Tex, labels, overfull
 
 JOB = 'marked'
@@ -79,10 +80,11 @@ class Fault(NamedTuple):
 class Repair:
     """The repair of one marked file in the folder of `tex`. run() leaves marked.tex as the levels of the edits say."""
 
-    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str, good: dict[str, str], tell: Callable[[str], None] = lambda what: None) -> None:
+    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str, good: dict[str, str], tell: Callable[[str], None] = lambda what: None, more: bool = False) -> None:
         self.tex, self.d, self.new, self.marks, self.extra, self.good = tex, tex.d, new, marks, extra, good
         self.rounds = 0
         self.tell = tell
+        self.more = more  # a list will follow on a page of its own, so the text ends here as it will then
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
         self.last: Fault | None = None
@@ -113,7 +115,8 @@ class Repair:
         trial follows, so the second run writes the PDF."""
         self.tex.start(JOB)
         end = [] if cut is None else [Edit('end', [Piece(cut, ('\n\\csname @@end\\endcsname\n',))], 0)]
-        self.written = render(self.new, [*self.marks, *end], self.extra, places=True)
+        last_page = [Edit('end', [Piece(end_document(self.new), ('\\TClist\n',))], 0)] if self.more and not end else []
+        self.written = render(self.new, [*self.marks, *end, *last_page], self.extra, places=True)
         (self.d / f'{JOB}.tex').write_text(self.written, errors='surrogateescape')
         for run in (1, 2)[:2 - len(end)]:
             full = last and run == 2

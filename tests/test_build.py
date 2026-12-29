@@ -253,13 +253,80 @@ class Build(unittest.TestCase):
         self.assertIn('l.2:firstsecond', told)
 
     def test_a_document_with_line_numbers_of_its_own_gets_no_others(self) -> None:
-        page = '\\documentclass{article}\n\\usepackage{lineno}\\linenumbers\n\\begin{document}\n\\section{One}\n%s\n\nThe %s end.\n\\end{document}\n'
+        # With a number at each fifth line only, both stood on each other (review of 2026-12-29).
+        page = '\\documentclass{article}\n\\usepackage{lineno}\\linenumbers%s\n\\begin{document}\n\\section{One}\n%s\n\nThe %s end.\n\\end{document}\n'
         words = 'Plain words of a long line that stays as it is. ' * 30
+        for how in ('', '\\modulolinenumbers[5]', '\\setlength\\linenumbersep{40pt}\\modulolinenumbers[2]'):
+            with self.subTest(how), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), page % (how, words, 'old'), page % (how, words, 'new'))
+                pages = pdf.read(r.tex.d / 'marked.pdf')
+                self.assertEqual((r.errors, r.pages, numbers(pages[0])), ([], [], []))
+                self.assertIn('p.1,Section1:oldnew', ''.join(g.text for g in pages[-1].glyphs))
+
+    def test_a_page_without_room_has_no_numbers(self) -> None:
+        # They were printed over a note in the margin, and off the paper (review of 2026-12-29).
+        note = '\\documentclass{article}\n%s\n\\begin{document}\nWords.\\newpage\n\\reversemarginpar\\marginpar{A note with some words in it.}Some %s words.\n\\end{document}\n'
+        narrow = '\\setlength\\oddsidemargin{-70pt}'
+        for set_up, counts in (('', [1, 0]), (narrow, [0, 0])):
+            with self.subTest(set_up), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), note % (set_up, 'old'), note % (set_up, 'new'))
+                pages = pdf.read(r.tex.d / 'marked.pdf')
+                self.assertEqual((r.errors, [len(numbers(p)) for p in pages]), ([], [*counts, 0]))
+                self.assertIn('p.2:oldnew', ''.join(g.text for g in pages[-1].glyphs))
+
+    def test_the_line_of_a_change_in_two_columns(self) -> None:
+        # What goes over both columns had a line of the right one, and the last page, which some classes balance when no list
+        # follows, had the numbers of another layout. What a class prints at the very end comes behind the list (review of 2026-12-29).
+        fill = 'Plain words of a long line that stays as it is. ' * 60
+        page = ('\\documentclass[twocolumn]{article}\n\\usepackage{flushend}\n\\AtEndDocument{\\par A note that the class prints.}\n\\begin{document}\n'
+                f'\\begin{{table*}}\\centering\\begin{{tabular}}{{l@{{\\hspace{{8cm}}}}l}}Row one & 1\\\\ Row two & 2\\\\ Row three & %s\\end{{tabular}}\\end{{table*}}\n{fill}\n\n{fill}\n\n{fill}\n\nThe %s end.\n\\end{{document}}\n')
         with tempfile.TemporaryDirectory() as t:
-            r = marked(Path(t), page % (words, 'old'), page % (words, 'new'))
+            r = marked(Path(t), page % ('3', 'old'), page % ('4', 'new'))
             pages = pdf.read(r.tex.d / 'marked.pdf')
-        self.assertEqual((r.errors, r.pages, numbers(pages[0])), ([], [], []))
-        self.assertIn('p.1,Section1:oldnew', ''.join(g.text for g in pages[-1].glyphs))
+        self.assertEqual((r.errors, r.pages), ([], []))
+        listed = ''.join(g.text for p in pages for g in p.glyphs if g.colour != (.55,)).partition('Changes')[2]
+        for word, colour in (('4', (.15, .38, .64)), ('new', (.15, .38, .64))):
+            here = [(n, g) for n, p in enumerate(pages, 1) for g in p.glyphs if g.text == word[0] and len(g.colour) == 3 and all(abs(a - b) < .02 for a, b in zip(g.colour, colour))]
+            n, at = here[0]
+            line = min((x for x in numbers(pages[n - 1]) if (x[1] > pages[n - 1].box[2] / 2) == (word == 'new' and at.x > pages[n - 1].box[2] / 2)), key=lambda x: abs(x[2] - at.y))[0]
+            self.assertRegex(listed, rf'p\.{n},l\.{line}:[^p]*{word}')
+        self.assertIn('Anotethattheclassprints.', listed)
+
+    def test_a_table_that_runs_out_of_the_left_column(self) -> None:
+        # The lines beside it in the right column had the numbers of its rows (review of 2026-12-29).
+        rows = '\\\\ '.join(f'Row {n} & words of a row & more of these words & x' for n in range(9))
+        page = f'\\documentclass[twocolumn]{{article}}\n\\begin{{document}}\n\\noindent\\begin{{tabular}}{{llll}}{rows}\\end{{tabular}}\\newpage\n%s\n\\end{{document}}\n'
+        texts = ['\n\n'.join(f'Few plain words here {word}{n}.' for n in 'abcd') for word in ('old', 'new')]
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % texts[0], page % texts[1])
+            listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs)
+        self.assertEqual(re.findall(r'l\.(\d+):old', listed), ['10', '11', '12', '13'])
+
+    def test_a_class_that_prints_at_the_end(self) -> None:
+        # The run that is measured has a page more then. Its head was taken for words that only the marked file prints, and the
+        # page stayed when there was no list (review of 2026-12-29).
+        page = '\\documentclass{amsart}\n\\begin{document}\n\\title{A title}\\author{Anna Bel}\\address{Some Street, Town}\\maketitle\nThe %s end.\n\\end{document}\n'
+        for old, count in (('old', 2), ('new', 1)):
+            with self.subTest(old), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), page % old, page % 'new')
+                self.assertEqual((r.errors, r.faults, r.pages, len(pdf.read(r.tex.d / 'marked.pdf'))), ([], [], [], count))
+
+    def test_a_page_that_is_thrown_away(self) -> None:
+        # TeX counts it, and the PDF does not have it: the list named the page after the right one (review of 2026-12-29).
+        page = '\\documentclass{article}\n\\AddToHook{shipout/before}{\\ifnum\\value{page}=1 \\DiscardShipoutBox\\fi}\n\\begin{document}\nOne.\\newpage Two.\\newpage\nThe %s end.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % 'old', page % 'new')
+            pages = pdf.read(r.tex.d / 'marked.pdf')
+        self.assertEqual((r.errors, [len(numbers(p)) for p in pages]), ([], [0, 0, 0]))
+        self.assertIn('p.2:oldnew', ''.join(g.text for g in pages[-1].glyphs))
+
+    def test_a_cell_that_is_a_paragraph_stays_in_its_row(self) -> None:
+        # The place of the mark came before the paragraph, which then began a line lower (review of 2026-12-29).
+        page = '\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{lp{5cm}}\nRow one & Words\\\\\nRow two & %s\\\\\n\\end{tabular}\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % 'alpha', page % 'beta')
+            glyphs = pdf.read(r.tex.d / 'marked.pdf')[0].glyphs
+        self.assertEqual(len({round(g.y) for g in glyphs if g.text in ('R', 'b', 'p') and g.colour != (.55,)}), 2)
 
     def test_a_paragraph_that_begins_a_page_has_that_page(self) -> None:
         # TeX makes the head of a page while it reads the paragraph after it, whose lines had the page of this head (2026-12-29).
@@ -999,7 +1066,7 @@ class Build(unittest.TestCase):
             old = f'{preamble}\n\\begin{{document}}\n{begin}{text}。\n{end}\\end{{document}}\n'
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), old, old.replace('を保つ', 'を保つ' + 'その方法はこれまでの研究では必要であった手直しを全く必要としない' * 2))
-                self.assertEqual(r.errors, [])
+                self.assertEqual((r.errors, [x for x in r.pages if 'list' in x]), ([], []))  # it stands before \end{CJK}
                 self.assertEqual(overfull(r.tex.d / 'marked.log'), [])
                 self.assertEqual((r.tex.engine, len(r.marks), r.unmarked), (name, 1, 0))
 

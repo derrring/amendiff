@@ -14,6 +14,7 @@ import gzip
 import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
+from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
@@ -22,6 +23,7 @@ from . import pdf
 POINT = 65536  # sp
 BLOCK = 72.0
 NARROW = 20.0
+GAP = 12.0  # between the numbers and the text
 APART = 6.0  # two lines that are closer than the height of a number have one
 TO_POINT = 72.27 / 72  # from a unit of the PDF
 BOX = re.compile(r'([\[(])\d+,\d+(?:,\d+)?:(-?\d+),(-?\d+):(-?\d+),(-?\d+),(-?\d+)')
@@ -46,19 +48,22 @@ class Box(NamedTuple):
 class Line(NamedTuple):
     y: float
     bottom: float
+    right: float
 
 
 class Ruler(NamedTuple):
     """The numbered lines of a page: those at the left margin, and then those at the right one."""
     left: float  # the edges of the text
     right: float
+    second: float  # the left edge of the second column
     lines: list[Line]
     others: list[Line]
 
     def number(self, x: float, y: float) -> int:
-        """The number of the first line that goes down to a place, or 0."""
-        first, rows = (len(self.lines), self.others) if self.others and x > (self.left + self.right) / 2 else (0, self.lines)
-        return next((n for n, a in enumerate(rows, first + 1) if a.bottom >= y - .1), 0)
+        """The number of the first line that goes down to a place, or 0. A line at the left can go over both columns."""
+        beyond, count = x > self.second - APART, len(self.lines)
+        found = [(a.bottom, n) for n, a in enumerate(self.lines + self.others, 1) if a.bottom >= y - .1 and (n > count or a.right > x if beyond else n <= count)]
+        return min(found, default=(0, 0))[1]
 
 
 def boxes(file: Path) -> dict[int, Box]:
@@ -121,16 +126,16 @@ def apart(found: Iterable[Line]) -> list[Line]:
     out: list[Line] = []
     for a in sorted(found):
         if out and a.y - out[-1].y < APART:
-            out[-1] = Line(out[-1].y, max(a.bottom, out[-1].bottom))
+            out[-1] = Line(out[-1].y, max(a.bottom, out[-1].bottom), max(a.right, out[-1].right))
         else:
             out.append(a)
     return out
 
 
 def rulers(file: Path, pages: Sequence[pdf.Page]) -> dict[int, Ruler]:
-    """The ruler of each page; none at all when the document numbers its lines itself."""
+    """The ruler of each page that has room for one; none at all when the document numbers its lines itself."""
     out: dict[int, Ruler] = {}
-    own = count = 0  # heights with a digit in the margin, and lines
+    count, steps = 0, Counter[int]()  # of the lines, and by how much a number in the margin is more than the one above it
     for n, text in (bodies(boxes(file)) if file.exists() else {}).items():
         letters = [(g.x * TO_POINT, (pages[n - 1].box[3] - g.y) * TO_POINT, g.text) for g in pages[n - 1].glyphs if g.text.strip()] if n <= len(pages) else []
         columns = [y for x in ([text] if text.kind == '(' else text.inside) if x.kind == '(' for y in blocks(x, text.width) if y.high > .3 * text.high]
@@ -142,22 +147,30 @@ def rulers(file: Path, pages: Sequence[pdf.Page]) -> dict[int, Ruler]:
             near = [b.y for b in rows if b.x < a.x + a.width and a.x < b.x + b.width and 0 < abs(b.y - a.y) < a.above + a.below + APART]
             # The line prints something, and not only an index of the line above it.
             if any(a.y - a.above - 1 <= y <= a.y + a.below + 1 and a.x - 3 <= x <= a.x + a.width + 3 and all(abs(y - a.y) <= abs(y - b) for b in near) for x, y, _ in letters):
-                sides[a.x >= second - 1].append(Line(a.y, a.y + a.below))
-        if any(sides):
-            out[n] = Ruler(text.x, text.x + text.width, apart(sides[0]), apart(sides[1]))
-            margin = {round(y) for x, y, s in letters if s.isdigit() and not text.x - 3 <= x <= text.x + text.width + 3}
-            own += len(margin)
-            count += len(out[n].lines) + len(out[n].others)
-    return {} if own > .3 * count else out
+                sides[a.x >= second - 1].append(Line(a.y, a.y + a.below, a.x + a.width))
+        if not any(sides):
+            continue
+        page = Ruler(text.x, text.x + text.width, second, apart(sides[0]), apart(sides[1]))
+        count += len(page.lines) + len(page.others)
+        for margin in ([z for z in letters if z[0] < page.left - 3], [z for z in letters if z[0] > page.right + 3]):
+            words: dict[int, str] = {}
+            for _, y, s in sorted(margin):
+                words[round(y)] = words.get(round(y), '') + s
+            steps.update(b - a for a, b in pairwise(int(words[y]) for y in sorted(words) if words[y].isdecimal()) if b > a)
+        # The numbers are drawn GAP beside the text, and are not wider than this.
+        if not any(rows and (x < 0 or x + GAP > (pages[n - 1].box[2] - pages[n - 1].box[0]) * TO_POINT or any(x < z[0] < x + GAP and any(abs(z[1] - a.y) < APART for a in rows) for z in letters))
+                   for x, rows in ((page.left - 2 * GAP, page.lines), (page.right + GAP, page.others))):
+            out[n] = page
+    return {} if any(step * times > .3 * count and times > 2 for step, times in steps.items()) else out
 
 
 def places(log: str, found: dict[int, Ruler]) -> dict[int, dict[int, int]]:
-    """The line of each numbered mark on each page that prints it. The last place on a page counts: the head comes first."""
+    """The line of each numbered mark on each page that prints it, and 0 where the lines have no numbers. The last place on a
+    page counts: the head comes first."""
     out: dict[int, dict[int, int]] = {}
     for m in AT.finditer(log):
         mark, page, x, y = (int(s) for s in m.groups())
-        if page in found and (line := found[page].number(x / POINT, y / POINT)):
-            out.setdefault(mark, {})[page] = line
+        out.setdefault(mark, {})[page] = found[page].number(x / POINT, y / POINT) if page in found else 0
     return out
 
 
@@ -168,7 +181,6 @@ NUMBERS = r'''\makeatletter
 \ifdefined\AddToHook\AddToHook{shipout/foreground}{\TC@onpage{\csname TC@ruler@\the\TC@sheet\endcsname}}\fi
 \makeatother
 '''
-GAP = 12.  # between the numbers and the text
 
 
 def drawn(found: dict[int, Ruler]) -> str:

@@ -128,11 +128,14 @@ takes no room and the size of the picture does not matter to it. A turned pictur
 it were not turned. A deleted picture leaves some words in small type, with the page at the end. This costs up to three runs of
 TeX, two of them at the same time as others.
 
-**The numbers of the lines** are put on finished pages. SyncTeX tells the place of every box of the last run before the list, and
-`ruler.py` takes the lines from it. Each numbered mark writes its place to the log, `TCAT`, and the nearest line is the one
-in the list. The last run, which adds the list, draws the numbers when it ships a page. So they need no other run and move
-nothing. A box is entered when it is nearly as wide as the text or higher than 72pt, and is one line otherwise. So is what is
-turned or scaled, since TeX tells the places in it as if it were not. A line that prints no letter has no number.
+**The numbers of the lines** are put on finished pages. SyncTeX tells the place of every box of the last run before the list,
+and `ruler.py` takes the lines from it. Each numbered mark writes its place to the log, `TCAT`, and the first line that
+reaches down to it is the one in the list. The last run, which adds the list, draws the numbers when it ships a page. So they
+need no other run and move nothing. For this the run before it ends the text with `\clearpage` as well (`\TClist`, which the last run does not have), since a class
+that balances the last two columns does it only at the end of the document. Where the pages of the PDF are not those that TeX
+counted, as with four on one sheet, there are no numbers (`TCEND`), nor on a page where they would stand on other text or off
+the paper. A box is entered when it is nearly as wide as the text or higher than 72pt, and is one line otherwise. So is what
+is turned or scaled, since TeX tells the places in it as if it were not. A line that prints no letter has no number.
 
 **A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
 environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their

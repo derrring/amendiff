@@ -99,6 +99,9 @@ Shown less well than one would like:
   and the new one stand side by side at the end. One in a turned box or on a turned page has no bar. In a row of a table
   that came or went, and in a macro of your own, a picture is marked as the words around it are, and one there or in a
   cell whose file changed under the same name is only named in the list.
+- A page has no line numbers where something else stands in the margin beside the text, as a note, or where the margin is
+  too narrow, as on most slides. The list names the page and the section there. In a document that is set from right to left
+  the numbers are printed off the page.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.
