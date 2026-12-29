@@ -15,7 +15,7 @@ from itertools import pairwise
 
 from . import pdf
 from .engine import Edit, Missing, render
-from .marks import ADDED, DELETED, MARKS
+from .marks import ADDED, DELETED, MARKS, Colour
 from .reader import (
     BIBITEM,
     CJK,
@@ -165,7 +165,7 @@ def no(g: pdf.Glyph) -> bool:
     return False
 
 
-def in_colour(g: pdf.Glyph, *colours: list[int]) -> bool:
+def in_colour(g: pdf.Glyph, *colours: Colour) -> bool:
     return len(g.colour) == 3 and any(all(abs(a - b / 255) < .01 for a, b in zip(g.colour, c)) for c in colours)
 
 
@@ -196,12 +196,12 @@ def unlike(here: list[Part], there: list[Part], known: set[str], told: set[str])
 LETTERS = re.compile(r'[^\W\d_]+')
 
 
-def silent(old: list[pdf.Page], new: list[pdf.Page], marked: list[pdf.Page], sources: list[str], listed: list[str]) -> tuple[Counter[str], Counter[str]]:
+def silent(old: list[pdf.Page], new: list[pdf.Page], marked: list[pdf.Page], sources: list[str], listed: list[str], colours: tuple[Colour, Colour] = (ADDED, DELETED)) -> tuple[Counter[str], Counter[str]]:
     """The words that only the PDF of one version prints, but for those that the marked PDF prints in the colour of a mark,
     and those of the texts in `listed`. Scripts without blanks between words are left out: a changed letter there makes
     another word of the whole passage."""
     known = {x for s in sources for x in LETTERS.findall(s)}
-    here, there, coloured = (list(parts(pages, skip)) for pages, skip in ((old, no), (new, no), (marked, lambda g: not in_colour(g, DELETED, ADDED))))
+    here, there, coloured = (list(parts(pages, skip)) for pages, skip in ((old, no), (new, no), (marked, lambda g: not in_colour(g, *colours))))
     told = {x.lower() for x in [*whole(coloured, known), *(x for x, _ in coloured), *(x for s in listed for x in LETTERS.findall(s))]}
     return unlike(here, there, known, told | {x.lower() for x, _ in here + there if re.search(f'[{CJK}]', x)})
 
@@ -217,10 +217,10 @@ def references(text: str) -> dict[str, str]:
     return out
 
 
-def printed(clean: list[pdf.Page], marked: list[pdf.Page]) -> tuple[Counter[str], Counter[str], list[int]]:
+def printed(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour = DELETED) -> tuple[Counter[str], Counter[str], list[int]]:
     """The words that only the PDF of the new version prints, and those that only the marked one does, both without what is
     in the colour of deletions; and the pages of the marked one from which something runs off."""
-    gone, come = unlike(list(parts(clean, no)), list(parts(marked, lambda g: in_colour(g, DELETED))), set(), set())
+    gone, come = unlike(list(parts(clean, no)), list(parts(marked, lambda g: in_colour(g, deleted))), set(), set())
     before, now = ([sum(g.text.strip() != '' and not page.holds(g) for g in page.glyphs) for page in pages] for pages in (clean, marked))
     off = [k + 1 for k, n in enumerate(now) if n] if sum(now) > sum(before) else []  # a document can do this by itself
     return gone, come, off

@@ -68,12 +68,12 @@ displayed formula has *one box crossed out*, *as it was, in colour*, *out*. `Edi
 A change that no edit can show goes to the list `missing`. An edit that the repair took out is no longer `shown`. Both
 are in the list of changes under *Other changes, shown as LaTeX source*, as source with `-` and `+`. So is a block
 that is coloured whole, such as a listing: under the name of its environment, by the lines that changed when two thirds of
-them stayed, and else by its beginning. `changes.md` has them always, and the PDF with
+them stayed, and else by its beginning. The lines of the preamble that changed come first (`report.in_preamble()`). `changes.md` has them always, and the PDF with
 `--source-changes` only (decided 2026-12-28). The command line says how many changes have no mark.
 
 What TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment
 unless the document defines its own, `\iffalse` with its text up to its `\else`, and what stands behind the `\end{document}`
-at which TeX stops (decided 2026-12-29). `reader.end_document()` finds it by reading. One inside a conditional, or between
+at which TeX stops (decided 2026-12-29). Of the preamble only the comments are left out. `reader.end_document()` finds it by reading. One inside a conditional, or between
 the bars of a short `\verb`, is passed over: only TeX knows whether it is read. The marked file keeps all of it, since the
 new source is not altered.
 
@@ -195,7 +195,8 @@ and its answer is not used.
 Deleted text keeps its commands when the new document defines them. A command that only the old preamble defined gets
 its definition back. One that neither preamble defines, such as a command of a package no longer loaded, is printed
 by its name, `\TCname{...}`. A reference to a label of the old version prints the number that the old `.aux` file had
-for it, under a key with the prefix `TCold:`.
+for it, under a key with the prefix `TCold:`. The link of the old number leads to where the new version has that label, and
+is left out when it has none: the place that the old `.aux` file names is that of another equation now.
 
 ## The repair
 

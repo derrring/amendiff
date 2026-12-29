@@ -41,21 +41,24 @@ amentex HEAD~3:paper.tex paper.tex -o out
 - **Tables and algorithms.** They are marked cell by cell and line by line. Where the new one has no place for what is
   gone, as after a column or an `\If` was deleted, the old one stands below it, crossed out.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
-  number.
+  number. Its link leads to where the new version has that label, and there is none when the label is gone.
+  In `beamer` it leads nowhere.
 - **What TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
-  behind `\end{document}`.
+  behind `\end{document}`. In the preamble only a comment is left out.
 - **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. For a document in
   several files `changes.md` gives the file and the line too. What the text does not mark, or marks only as a whole, as a
   listing of code, is in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With
   `--source-changes` the PDF has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
 - **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
-  after a change of a macro, which references changed, on which pages of the marked PDF text runs off the page, and which
+  after a change of a macro, which references changed or are not defined, on which pages of the marked PDF text runs off the page, and which
   words are missing there because of a mark. It reports this and does not repair it.
 - **`--only-new`** marks what is new and leaves out what was deleted.
+- **`--colors 274762,A56B7A`** gives the marks other colours, the first for what is new and the second for what was deleted.
 
 The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
 `% !TEX program = ...` names, or that wrote the `.log` file beside the document, or that its packages need. `--engine`
-chooses one. A `.bbl` file beside each version is used, and without one BibTeX or biber is run.
+chooses one. A `.bbl` file beside each version is used, and without one BibTeX or biber is run. `--bbl`
+names the file of the new version when it is somewhere else, as in a build folder.
 
 Your files are not changed. TeX runs in the folder of the document and writes to a temporary one. It may call three
 programs only: `repstopdf` for `.eps` pictures, which needs Ghostscript, `latexminted` for the package `minted`, and
@@ -72,8 +75,8 @@ Wrong without a message, or with one under *to check by eye*:
 - **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
 - **The bibliography is not marked** with `biblatex`: a message names the entries that are new, gone or changed. One that
   BibTeX writes, or that is written in the document, is marked, entry by entry.
-- **A change in the preamble** other than the title, the authors and the date has no mark. A message gives the words that
-  print differently for it, and nothing says so when only a colour, a font or a space changed.
+- **A change in the preamble** other than the title, the authors and the date has no mark. Its lines are in `changes.md`, and a
+  message gives the words that print differently for it, but not the symbols. A change in a package of your own is not listed.
 - An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
   `\crefalias`, after which references print "Section A" for "Appendix A".
 - In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of

@@ -5,6 +5,7 @@ Run with: python3 -m unittest discover -s tests
 from __future__ import annotations
 
 import random
+import re
 import sys
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 from made import Paper
 
-from amentex import engine, pdf
+from amentex import engine, marks, pdf, pictures, report
 from amentex.check import source_kept, undone, unexplained, words
 from amentex.reader import begin_document
 
@@ -86,6 +87,24 @@ class Laws(unittest.TestCase):
             marks, _, extra = engine.compare(old, new, deletions=False)
             body = engine.render(new, marks, extra).split('\\makeatother\n')[-1]
             self.assertNotRegex(body, r'\\TC(?:del|cut|block)\b|tcdel', f'seed {seed}')
+
+    def test_no_part_of_the_definitions_takes_a_name_of_another(self) -> None:
+        # The code for links had a macro of the code for pictures, and the marks went out where a document had both (2026-12-29).
+        parts = (marks.MARKS, marks.FORMULA, marks.STYLES['line'], marks.SLANTED, pictures.PICTURES, engine.ENTRIES, engine.LINKS)
+        names = [set(re.findall(r'\\(?:def|newcommand|newsavebox)\s*\{?(\\TC[A-Za-z@]*)', re.sub(r'.*pdfstringdefDisable.*', '', x))) for x in parts]
+        self.assertTrue(all(names))
+        self.assertEqual([x for x, n in Counter(x for found in names for x in found).items() if n > 1], [])
+
+    def test_every_warning_of_an_undefined_reference_is_read(self) -> None:
+        # The words are those of LaTeX, natbib and cleveref, which prints ?? for a kind without a name too (2603.01367).
+        with tempfile.TemporaryDirectory() as t:
+            log = Path(t) / 'marked.log'
+            for line, name in (("LaTeX Warning: Reference `eq:a' on page 1 undefined on input line 7.", 'eq:a'), ("LaTeX Warning: Reference `TCold:lem:Young's' on page 1 of 9 undefined on input line 7.", "lem:Young's"),
+                               ("Package natbib Warning: Citation `abel' on page 3 undefined on input line 7.", 'abel'), ("LaTeX Warning: cref reference format for label type `assumption' undefined on input line 7.", 'assumption')):
+                log.write_text(f'Some words.\n{line}\n\nLaTeX Warning: There were undefined references.\n')
+                self.assertEqual([x.rpartition(': ')[2] if name != 'eq:a' else x[-4:] for x in report.without_number(log)], [name], line)
+            log.write_text('Output written.\n')
+            self.assertEqual(report.without_number(log), [])
 
     def test_words_are_counted_as_they_are_printed(self) -> None:
         # The label of an entry is no text of it, and braces that keep a capital split no word. Both were reported as changes.

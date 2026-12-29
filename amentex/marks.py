@@ -76,12 +76,19 @@ MARKS = r'''\makeatletter
 \protected\long\def\TColdfloat#1{\par{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\let\color\TC@nocolor#1\TC@counts}}
 \protected\long\def\TColdlines#1{\par{\TC@hold\color{tcdel}\let\color\TC@nocolor\setbox\z@\vbox{\hsize\linewidth\@parboxrestore#1}\kern6\p@\noindent\TC@line\box\z@\par\TC@counts}}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
-\protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
+\protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\@latex@warning{Reference `\TC@x' on page \thepage\space undefined}\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
 \@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1{#1}\def\TCdel#1{}\def\TCaddbox#1{#1}\def\TCdelbox#1{}\def\TCnew#1{#1}\def\TCcut#1{}\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}
 \makeatother
 '''
-ADDED, DELETED = ([int(x) for x in MARKS.partition(f'{{{name}}}{{RGB}}{{')[2].partition('}')[0].split(',')] for name in ('tcadd', 'tcdel'))
+Colour = tuple[int, ...]  # red, green and blue, from 0 to 255
+ADDED, DELETED = (tuple(int(x) for x in MARKS.partition(f'{{{name}}}{{RGB}}{{')[2].partition('}')[0].split(',')) for name in ('tcadd', 'tcdel'))
+
+
+def recoloured(added: Colour, deleted: Colour) -> str:
+    """The definitions that give the marks other colours. They come after those of the styles, whose pale backgrounds follow."""
+    return ''.join(f'\\definecolor{{tc{x}}}{{RGB}}{{{",".join(map(str, c))}}}\\colorlet{{TC{x.upper()}}}{{tc{x}}}\\colorlet{{tc{x}pale}}{{tc{x}!8}}\n'
+                   for x, c in (('add', added), ('del', deleted)))
 
 
 # Displayed formulas. A deleted one is drawn as one box, an added one keeps its source and its numbers inside a box as wide

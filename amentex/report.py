@@ -18,6 +18,7 @@ from . import pdf
 from .check import as_written, printed, references, said, silent
 from .engine import CALL, Edit, Missing, Names, blocks
 from .files import Flat
+from .marks import ADDED, DELETED, Colour
 from .reader import (
     COMMENT,
     HEADING,
@@ -25,10 +26,12 @@ from .reader import (
     INLINE,
     Atom,
     Reader,
+    begin_document,
     end_document,
     group_end,
     past,
     read,
+    title_commands,
     without_comments,
 )
 from .tex import Error, Tex, count, labels, pages
@@ -168,6 +171,26 @@ def in_lines(old: str, new: str) -> list[tuple[str, str]]:
     if match.ratio() < 2 / 3:
         return []
     return [(kind, x) for op, i, j, p, q in match.get_opcodes() if op != 'equal' for kind, xs in (('del', a[i:j]), ('add', b[p:q])) for x in xs if x]
+
+
+def in_preamble(old: str, new: str, deletions: bool) -> list[tuple[str, str]]:
+    """The lines of the preamble that changed, without those of the title, which is marked. A comment is no line."""
+    heads = []
+    for s in (old, new):
+        end = begin_document(s).start(1)
+        for i, j in reversed(title_commands(s, end)):
+            s, end = s[:i] + s[j:], end - (j - i)
+        heads.append([line for x in without_comments(s[:end]).splitlines() if (line := x.strip())])
+    a, b = heads
+    changed = [(i, j, p, q) for op, i, j, p, q in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != 'equal']
+    return [(kind, x) for i, j, p, q in changed for kind, xs in (('del', a[i:j] if deletions else []), ('add', b[p:q])) for x in xs]
+
+
+def without_number(log: Path) -> list[str]:
+    """What the last run printed as a question mark or by its key: no label or entry has that name, or, for cleveref, the
+    kind of what it names has none."""
+    found = re.findall(r"Warning: (?:(?:Reference|Citation) [`'](.*?)' on page .*? undefined|\S+ reference format for label type `(.*?)' undefined)", log.read_text(errors='replace'))
+    return [f'references that are not defined, and printed as ? or by their key: {said(Counter((a or b).replace("TCold:", "") for a, b in found))}'] if found else []
 
 
 def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, flat: Flat | None) -> tuple[list[Entry], list[Entry], list[str]]:
@@ -328,15 +351,15 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
     return '\n'.join([*tex, '}\n']) if len(tex) > 3 else ''
 
 
-def look(clean: list[pdf.Page], marked: list[pdf.Page]) -> list[str]:
+def look(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour) -> list[str]:
     """What is wrong on the pages of the marked PDF, before the list is added."""
-    gone, come, off = printed(clean, marked)
+    gone, come, off = printed(clean, marked, deleted)
     return ([f'text runs off the page in marked.pdf on p. {", ".join(map(str, off))}'] if off else []) + [
         f'{what}: {said(words)}' for what, words in (('words of the new version that marked.pdf does not print, or prints as deleted', gone),
                                                      ('words that marked.pdf prints and the new version does not', come)) if words]
 
 
-def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool) -> list[str]:
+def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool, colours: tuple[Colour, Colour]) -> list[str]:
     """What the two versions print differently although no mark and no entry of the list says so."""
     bbl = [f.read_text(errors='replace') if (f := d / f'{x}.bbl').exists() else '' for x in ('before', 'clean')]
     written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
@@ -349,7 +372,7 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
         return [*out, 'the pages of the two versions are not compared, since the old one gave no PDF']
     # The list has \\begin{thm}, and the page has the title that both versions give to it.
     titles = set.intersection(*(set(re.findall(r'\\newtheorem\*?\s*\{[^{}]*\}\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}', s)) for s in (old, new)))
-    gone, come = silent(pdf.read(d / 'before.pdf'), clean, marked, [old, new, *bbl], [*listed, *bbl, *titles])
+    gone, come = silent(pdf.read(d / 'before.pdf'), clean, marked, [old, new, *bbl], [*listed, *bbl, *titles], colours)
     return out + [f'words that only the PDF of the {which} version prints, and that are neither marked nor listed: {said(words)}'
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 
@@ -362,7 +385,7 @@ def number(tex: Tex, new: str, marks: list[Edit]) -> None:
     tex.run('numbered', synctex=True)
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool, flat: Flat | None = None, ready: bool = False) -> tuple[list[Error], list[str], list[str]]:
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], fixed: dict[str, str], with_source: bool, deletions: bool, flat: Flat | None = None, ready: bool = False, colours: tuple[Colour, Colour] = (ADDED, DELETED)) -> tuple[list[Error], list[str], list[str]]:
     """The last runs: the marked file, unless the last one of the repair left it ready, and with the list at its end. The errors
     that are left, what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
@@ -370,15 +393,18 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     if found := [] if ready else tex.run('marked', synctex=True):
         return found, [], []
     listed, source, pictures = entries(new, marks, missing, d, flat)
+    if head := in_preamble(old, new, deletions):
+        source.insert(0, ('preamble', '', head, ''))
     before = labels(d / 'marked.aux')
     length = count(d / 'marked.log')
     try:
         clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
-        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions), look(clean, now_marked)
+        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours), look(clean, now_marked, colours[1])
     except ValueError as e:
         faults, pages_wrong = [], [f'the pages are not checked: {e}']
+    faults += without_number(d / 'marked.log')
     end = len(marked.rsplit('\\end{document}', new[end_document(new):].count('\\end{document}'))[0])  # the marked file has as many behind it
     if m := re.search(r'\\end\{(CJK\*?)\}\s*(?:\\clearpage\s*)?\Z', marked[:end]):  # after it there are no Chinese characters
         end = m.start()

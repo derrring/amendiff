@@ -35,9 +35,10 @@ from .files import (
     shown,
     source,
 )
+from .marks import ADDED, DELETED, Colour, recoloured
 from .reader import BODY, Failure
 from .repair import Repair, Step
-from .report import finish, number
+from .report import finish, in_preamble, number
 from .tex import LIMIT, Error, Tex, engine_of, fixed_labels, old_aux, undefined
 
 RESULTS = ('marked.pdf', 'marked.tex', 'changes.md', 'pictures-old.pdf', 'pictures-new.pdf')  # marked.tex reads the last two
@@ -58,6 +59,7 @@ class How(TypedDict, total=False):
     bbl: Path | None  # the bibliography of the new version, when it is not the .bbl file beside its main file
     old_bbl: Path | None
     source_changes: bool  # True: the list in the PDF has what the text does not mark as well, as LaTeX source
+    colours: tuple[Colour, Colour] | None  # of what is new and of what was deleted; without them those of marks.MARKS
     engine: str | None  # a name of tex.ENGINES for both versions; without it each version tells (tex.engine_of)
 
 
@@ -80,12 +82,13 @@ class Result:
     deletions: bool = True  # as in How
     faults: list[str] = field(default_factory=list)  # changes that no mark and no entry of the list tells, in words
     flat: Flat | None = None  # the new source with the files that its places came from
+    colours: tuple[Colour, Colour] = (ADDED, DELETED)
     pages: list[str] = field(default_factory=list)  # what is wrong on the pages of the marked PDF, in words
 
     @property
     def unmarked(self) -> int:
-        """How many changes the PDF does not mark."""
-        return sum(x.kind != 'note' for x in self.missing) + sum(not e.told for e in self.marks)
+        """How many changes the PDF does not mark. In the preamble each line is one."""
+        return len(in_preamble(self.old, self.new, self.deletions)) + sum(x.kind != 'note' for x in self.missing) + sum(not e.told for e in self.marks)
 
 
 def beside(main: Path) -> Path | None:
@@ -216,7 +219,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     Each version becomes one file there, old.tex and new.tex, with its inputs in place. What else a version reads, such as
     pictures and classes, TeX finds from the folder of its main file, where it runs. Nothing is written outside d.
     """
-    for p in (old, new):
+    for p in (old, new, *(x for x in (how.get('old_bbl'), how.get('bbl')) if x)):
         if not p.is_file():
             raise Failure(f'{p}: no such file')
     if d.exists() and any(d.iterdir()):
@@ -292,7 +295,8 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn))
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
-    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra, fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), deletions=how.get('deletions', True), faults=faults, flat=flat)
+    colours = how.get('colours')
+    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
     gone, come = unexplained(r.old, r.new, marks, missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
@@ -323,7 +327,7 @@ def build(r: Result) -> None:
             shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
             r.tex.also = [*r.tex.also, r.tex.d]  # XeTeX does not look for a picture where it writes
     r.rounds, r.log = fix.rounds, fix.log
-    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.deletions, r.flat, fix.sound)
+    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.deletions, r.flat, fix.sound, r.colours)
     r.faults += faults
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
         with changes.open('a') as f:

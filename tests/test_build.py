@@ -168,7 +168,9 @@ class Build(unittest.TestCase):
             for name, title in (('first', 'On balls'), ('second', 'On cubes')):
                 (Path(t) / f'{name}.bib').write_text(f'@misc{{abel, author = {{N. Abel}}, title = {{{title}}}, year = 2001}}\n')
             r = marked(Path(t), source % ('Alpha', 'section', 'first'), source % ('Beta', 'subsection', 'second'))
+            listed = (r.tex.d / 'changes.md').read_text()
         self.assertEqual([(x.kind, x.text) for x in r.missing], [('del', '\\section{...}'), ('add', '\\subsection{...}')])
+        self.assertEqual((r.unmarked, listed.count('- preamble:'), listed.count('- \\newcommand{\\method}{Alpha}\n  + \\newcommand{\\method}{Beta}\n')), (4, 1, 1))
         self.assertEqual([(e.gone, e.come) for e in r.marks], [('balls', ''), ('', 'cubes')])
         self.assertEqual(r.faults, ['words that only the PDF of the old version prints, and that are neither marked nor listed: Alpha',
                                     'words that only the PDF of the new version prints, and that are neither marked nor listed: Beta'])
@@ -314,8 +316,8 @@ class Build(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), old, new, engine=name)
                 pages, body = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'marked.tex').read_text().partition('\\begin{document}')[2]
-                self.assertEqual((r.errors, r.faults, r.pages, r.unmarked), ([], [], [], 0))
-                self.assertEqual((r.tex.d / 'changes.md').read_text().split('\n')[2:-1], [
+                self.assertEqual((r.errors, r.faults, r.pages, r.unmarked), ([], [], [], 2))  # the two forms of the line with tikzset
+                self.assertEqual((r.tex.d / 'changes.md').read_text().split('\n')[2:5], [
                     '- p. 1, Section 1: Figure 1 changed, both are shown at the end', '- p. 1, Section 1: a picture was deleted, shown at the end',
                     '- p. 1, Section 1: a picture is new'])
                 self.assertIn(f'\\scalebox{{.5}}{{\\TCpicture{{1}}{drawn % "beta"}\\TCpictured{{}}}}', body)
@@ -597,6 +599,15 @@ class Build(unittest.TestCase):
                     first = next(g for g in glyphs if g.text == letter)
                     self.assertEqual(tuple(round(255 * x) for x in first.colour), colour)
 
+    def test_the_marks_have_the_colours_that_are_asked_for(self) -> None:
+        # The pages are read back by the colour: with the usual ones a deleted word is reported as one that is there by mistake.
+        page = '\\documentclass{article}\n\\begin{document}\nThe bound is %s here, and $x = %s$ too.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % ('GGG', 'a + b'), page % ('CCC', 'a + d'), colours=((39, 71, 98), (165, 107, 122)))
+            self.assertEqual((r.errors, r.faults + r.pages), ([], []))
+            seen = {(g.text, tuple(round(255 * x) for x in g.colour)) for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs if g.text in 'GCbd' and any(g.colour)}
+            self.assertEqual(seen, {(x, (39, 71, 98)) for x in 'Cd'} | {(x, (165, 107, 122)) for x in 'Gb'})
+
     def test_a_missing_bibliography_is_built(self) -> None:
         # Without it every citation is a question mark in the PDF, and the marked file compiles all the same.
         old = '\\documentclass{article}\n\\begin{document}\nAn old text on balls \\cite{abel}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n'
@@ -778,6 +789,22 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('A bound by \\ref{a}\\mbox{\\ref{a}}.', 'Nothing.'))
             self.assertEqual((r.errors, r.rounds, r.unmarked), ([], 1, 0))
+
+    def test_an_old_number_leads_to_its_formula_or_nowhere(self) -> None:
+        # Its link went to what has that number in the new version, or to no place at all.
+        page = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\usepackage{cleveref}\n\\newtheorem{theorem}{Theorem}\n\\newtheorem{lemma}{Lemma}\n'
+                '\\begin{document}\n%s\\begin{equation}\\label{e_stay} c=d \\end{equation}\n\\begin{%s}\\label{t} Words. \\end{%s}\n\nWe see %s \\cref{e_stay} and \\autoref{t}.\n\\end{document}\n')
+        old = page % ('\\begin{equation}\\label{e_gone} a=b \\end{equation}\n', 'theorem', 'theorem', 'X\\ref{e_gone}, Y\\ref{e_stay}, \\cref{e_stay}, \\autoref{t}, \\ref{lost}.\n\nWe say')
+        new = page % ('', 'lemma', 'lemma', 'nothing.\n\nWe say')
+        for name in (x for x in ENGINES if shutil.which(x)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), old, new, engine=name)
+                self.assertEqual(r.errors, [])
+                objects = subprocess.run(['mutool', 'show', '-g', str(r.tex.d / 'marked.pdf'), 'grep'], capture_output=True, text=True, check=True).stdout
+                links = [m[1] for x in objects.splitlines() if '/Subtype/Link' in x and (m := re.search(r'/D\(([^)]*)\)', x))]
+                self.assertEqual(sorted(links), ['equation.1'] * 3 + ['lemma.1'] * 2)
+                self.assertRegex(''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs).replace(' ', ''), r'X1,Y2,eq\.\(2\),Theorem1,')
+                self.assertIn('references that are not defined, and printed as ? or by their key: lost', r.faults)
 
     def test_a_marked_passage_without_blanks_stays_on_the_page(self) -> None:
         # ulem breaks lines at blanks only: a long passage of Chinese ran off the page, and what stood there was lost

@@ -414,6 +414,15 @@ DEFINITION = re.compile(r'(?m)^[^%\n]*?(\\(?:(?:re|provide)?newcommand|provideco
 
 # A label has five entries where hyperref is loaded and since LaTeX of June 2023, and two before.
 ENTRIES = '\\def\\TC@entries{\\@ifpackageloaded{hyperref}\\@firstoftwo{\\@ifl@t@r\\fmtversion{2023/06/01}\\@firstoftwo\\@secondoftwo}}\n'
+# The fourth is the place in the PDF, such as equation.2, which in the marked file is that of another formula. So an old label has
+# equation.TCold:KEY there, whose beginning \\autoref reads, and the link goes to where the new version has that label. Without
+# one there is no link.
+LINKS = r'''\def\TC@oldkey#1.TCold:#2.TCold:#3\@nil{#2}\def\TC@anchor#1#2#3#4#5\@nil{#4}
+\AtBeginDocument{\ifdefined\hyper@link\let\TC@goto\hyper@link\def\hyper@link#1#2#3{\edef\TC@to{#2}\edef\TC@key{\expandafter\TC@oldkey\TC@to.TCold:.TCold:\@nil}%
+\ifx\TC@key\@empty\TC@goto{#1}{#2}{#3}\else
+\edef\TC@to{\ifcsname r@\TC@key\endcsname\expandafter\expandafter\expandafter\TC@anchor\csname r@\TC@key\endcsname\@empty\@empty\@empty\@empty\@nil\fi}%
+\ifx\TC@to\@empty#3\else\TC@goto{#1}{\TC@to}{#3}\fi\fi}\fi}
+'''
 
 
 class Names:
@@ -463,10 +472,12 @@ class Names:
                     parts.append(value[i:j])
                     i = j
                 parts = [*parts, *['{}'] * 5][:5]
+                if place := parts[3][1:-1]:
+                    parts[3] = f'{{{place.partition(".")[0]}.TCold:\\detokenize{{{key[2:]}}}}}'
                 out.append(f'\\TC@entries{{{name}{{{"".join(parts)}}}}}{{{name}{{{"".join(parts[:2])}}}}}\n')
             else:
                 out.append(f'{name}{{{value}}}\n')
-        return f'\\makeatletter\n{ENTRIES}{"".join(out)}\\makeatother\n' if out else ''
+        return f'\\makeatletter\n{ENTRIES}{LINKS}{"".join(out)}\\makeatother\n' if out else ''
 
 
 DISPLAY_HEAD = re.compile(r'\\begin\{(?:(x*alignat)\*?\}\s*\{\d+|(\w+)\*?)\}')
