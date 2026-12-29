@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import product
@@ -18,9 +18,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple, TypedDict, Unpack
 
-from . import engine, pdf
+from . import engine, pdf, pictures
 from .check import said, unexplained
 from .files import (
+    ARGUMENT,
     WATCH,
     Flat,
     Read,
@@ -28,6 +29,7 @@ from .files import (
     find,
     flatten,
     guess,
+    names,
     reads,
     rough,
     shown,
@@ -38,7 +40,7 @@ from .repair import Repair, Step
 from .report import finish, number
 from .tex import LIMIT, Error, Tex, engine_of, fixed_labels, old_aux, undefined
 
-RESULTS = ('marked.pdf', 'marked.tex', 'changes.md')
+RESULTS = ('marked.pdf', 'marked.tex', 'changes.md', 'pictures-old.pdf', 'pictures-new.pdf')  # marked.tex reads the last two
 CLEAN_LIMIT = 900  # seconds for one run of the new version by itself
 PICTURES = ('.pdf', '.png', '.jpg', '.jpeg', '.eps', '.mps')
 RERUN = re.compile(r'Rerun (?:to|LaTeX)|may have changed')  # how LaTeX and packages ask for one run more
@@ -63,6 +65,7 @@ class How(TypedDict, total=False):
 class Result:
     """The marks of one document and what became of them."""
     tex: Tex  # its folder is the work folder
+    old_tex: Tex
     old: str
     new: str
     marks: list[engine.Edit]
@@ -82,7 +85,7 @@ class Result:
     @property
     def unmarked(self) -> int:
         """How many changes the PDF does not mark."""
-        return sum(x.kind != 'note' for x in self.missing) + sum(not e.shown for e in self.marks)
+        return sum(x.kind != 'note' for x in self.missing) + sum(not e.told for e in self.marks)
 
 
 def beside(main: Path) -> Path | None:
@@ -263,24 +266,30 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     # An old table that is printed again can have a picture that the new version does not have, or one that was converted. One
     # that the new version has with another ending is not taken, since TeX could find it in place of the new one.
     drawn = {Path(versions[1].name(x)).with_suffix(''): x for x in tex.inputs('clean') if x.suffix.lower() in PICTURES}
-    changed = []
+    redrawn: dict[Path, str] = {}  # the pictures of the new version of which the old one has another under the same name
     for picture in old_tex.inputs('before'):
         if picture.suffix.lower() not in PICTURES:
             continue
         name = versions[0].name(picture)
         if now := drawn.get(Path(name).with_suffix('')):
             if picture.read_bytes() != now.read_bytes() and pdf.picture(picture) != pdf.picture(now):
-                changed.append(engine.Missing('note', f'the picture {versions[1].name(now)} changed', 0, shown(flat.text, now)))
+                redrawn[now] = versions[1].name(now)
         elif not name.startswith('..') and not (here / name).exists():
             (to := d / 'gone' / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(picture, to)
             tex.also = [d / 'gone']
     with ThreadPoolExecutor() as pool:
         one, two = pool.submit(fixed_labels, tex, flat.text), pool.submit(undefined, tex, before.text, flat.text)
-        fixed, names = one.result(), two.result()
+        fixed, unknown = one.result(), two.result()
     started = time.monotonic()
-    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), names)
-    r = Result(tex, before.text, flat.text, marks, missing + sorted(changed, key=lambda x: x.text), extra, fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), deletions=how.get('deletions', True), faults=faults, flat=flat)
+
+    def names_one(source: str, files: Collection[Path]) -> bool:
+        return any(m[1] and names(m[1], x) for m in ARGUMENT.finditer(source) for x in files)
+
+    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn))
+    notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
+             if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
+    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra, fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), deletions=how.get('deletions', True), faults=faults, flat=flat)
     gone, come = unexplained(r.old, r.new, marks, missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
@@ -290,10 +299,22 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
     fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed)
+    drawn = [e for e in r.marks if e.kind == 'picture']
+    olds = {e.number: (e.old_at, e.gone) for e in drawn if e.old_at >= 0}
+    news = {e.number: (e.at, e.come) for e in drawn if e.come}
     with ThreadPoolExecutor() as pool:
         pages = pool.submit(number, r.tex, r.new, r.marks)
+        old = pool.submit(pictures.take, r.old_tex, r.old, 'old', 'before', olds) if olds else None
+        new = pool.submit(pictures.take, r.tex, r.new, 'new', 'clean', news) if news else None
         fix.run()
         pages.result()
+        for e in drawn:
+            e.old_shot, e.new_shot = (x.result().get(e.number) if x else None for x in (old, new))
+    if old:
+        r.tex.runs += 1
+        if any(e.old_shot for e in drawn):
+            shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
+            r.tex.also = [*r.tex.also, r.tex.d]  # XeTeX does not look for a picture where it writes
     r.rounds, r.log = fix.rounds, fix.log
     r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.deletions, r.flat, fix.sound)
     r.faults += faults

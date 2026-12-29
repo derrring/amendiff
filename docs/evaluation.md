@@ -20,8 +20,9 @@ All three sets are development data: the tool was improved on them.
   None is dropped for its result. A paper is left out only when its new version does not compile cleanly here, its
   source did not change, or it has no TeX source.
 - The size of a change is its letters and digits, deleted and added ones together. A changed formula counts whole on
-  both sides. In a block that is only coloured whole, as a TikZ picture is, the changed words count: the added ones as
-  shown, the deleted ones as not shown. A changed environment name, title of an environment or graphics file counts.
+  both sides. In a block that is only coloured whole, as a listing is, the changed words count: the added ones as
+  shown, the deleted ones as not shown. In a picture that stands at the end in both versions, both count as shown. A changed
+  environment name or title of an environment counts.
   Labels, spacing, punctuation alone, macro definitions and the preamble do not, except title, authors and date. Nor do
   the other arguments of `\begin{...}`, such as a width, although the tool lists them.
 - Two checks do not use the pairing of the engine. With every mark out, the marked file is the new source, byte for

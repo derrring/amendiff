@@ -39,16 +39,23 @@ def crude_list(s: str) -> list[str]:
     return re.findall(r'[^\W_]+', reader.without_comments(s))
 
 
+def changed_words(old: str, new: str) -> tuple[int, int]:
+    """The letters of the words that only the old source has, and of those that only the new one has."""
+    a, b = crude_list(old), crude_list(new)
+    ops = [q for q in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if q[0] != 'equal']
+    return sum(len(''.join(a[q[1]:q[2]])) for q in ops), sum(len(''.join(b[q[3]:q[4]])) for q in ops)
+
+
 def weigh_changed_blocks(marks: list[engine.Edit], missing: list[engine.Missing]) -> None:
-    """A block such as a TikZ picture that changed counts by its changed words, on both sides."""
+    """A block of code or a picture that changed counts by its changed words, on both sides."""
+    for e in marks:
+        if e.kind == 'picture' and e.gone and e.come:
+            e.weight = sum(changed_words(e.gone, e.come))
     added = [e for e in marks if e.kind == 'add' and CLOSED.match(e.come)]
     for x in (x for x in missing if x.kind == 'del' and CLOSED.match(x.text)):
         y = max(added, key=lambda y: SequenceMatcher(None, x.text[:400], y.come[:400]).ratio(), default=None)
         if y and SequenceMatcher(None, x.text[:400], y.come[:400]).ratio() > .5:
-            a, b = crude_list(x.text), crude_list(y.come)
-            ops = [q for q in SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if q[0] != 'equal']
-            x.weight = sum(len(''.join(a[q[1]:q[2]])) for q in ops)
-            y.weight = sum(len(''.join(b[q[3]:q[4]])) for q in ops)
+            x.weight, y.weight = changed_words(x.text, y.come)
 
 
 def one(paper: str) -> dict[str, Any]:
@@ -83,13 +90,13 @@ def one(paper: str) -> dict[str, Any]:
     res['list in the PDF'] = LIST_HEAD in (d / 'marked.tex').read_text(errors='replace')
 
     unmarked = sum(x.weight for x in missing)
-    total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.shown)
+    total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.told)
     res |= {
         'errors': len(final), 'first': final[:1], 'wrong': sum(now.get(k) != v for k, v in good.items() if k in r.fixed), 'pages counted': sorted(good.keys() - r.fixed),
         'runs': r.tex.runs, 'rounds': r.rounds, 'log': r.log[:80], 'edits': len(marks),
         'lowered': sum(engine.FULL < e.level < e.out for e in marks), 'given up': sum(not e.shown for e in marks),
         'change': total, 'not shown': round(lost / total, 4) if total else 0, 'never tried': round(unmarked / total, 4) if total else 0,
-        'missing': [(x.kind, x.weight, x.text[:160]) for x in sorted(missing, key=lambda x: -x.weight)[:40]] + [('given up ' + e.kind, e.weight, (e.gone or e.come)[:160]) for e in marks if not e.shown][:40],
+        'missing': [(x.kind, x.weight, x.text[:160]) for x in sorted(missing, key=lambda x: -x.weight)[:40]] + [('given up ' + e.kind, e.weight, (e.gone or e.come)[:160]) for e in marks if not e.told][:40],
     }
     res['pass'] = not final and not res['wrong'] and res['not shown'] <= CAP and not res['pages']
     res['sec'] = round(time.time() - started)

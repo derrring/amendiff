@@ -12,7 +12,8 @@ from dataclasses import dataclass
 MATH_ENV = {'equation', 'align', 'gather', 'multline', 'flalign', 'alignat', 'eqnarray', 'displaymath', 'math', 'dmath', 'xalignat', 'xxalignat', 'empheq', 'numcases', 'subnumcases', 'IEEEeqnarray'}
 CODE_ENV = {'verbatim', 'Verbatim', 'BVerbatim', 'LVerbatim', 'alltt', 'lstlisting', 'minted',
             'tcblisting', 'dispListing', 'dispExample', 'LTXexample'}  # printed as it stands
-CLOSED_ENV = CODE_ENV | {'tikzpicture', 'picture', 'pspicture', 'tikzcd', 'filecontents', 'axis', 'forest'}
+DRAWN = {'tikzpicture', 'picture', 'pspicture', 'tikzcd', 'forest'}  # a picture that TeX draws
+CLOSED_ENV = CODE_ENV | DRAWN | {'filecontents', 'axis'}
 CELL_ENV = {'tabular': 1, 'tabularx': 2, 'tabulary': 2, 'longtable': 1, 'array': 1, 'tblr': 1, 'supertabular': 1, 'tabu': 1, 'tabbing': 0}
 ENV_ARGS = {'CJK': 2, 'minipage': 1, 'thebibliography': 1, 'wrapfigure': 2, 'wraptable': 2, 'subfigure': 1, 'subtable': 1, 'multicols': 1, 'adjustwidth': 2, 'list': 2, 'spacing': 1, 'tcolorbox': 0}
 LIST_ENV = {'itemize', 'enumerate', 'description', 'thebibliography', 'list', 'compactitem', 'compactenum', 'inparaenum', 'algorithmic'}
@@ -71,6 +72,7 @@ ENTRY = re.compile(f'{COMMENT}|{BIBITEM}')
 # The commands that begin a part of the document, from the highest level down.
 HEADINGS = ('part', 'chapter', 'section', 'subsection', 'subsubsection', 'paragraph', 'subparagraph')
 HEADING = re.compile(r'\\(' + '|'.join(HEADINGS) + r')(\*?)(?![A-Za-z])')
+ONLY_DRAWN = re.compile(r'\s*(?:\\label\{[^{}]*\}\s*)?\\begin\{(' + '|'.join(sorted(DRAWN)) + r')\}')
 FORMULA = re.compile(r'(?s)(?<!\\)(\$\$?).*?(?<!\\)\1|\\\(.*?\\\)|\\\[.*?\\\]|\\begin\{(' + '|'.join(sorted(MATH_ENV)) + r')(\*?)\}.*?\\end\{\2\3\}')
 ITEMS = re.compile(r'\\(?:alg)?(?:re)?(?:new|provide)command\*?\s*\{?\\([A-Za-z@]+)\}?\s*(?:\[\d\])?\s*\{\s*\\item(?![A-Za-z])')  # a macro that begins an item
 IN_MATH = re.compile(r'(?<!\\)[_^&]')
@@ -81,7 +83,7 @@ NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 
 @dataclass(frozen=True)
 class Atom:
-    """A piece of the source. 'word', 'math', 'call', 'display', 'block', 'table' and 'lines' are content, 'struct' is not."""
+    """A piece of the source. 'word', 'math', 'call', 'display', 'block', 'picture', 'table' and 'lines' are content, 'struct' is not."""
     kind: str
     key: str
     start: int
@@ -258,7 +260,8 @@ class Reader:
                 mark = '$$' if s.startswith('$$', i) else '$'
                 j = dollar_end(s, i, mark)
                 if 0 < j <= end:
-                    self.add('display' if mark == '$$' else 'math', i, j, place, flow, plain(s[i + len(mark):j - len(mark)]))
+                    if mark == '$' or not self.only_drawn(i, i + 2, j - 2, j, place, flow):
+                        self.add('display' if mark == '$$' else 'math', i, j, place, flow, plain(s[i + len(mark):j - len(mark)]))
                     i = j
                 else:
                     self.add('struct', i, i + 1, place, flow)
@@ -301,7 +304,8 @@ class Reader:
         if name in '([':
             j = s.find('\\)' if name == '(' else '\\]', after, end)
             if j > 0:
-                self.add('math' if name == '(' else 'display', i, j + 2, place, flow, plain(s[after:j]))
+                if name == '(' or not self.only_drawn(i, after, j, j + 2, place, flow):
+                    self.add('math' if name == '(' else 'display', i, j + 2, place, flow, plain(s[after:j]))
                 return j + 2
         if name == '\\':
             j = past(r'\*?(?:\[[^\]]*\])?', s, after, end)
@@ -432,12 +436,12 @@ class Reader:
         return j
 
     def graphics(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
-        """A picture from a file. It is structure, and the name of the file counts as its content."""
+        """A picture from a file, of which the name counts as its content. \\includepdf has pages and no picture."""
         if name not in GRAPHICS:
             return 0
         found = self.groups(after, 1)
         j = found[-1][1] if found else after
-        self.add('struct', i, j, place, flow, None, weigh(self.s[found[-1][0]:j]) if found else 0)
+        self.add('struct' if name == 'includepdf' else 'picture', i, j, place, flow, None, weigh(self.s[found[-1][0]:j]) if found else 0)
         return j
 
     def line(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
@@ -544,9 +548,9 @@ class Reader:
                     self.add('struct', i, stop, place, flow, 'comment', 0)
                 elif bare in self.code:
                     self.add('block', i, stop, place, flow, re.sub(r'[^\S\n]+(?=\n)', '', s[j:stop]))
-                else:
+                elif bare not in MATH_ENV or not self.only_drawn(i, j, stop - len(name) - 6, stop, place, flow):
                     inner = plain(re.sub(r'^\{\d+\}', '', s[j:stop - len(name) - 6]))
-                    self.add('display' if bare in MATH_ENV else 'block', i, stop, place, flow, inner)
+                    self.add('display' if bare in MATH_ENV else 'picture' if bare in DRAWN else 'block', i, stop, place, flow, inner)
                 return stop
         j, first_atom = self.overlay(j, end), len(self.atoms)
         if bare in CELL_ENV:
@@ -589,6 +593,22 @@ class Reader:
         elif bare != 'tabbing' and {'&', '\\\\'} <= {a.key for a in held if a.place == home}:
             self.atoms[first_atom:] = [Atom('table', plain(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
         return stop + len(name) + 6
+
+    def only_drawn(self, i: int, a: int, b: int, stop: int, place: int, flow: str) -> bool:
+        """A displayed formula from i to stop that holds, from a to b, one drawn picture and nothing else, as a diagram of
+        arrows. The picture is then what it says, and the rest is structure."""
+        m = ONLY_DRAWN.match(self.s, a, b)
+        shut = self.closing(m[1], m.end(), b) if m else -1
+        if not m or shut < 0:
+            return False
+        end = shut + len(m[1]) + 6
+        if not re.fullmatch(r'\s*[.,;]?\s*(?:\\label\{[^{}]*\}\s*)?', without_comments(self.s[end:b])):
+            return False
+        first = m.start(1) - len('\\begin{')
+        self.add('struct', i, first, place, flow, None, 0)
+        self.add('picture', first, end, place, flow, plain(self.s[m.end():shut]))
+        self.add('struct', end, stop, place, flow, plain(self.s[b:stop]), 0)
+        return True
 
     def closing(self, name: str, i: int, end: int) -> int:
         depth = 1

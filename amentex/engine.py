@@ -11,14 +11,16 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import cached_property
+from itertools import count
 from typing import NamedTuple
 
 from . import formula, table
 from .marks import MARKS, for_formulas
+from .pictures import PICTURES, Shot
 from .reader import (
     CJK_LINE,
     ENTRY,
@@ -53,7 +55,7 @@ def blocks(atoms: list[Atom]) -> list[Block]:
     out: list[Block] = []
     fresh = True
     for i, a in enumerate(atoms):
-        alone = a.kind in ('display', 'block', 'table', 'lines') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item', '\\includegraphics')) and not a.key.endswith('[') and not a.key.startswith('\\item\\')
+        alone = a.kind in ('display', 'block', 'picture', 'table', 'lines') or a.kind == 'struct' and a.key.startswith(('\\begin', '\\end', '\\item')) and not a.key.endswith('[') and not a.key.startswith('\\item\\')
         if alone or fresh or a.par or a.kind == 'struct' and (HEADING.match(a.key) or a.key.startswith(('\\caption', '\\begin', '\\item', '\\bibitem'))):
             out.append([])
         out[-1].append(i)
@@ -73,7 +75,7 @@ def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None
     i = j = 0
     for x, y in [*increasing(anchors), (len(A), len(B))]:
         for p, q in match_blocks([A[k] for k in range(i, x)], [B[k] for k in range(j, y)], old, new):
-            single = len(p) == 1 == len(q) and old[p[0]].kind == new[q[0]].kind in ('display', 'table', 'lines')
+            single = len(p) == 1 == len(q) and old[p[0]].kind == new[q[0]].kind in ('display', 'picture', 'table', 'lines')
             out += [(p[0], q[0])] if single else words(p, q, old, new)
         if x < len(A):
             out += zip(A[x], B[y])
@@ -133,7 +135,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
             return 1000 if key == new[b[0]].key else 0
         ka, kb = old[a[0]].kind, new[b[0]].kind
         single = len(a) == 1 == len(b) and 'struct' in (ka, kb)
-        if single or {'display', 'block', *HOLDS} & {ka, kb}:
+        if single or {'display', 'block', 'picture', *HOLDS} & {ka, kb}:
             if ka != kb:
                 return 0
             if single:
@@ -143,7 +145,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
             return 0
         both = sum((bags[0][x] & bags[1][y]).values())
         # Two entries have much in common even so, as the name of a journal; one that only got another key has nearly all.
-        return both if 2 * both >= (.8 if key.startswith('\\bibitem') else .4) * (n + m) or ka == kb == 'block' else 0
+        return both if 2 * both >= (.8 if key.startswith('\\bibitem') else .4) * (n + m) or ka == kb and ka in ('block', 'picture') else 0
 
     n, m = len(P), len(Q)
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
@@ -170,7 +172,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
 def words_of(atoms: list[Atom], block: Block) -> list[str]:
     if len(block) == 1 and atoms[block[0]].kind in HOLDS:
         return [a.key for a in atoms[block[0]].inner]
-    if len(block) == 1 and atoms[block[0]].kind in ('display', 'block'):
+    if len(block) == 1 and atoms[block[0]].kind in ('display', 'block', 'picture'):
         return re.findall(r'\\[A-Za-z]+|[^\W_]+|[^\s\w]', atoms[block[0]].key)
     return [atoms[i].key for i in block]
 
@@ -192,15 +194,16 @@ def words(p: Block, q: Block, old: list[Atom], new: list[Atom]) -> list[tuple[in
 
 
 def versions(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None]]:
-    """Pairs a deleted formula in the line with an added one that differs from it in a part."""
+    """Pairs a deleted formula in the line with an added one that differs from it in a part, and a deleted picture with an added one."""
     out: list[tuple[int | None, int | None]] = []
     gone: list[int] = []
     come: list[int] = []
 
     def close() -> None:
         i = j = 0
-        for x, y in [(x, y) for x, a in enumerate(gone) if old[a].kind == 'math' for y, b in enumerate(come) if new[b].kind == 'math']:
-            if x >= i and y >= j and len(new[come[y]].key) >= 12 and formula.likeness(old[gone[x]].key, new[come[y]].key) >= .6:
+        for x, y in [(x, y) for x, a in enumerate(gone) if old[a].kind in ('math', 'picture') for y, b in enumerate(come) if new[b].kind == old[a].kind]:
+            p, q = old[gone[x]], new[come[y]]
+            if x >= i and y >= j and (p.kind == 'picture' or len(q.key) >= 12 and formula.likeness(p.key, q.key) >= .6):
                 out.extend([(a, None) for a in gone[i:x]] + [(None, b) for b in come[j:y]] + [(gone[x], come[y])])
                 i, j = x + 1, y + 1
         out.extend([(a, None) for a in gone[i:]] + [(None, b) for b in come[j:]])
@@ -230,7 +233,8 @@ class Piece(NamedTuple):
 
 @dataclass
 class Edit:
-    """One mark: 'add', 'del', 'cell' for a cell of a table with its old value, or 'change' for a formula marked in parts.
+    """One mark: 'add', 'del', 'cell' for a cell of a table with its old value, 'change' for a formula marked in parts, or
+    'picture' for one that came, went or changed, which the end of the marked file shows.
 
     Level 0 is the full mark, every further one is simpler, and at the last level nothing is inserted. The pieces of
     an edit all have the same levels.
@@ -244,6 +248,10 @@ class Edit:
     steps: list[tuple[str, str]] = field(default_factory=list)  # and its changes, as (deleted, added)
     said: str | None = None  # what the list says for an added line of an algorithm, if not `come`
     table: int = -1  # where the table begins that the list tells as one change, of which this is a part
+    number: int = 0  # of a picture
+    old_at: int = -1  # and where it begins in the old source, if the old one is to be shown
+    old_shot: Shot | None = None  # and itself, once a run of each version has taken it out
+    new_shot: Shot | None = None
     level: int = 0
     lines: list[tuple[int, int]] = field(default_factory=list)  # of each piece in the marked source, as render() left it
     spans: list[tuple[int, int]] = field(default_factory=list)  # and its characters there
@@ -264,6 +272,11 @@ class Edit:
     @property
     def shown(self) -> bool:
         return self.level < self.out
+
+    @property
+    def told(self) -> bool:
+        """Whether the marked file shows the change: a picture at its end, whatever becomes of the sign in the text."""
+        return bool((self.old_shot or self.old_at < 0) and (self.new_shot or not self.come)) if self.kind == 'picture' else self.shown
 
     def lower(self) -> None:
         """One level simpler."""
@@ -478,9 +491,9 @@ CLOSER = re.compile(r'[{}\]&]|\\end(?![A-Za-z])|\\\\|\\label(?![A-Za-z])')
 class Marker:
     """Turns the pairing into edits, and keeps a list of the changes that no edit shows."""
 
-    def __init__(self, old_text: str, new_text: str, old: list[Atom], new: list[Atom], names: Names, deletions: bool) -> None:
+    def __init__(self, old_text: str, new_text: str, old: list[Atom], new: list[Atom], names: Names, deletions: bool, redrawn: Callable[[str], bool], numbers: Iterator[int]) -> None:
         self.old_text, self.new_text, self.old, self.new = old_text, new_text, old, new
-        self.names, self.deletions = names, deletions
+        self.names, self.deletions, self.redrawn, self.numbers = names, deletions, redrawn, numbers  # the last ones of pictures
         self.out: list[Edit] = []
         self.missing: list[Missing] = []
         self.allowed = places_for_text(new)
@@ -488,6 +501,10 @@ class Marker:
         self.floats = in_floats(old), in_floats(new)
         self.front = next((i for i in range(len(old) - 1, -1, -1) if old[i].key == '\\maketitle' or old[i].start < begin_document(old_text).start(1)), -1)
         self.behind = next((j for j, a in enumerate(new) if a.key == '\\maketitle'), -1)
+
+    def within(self, old: tuple[Atom, ...], new: tuple[Atom, ...]) -> Marker:
+        """One for what is inside of a table or an algorithm."""
+        return Marker(self.old_text, self.new_text, [*old], [*new], self.names, self.deletions, self.redrawn, self.numbers)
 
     def run(self, pairs: list[tuple[int | None, int | None]]) -> None:
         todo: list[tuple[int | None, int | None]] = []
@@ -508,7 +525,9 @@ class Marker:
                     (self.tabular if self.new[j].kind == 'table' else self.algorithm)(self.old[i], j)
                     seen, k = j, k + 1
                     continue
-                if j in ready:
+                if self.new[j].kind == 'picture':
+                    self.picture(i, j)
+                elif j in ready:
                     self.out.append(ready[j])
                 self.arguments(self.old[i], self.new[j])
                 seen, k = j, k + 1
@@ -541,6 +560,20 @@ class Marker:
             if come:
                 self.addition(come)
                 seen = come[-1]
+
+    def picture(self, i: int | None, j: int) -> None:
+        """A picture that came or changed gets a sign beside it and no mark inside. One from a file can change under its name."""
+        b = self.new[j]
+        come, gone = self.new_text[b.start:b.end], ''
+        if i is not None:
+            a = self.old[i]
+            gone = self.old_text[a.start:a.end]
+            if a.key == b.key and not self.redrawn(come):
+                return
+        n, before = next(self.numbers), self.old[i] if i is not None else None
+        weight = b.weight + (before.weight if before else 0) if not before or before.key != b.key else 0
+        self.out.append(Edit('picture', [Piece(b.start, (f'\\TCpicture{{{n}}}',)), Piece(b.end, ('\\TCpictured{}',))], weight,
+                             come=come, gone=gone, number=n, old_at=before.start if before and self.deletions else -1))
 
     def arguments(self, a: Atom, b: Atom) -> None:
         """What two paired atoms hide in their keys: an argument of \\begin{...} that is not text, such as a width, an overlay
@@ -580,7 +613,7 @@ class Marker:
     def nested(self, old: tuple[Atom, ...], new: tuple[Atom, ...]) -> None:
         """Marks inside a cell, with the atoms of it alone. Words that took the place of others are one mark with these, so that
         they can stand above each other where the cell cannot break its line."""
-        part = Marker(self.old_text, self.new_text, [*old], [*new], self.names, self.deletions)
+        part = self.within(old, new)
         part.run(words([*range(len(old))], [*range(len(new))], part.old, part.new))
         out: list[Edit] = []
         for e in sorted(part.out, key=lambda e: e.at):
@@ -631,7 +664,7 @@ class Marker:
         b, inner = self.new[j], a.inner if a else ()
         if a and a.key == b.key:
             return
-        part = Marker(self.old_text, self.new_text, [*inner], [*b.inner], self.names, self.deletions)
+        part = self.within(inner, b.inner)
         part.lines = 'begin' if b.inner[0].key == '\\begin{algorithmic}' else 'end'
         pairs = align(part.old, part.new)
         caption = in_captions(part.old)
@@ -754,6 +787,8 @@ class Marker:
                 close()
             if a.kind in INLINE:
                 run.append(j)
+            elif a.kind == 'picture':
+                self.picture(None, j)
             elif a.kind == 'lines':
                 self.algorithm(None, j)
             elif a.kind == 'table':
@@ -816,6 +851,16 @@ class Marker:
         heading = None  # the place of the heading that the atoms belong to
         fresh = False
         items: set[int] = set()  # the parts that begin an item of a list
+        pictures: dict[str, tuple[int, int, str]] = {}  # number, place and source of each, by what stands for it
+
+        def went(piece: Piece, kind: str, body: str, weight: int) -> None:
+            if kind == 'picture':
+                number, start, raw = pictures[body]
+                out.append(Edit('picture', [piece], weight, gone=raw, number=number, old_at=start))
+            else:
+                words = in_words(kind, body)
+                out.append(Edit('del', [piece], weight, gone=words, said=words if kind == 'lines' else None))
+
         last, item = None, False
         spaced = False  # whether a blank stood before this atom, or before the braces that precede it
         for i in gone:
@@ -845,6 +890,10 @@ class Marker:
                     missing.append(Missing('del', raw[:table.body(raw, 0)], 0, here))
             elif a.kind == 'block':
                 missing.append(Missing('del', raw, a.weight, here))
+            elif a.kind == 'picture':
+                n = next(self.numbers)
+                parts.append(('picture', f'\\TCnopicture{{{n}}}', a.weight, False))
+                pictures[parts[-1][1]] = n, a.start, raw
             else:
                 if a.weight or a.key.startswith('\\begin') or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
                     missing.append(Missing('del', raw, lost(a), here))
@@ -869,7 +918,7 @@ class Marker:
             for n, (kind, body, weight, _) in enumerate(parts):
                 lead = '\\par ' if n not in items else '\\TColdstep' if self.lines else '\\item[] '
                 texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), bare(body))
-                out.append(Edit('del', [Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts))], weight, gone=in_words(kind, body)))
+                went(Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts)), kind, body, weight)
             return
         if len(parts) == 1 and parts[0][0] == 'text' and (self.lines or not (parts[0][3] and gone[0] > 0 and old[gone[0]].par)):
             spot = after if after and after.kind in INLINE else before if before and before.kind in INLINE else None
@@ -898,9 +947,9 @@ class Marker:
             elif kind == 'heading':
                 levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\color{{tcdel}}{bare(body)}')]
             else:
-                levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in (struck(body), f'{{\\color{{tcdel}}{bare(body)}}}')]
-            words = in_words(kind, body)
-            out.append(Edit('del', [Piece(at, tuple(levels))], weight, gone=words, said=words if kind == 'lines' else None))
+                texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), f'{{\\color{{tcdel}}{bare(body)}}}')
+                levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in texts]
+            went(Piece(at, tuple(levels)), kind, body, weight)
 
 
 def opening(kind: str, body: str) -> str:
@@ -964,7 +1013,11 @@ def deleted_lines(source: str, caption: bool = False) -> tuple[str, str]:
     return (f'\\TColdfloat{{{title}{source}}} ',) * 2
 
 
-SHOWN = {'display': deleted_display, 'table': deleted_table, 'lines': deleted_lines}
+def as_it_is(mark: str) -> tuple[str]:
+    return (mark,)
+
+
+SHOWN = {'display': deleted_display, 'table': deleted_table, 'lines': deleted_lines, 'picture': as_it_is}
 
 
 def read_alone(source: str) -> list[Atom]:
@@ -996,7 +1049,7 @@ def opened(raw: str) -> str:
 
 
 def starts_block(atoms: list[Atom], i: int) -> bool:
-    return atoms[i].par or atoms[i].kind in ('display', 'block', 'struct')
+    return atoms[i].par or atoms[i].kind in ('display', 'block', 'picture', 'struct')
 
 
 def places_for_text(new: list[Atom]) -> list[bool]:
@@ -1069,11 +1122,13 @@ def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
     return ''.join([*out, new_text[last:]])
 
 
-def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset()) -> tuple[list[Edit], list[Missing], str]:
-    """The edits, what they leave out, and the definitions that the marks need. Without deletions only what is new is marked."""
+def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset(),
+            redrawn: Callable[[str], bool] = lambda source: False) -> tuple[list[Edit], list[Missing], str]:
+    """The edits, what they leave out, and the definitions that the marks need. Without deletions only what is new is marked.
+    redrawn: whether the file that a command for a picture names has changed."""
     old_text = same_order(old_text, new_text)
     (old, _), (new, _) = read(old_text), read(new_text)
-    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions)
+    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined), deletions, redrawn, count(1))
     marker.run(align(old, new))
     macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
-    return marker.out, [x for x in marker.missing if deletions or x.kind == 'add'], for_formulas(style, new_text) + macros + marker.names.definitions()
+    return marker.out, [x for x in marker.missing if deletions or x.kind == 'add'], for_formulas(style, new_text) + macros + marker.names.definitions() + (PICTURES if any(e.kind == 'picture' for e in marker.out) else '')

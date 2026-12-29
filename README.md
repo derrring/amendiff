@@ -26,7 +26,8 @@ document is written for. Without installing, `python3 -m amentex` does the same 
 amentex examples/old.tex examples/new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. The picture above is from these two files.
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. The picture above is from these two files. If a picture
+changed or was deleted, there are also `out/pictures-old.pdf` and `out/pictures-new.pdf`, which `marked.tex` reads.
 
 A version can be a file of a revision in git, by its path from the current folder:
 
@@ -80,8 +81,9 @@ Wrong without a message, or with one under *to check by eye*:
 
 Shown less well than one would like:
 
-- A TikZ picture or a listing that changed is coloured whole, and the lines that changed are in the list.
-- A picture whose file changed under the same name is named in the list, and has no mark at its place.
+- A listing that changed is coloured whole, and the lines that changed are in the list.
+- A picture that changed has no mark inside, since it has colours of its own. A bar in the margin names the page at the end
+  where the old and the new one stand side by side.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.

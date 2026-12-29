@@ -27,7 +27,8 @@ temporary folder.
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
 | Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part and `table.py` for a table | no |
-| Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py` | no |
+| Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a picture changed | no |
+| Compile each version once more for its changed pictures, if there are any | `pictures.py` | yes |
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
 | Compare the pages with those of the new version, find the page of each change, write the list of changes, and run the last passes | `report.py`, with `check.py` and `pdf.py` | yes |
 
@@ -107,8 +108,14 @@ an entry that only got another number has not changed, and two with the same key
 alone, a gone entry was taken for its neighbour from the same journal.
 
 **A picture** that both versions read under one name is compared by what its file holds, without the dates and the programs that it
-names (`pdf.picture()`), so that one that was drawn again from the same data is the same. The list names it, at the place in the source
-that names it.
+names (`pdf.picture()`), so that one that was drawn again from the same data is the same.
+
+**A picture that changed has no mark inside**, since it has colours of its own. This holds for a file and for one that is drawn, as by
+TikZ. Both versions of it stand at the end. The old one cannot be drawn there, since its styles, macros and data may be gone from the
+new document. So each version is compiled once more (`pictures.take()`): its pages are thrown away, and each picture that is wanted
+is shipped as a page of its own size. In the text a bar stands in the margin, as high as the picture, with the page at the end. TeX
+writes where the picture is on the page, and draws the bar in the next run, so that it takes no room and the size of the picture does not matter to it.
+A deleted picture leaves some words in small type. This costs up to three runs of TeX, two of them at the same time as others.
 
 **A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
 environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their

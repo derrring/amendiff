@@ -26,9 +26,9 @@ not look at the page, and every version had been improved against that count.
    place of `\bibliography` and marked, entry by entry.
 7. **Algorithms**, marked in their lines as text is: done. They changed in 14 papers. A deleted line takes no number, so that "line 5"
    still leads to its line. Where a block such as `\If` went, the old algorithm stands below the new one.
-8. **TikZ and other pictures, old and new side by side** at the end of the document, with a word at their place. No colour of ours goes
-   into a picture, which has its own. The old picture could be cut out of the PDF of the old version, since its styles and data may be
-   gone from the new one. This was not tried: it fails if the place of a picture cannot be found on the page.
+8. **TikZ and other pictures, old and new side by side** at the end of the document, with a bar in the margin at their place: done. No
+   colour of ours goes into a picture, which has its own. Each version ships its pictures as pages of their own, since the styles
+   and data of the old one may be gone from the new one.
 9. **Tests of the command line, and a run of all tests on Linux** for each push.
 10. **What the use on documents of our own shows.** It comes before the ledger below, which is closed: an item of it is taken
    up when it is met in use.
@@ -107,7 +107,7 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
 - **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
-  environment, graphics file or TikZ picture is listed or coloured whole.
+  environment of code is coloured whole.
 - **Tables, less common cases** (review of 2026-12-28). In `threeparttable` an old table that should stand below does not compile and is
   only listed. `TALL` in `table.py` counts rows and not their height, so that two tables of 14 rows in large type can run off the page. A column that
   numbers its rows by a counter counts a deleted row too. The caption of an old `longtable` prints the number of the next table.

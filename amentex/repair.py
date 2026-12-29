@@ -135,7 +135,7 @@ class Repair:
         self.log.append((fault.error[0] if fault.error else 'numbers', fault.line, fault.text[:90]))
         last, self.last = self.last, fault
         stays = last and None not in (last.place, fault.place) and (last.error is None) == (fault.error is None) and abs(fault.line - last.line) < 4
-        before = [e for e in self.live() if fault.place is not None and e.at <= fault.place and e.gone]
+        before = [e for e in self.live() if fault.place is not None and e.at <= fault.place and e.gone and e.kind != 'picture']
         if fault.error and fault.place is not None and not stays and (first := blame(self.marks, fault.error, self.written)):
             for e in [first, *(e for e in self.at_errors() if e is not first)]:
                 e.lower()

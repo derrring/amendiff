@@ -21,8 +21,9 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 import made
 
-from amentex import engine, pdf, pipeline, repair, report
-from amentex.check import source_kept
+from amentex import engine, pdf, pictures, pipeline, repair, report
+from amentex.check import in_colour, source_kept
+from amentex.marks import ADDED
 from amentex.report import LIST_HEAD
 from amentex.tex import ENGINES, labels, overfull
 
@@ -288,7 +289,40 @@ class Build(unittest.TestCase):
         self.assertEqual((r.errors, r.faults), ([], []))
         self.assertEqual(changes, ['"2003" changed to "2004"', 'deleted "Bo Bone. A gone paper. Journal of Things, 2002."', 'added "Di Dove. A new paper. Journal of Things, 2005."'])
 
-    def test_a_picture_that_changed_under_its_name_is_listed(self) -> None:
+    def test_a_picture_that_changed_or_went_is_shown_at_the_end(self) -> None:
+        # A mark in a picture would be one more colour among its own. The old one needs the styles of the old document, and a
+        # diagram in a formula of its own was printed with its commands as words. XeTeX did not find the pictures for the end.
+        drawn = '\\begin{tikzpicture}\n\\node[mine] {%s};\n\\end{tikzpicture}'
+        text = ('\\documentclass{article}\n\\usepackage{graphicx,tikz,tikz-cd}\n\\tikzset{mine/.style={%s}}\n\\begin{document}\n\\section{One}\nFirst words.\n\n'
+                '\\begin{figure}[h]\\centering\n\\scalebox{.5}{%s}\n\\caption{Boxes.}\\label{f}\n\\end{figure}\n%s\nLast words.\n\n%s\n\\end{document}\n')
+        old = text % ('draw', drawn % 'alpha', '\\[\\begin{tikzcd} P \\arrow[r] & Q \\end{tikzcd}.\\]', '')
+        new = text % ('fill=yellow', drawn % 'beta', '', drawn % 'gamma')
+        for name in ('pdflatex', 'xelatex'):
+            if not shutil.which(name) or subprocess.run(['kpsewhich', 'tikz-cd.sty'], stdout=subprocess.DEVNULL, check=False).returncode:
+                continue
+            with self.subTest(name), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), old, new, engine=name)
+                pages, body = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'marked.tex').read_text().partition('\\begin{document}')[2]
+                self.assertEqual((r.errors, r.faults, r.pages, r.unmarked), ([], [], [], 0))
+                self.assertEqual((r.tex.d / 'changes.md').read_text().split('\n')[2:-1], [
+                    '- p. 1, Section 1: Figure 1 changed, both are shown at the end', '- p. 1, Section 1: a picture was deleted, shown at the end',
+                    '- p. 1, Section 1: a picture is new'])
+                self.assertIn(f'\\scalebox{{.5}}{{\\TCpicture{{1}}{drawn % "beta"}\\TCpictured{{}}}}', body)
+                here = ''.join(g.text for g in pages[0].glyphs)
+                self.assertEqual([x in here for x in ('alpha', 'beta', 'gamma', 'deleted', 'arrow')], [False, True, True, True, False])
+                taken = [[''.join(g.text for g in p.glyphs).replace(' ', '') for p in pdf.read(r.tex.d / f'pictures-{x}.pdf')] for x in ('old', 'new')]
+                self.assertEqual((taken, body.count('\\TCbeside{')), ([['alpha', 'PQ'], ['beta', 'gamma']], 2))
+                side = [g for g in pages[0].glyphs if in_colour(g, ADDED)]
+                self.assertEqual((''.join(g.text for g in side).replace(' ', ''), all(g.x < min(g.x for g in pages[0].glyphs if g.text == 'F') for g in side)), ('p.2', True))
+
+    def test_a_picture_that_cannot_be_read_at_the_end_is_reported(self) -> None:
+        text = '\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nWords.\n\n\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}\n\\end{document}\n'
+        take = pictures.take
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(pictures, 'take', lambda *a: {n: x._replace(page=9) for n, x in take(*a).items()}):
+            r = marked(Path(t), text % 'alpha', text % 'beta')
+        self.assertEqual((r.errors, r.pages), ([], ['1 of the 1 pictures that changed or were deleted do not compile at the end of marked.pdf']))
+
+    def test_a_picture_that_changed_under_its_name_is_shown(self) -> None:
         text = '\\documentclass{article}\n\\usepackage{graphicx}\n\\graphicspath{{fig/}}\n\\begin{document}\n\\section{One}\nWords.\n\n\\includegraphics{a} \\includegraphics{b}\n\\end{document}\n'
         pixel = base64.b64decode(PIXEL)
         dated = pixel[:33] + b'\0\0\0\x04tIMEdateabcd' + pixel[33:]  # the same picture, drawn on another day
@@ -301,7 +335,8 @@ class Build(unittest.TestCase):
                 (d / version / 'fig/b.png').write_bytes(b)
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
             changes = (d / 'work/changes.md').read_text()
-        self.assertEqual((r.errors, changes), ([], '# Changes\n\n- p. 1, Section 1: the picture fig/a.png changed\n'))
+            shown = (d / 'work/marked.tex').read_text().count('\\TCbeside{')
+        self.assertEqual((r.errors, shown, changes), ([], 1, '# Changes\n\n- p. 1, Section 1: a picture changed, both are shown at the end\n'))
 
     def test_an_old_table_keeps_a_picture_that_the_new_version_does_not_have(self) -> None:
         with tempfile.TemporaryDirectory() as t:

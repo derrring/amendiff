@@ -196,6 +196,13 @@ class Reading(unittest.TestCase):
         # No blank is put beside the deleted text, where the document has none.
         self.assertEqual(marks[0].pieces[0].levels[0], '\\TCdel{基本}')
 
+    def test_a_formula_that_holds_a_drawn_picture_and_nothing_else_is_that_picture(self) -> None:
+        picture = '\\begin{tikzcd} A \\arrow[r] & B \\end{tikzcd}'
+        for before, behind in (('\\[ ', '. \\]'), ('$$', '$$'), ('\\begin{equation}\\label{x} ', '\\label{y}\\end{equation}'), ('\\[ x = ', '\\]'), ('\\[', ' + 1\\]')):
+            found = [(a.kind, (before + picture + behind)[a.start:a.end]) for a in atoms(before + picture + behind)]
+            alone = '=' not in before and '+' not in behind
+            self.assertEqual(found, [('struct', before), ('picture', picture), ('struct', behind)] if alone else [('display', before + picture + behind)])
+
     def test_the_lines_of_an_algorithm(self) -> None:
         # Where each line begins, for the packages in which a command begins it and for the one in which \\; ends it.
         def lines(source: str) -> list[str]:
