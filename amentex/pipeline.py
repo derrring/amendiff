@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 import time
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from itertools import product
@@ -61,6 +61,7 @@ class How(TypedDict, total=False):
     source_changes: bool  # True: the list in the PDF has what the text does not mark as well, as LaTeX source
     colours: tuple[Colour, Colour] | None  # of what is new and of what was deleted; without them those of marks.MARKS
     engine: str | None  # a name of tex.ENGINES for both versions; without it each version tells (tex.engine_of)
+    tell: Callable[[str], None]  # is called with what begins now, in a few words
 
 
 @dataclass
@@ -84,6 +85,7 @@ class Result:
     flat: Flat | None = None  # the new source with the files that its places came from
     colours: tuple[Colour, Colour] = (ADDED, DELETED)
     pages: list[str] = field(default_factory=list)  # what is wrong on the pages of the marked PDF, in words
+    tell: Callable[[str], None] = lambda what: None  # as in How
 
     @property
     def unmarked(self) -> int:
@@ -238,6 +240,8 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     (d / 'before').mkdir()
     old_tex = Tex(d / 'before', there, () if guess(old, [there])[1] else [here], how.get('engine') or engine_of(text[old], old, tex.engine))
     tex.limit = old_tex.limit = CLEAN_LIMIT
+    tell = how.get('tell', Result.tell)
+    tell('compiling the two versions')
     versions = Version(old_tex, 'before', old, how.get('old_bbl') or beside(old), here), Version(tex, 'clean', new, how.get('bbl') or beside(new))
     (before, flat), out = gather(versions)
     for version, p, x in (('old', old, before), ('new', new, flat)):
@@ -288,6 +292,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         two = pool.submit(undefined, tex, before.text, flat.text)
         fixed, unknown = one.result(), two.result()
     started = time.monotonic()
+    tell('comparing them')
 
     def names_one(source: str, files: Collection[Path]) -> bool:
         return any(m[1] and names(m[1], x) for m in ARGUMENT.finditer(source) for x in files)
@@ -296,7 +301,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
     colours = how.get('colours')
-    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
+    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), fixed, round(time.monotonic() - started, 1), how.get('source_changes', False), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
     gone, come = unexplained(r.old, r.new, marks, missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
@@ -305,7 +310,8 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 
 def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
-    fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed)
+    r.tell(f'compiling the new version with {len(r.marks)} marks')
+    fix = Repair(r.tex, r.new, r.marks, r.extra, r.fixed, r.tell)
     drawn = [e for e in r.marks if e.kind == 'picture']
     olds = {e.number: (e.old_at, e.gone) for e in drawn if e.old_at >= 0}
     news = {e.number: (e.at, e.come) for e in drawn if e.come}
@@ -327,6 +333,7 @@ def build(r: Result) -> None:
             shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
             r.tex.also = [*r.tex.also, r.tex.d]  # XeTeX does not look for a picture where it writes
     r.rounds, r.log = fix.rounds, fix.log
+    r.tell('reading the pages, and compiling the list of changes')
     r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.fixed, r.source_changes, r.deletions, r.flat, fix.sound, r.colours)
     r.faults += faults
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():

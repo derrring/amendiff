@@ -19,7 +19,7 @@ from made import Paper
 
 from amentex import engine, marks, pdf, pictures, report
 from amentex.check import biber_labels, source_kept, undone, unexplained, words
-from amentex.reader import begin_document
+from amentex.reader import begin_document, read
 
 SEEDS = range(1, 13)
 DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
@@ -150,6 +150,28 @@ class Laws(unittest.TestCase):
         other = page.replace('Behind it', '\\begin{proof}[Sketch]\nNo word of it is here.\n\\end{proof}\n\nBehind it')
         gone = engine.compare(page % '\\begin{lemma}[Large sets]\nEvery set is one.\n\\end{lemma}\n\n', other % '')[0]
         self.assertTrue(all(e.gone.count('(') == e.gone.count(')') for e in gone), gone)
+
+    def test_a_place_has_the_number_of_its_section_or_none(self) -> None:
+        # With "References" in the contents every section had its title in the list, since the two were counted (2026-12-29).
+        def line(level: str, number: str, title: str, ams: bool = False) -> str:
+            return f'\\@writefile{{toc}}{{\\contentsline {{{level}}}{{' + (f'\\toc{level} {{}}{{{number}}}{{{title}}}' if ams else f'\\numberline {{{number}}}{title}' if number else title) + '}{1}{}}\n'
+
+        one, two = '\\section{One}\n\nIt.\n\n', '\\section[Two]{The second}\\label{b}\n\nIt.\n\n'
+        first, second, last = line('section', '1', 'One'), line('section', '2', 'Two'), line('section', '', 'References')
+        sub = '\\subsection{Of \\own}\n\nIt.\n\n'
+        for name, body, aux, names in (
+            ('more in the contents', one + two, first + second + last, ['Section 1', 'Section 2']),
+            ('fewer in the contents', one + '\\section{Not there}\n\n' + two, first + second, ['Section 1', '', 'Section 2']),
+            ('as the classes of the AMS write it', one + two, line('section', '1', 'One', True) + line('section', '2', 'Two', True) + line('section', '', 'References', True), ['Section 1', 'Section 2']),
+            ('a macro in a title', one + sub + two, first + line('subsection', '1.1', 'Of ours') + second, ['Section 1', 'Section 1.1', 'Section 2']),
+            ('a number that is not whole', one + sub, line('section', 'IV', 'One') + line('subsection', 'A', 'Of ours'), ['Section IV', 'Section IV.A']),
+            ('a part without a number', one + sub + two, first + line('subsection', '', 'Of ours') + second, ['Section 1', 'Section 1', 'Section 2']),
+            ('a section without a number', one + '\\section*{Thanks}\n\nIt.\n\n', first, ['Section 1', '']),
+            ('no numbers', one + two, line('section', '', 'One') + line('section', '', 'Two'), ['', '']),
+        ):
+            with self.subTest(name):
+                text = f'\\begin{{document}}\n{body}\\end{{document}}'
+                self.assertEqual([x for _, x in report.headings(read(text)[0], text, aux)], names)
 
     def test_the_labels_of_biber_are_those_that_are_printed(self) -> None:
         entry = '\\entry{%s}{book}{}{}\n\\field{labelalpha}{%s}\n%s\\endentry\n'

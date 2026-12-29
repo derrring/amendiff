@@ -13,6 +13,7 @@ from difflib import SequenceMatcher
 from itertools import groupby
 from pathlib import Path
 from textwrap import dedent
+from typing import NamedTuple
 
 from . import pdf
 from .check import as_written, biber_labels, printed, references, said, silent
@@ -50,20 +51,39 @@ WORD = {'part': 'Part', 'chapter': 'Chapter'}  # what a heading is called in the
 
 
 def headings(new: list[Atom], text: str, aux: str) -> list[tuple[int, str]]:
-    """Where each part, chapter or section begins in the source, and its number, or its title when it has none."""
+    """Where each part, chapter or section begins in the source, and what the list calls it: its number, or for one that has
+    none the number of what it is a part of, if that has one. The numbers are in the lines for the table of contents, which can
+    have more headings or fewer than the source. A line belongs to the heading with the same title, and between two of these
+    to the next one, when there are as many of both: a macro in a title can be written out there."""
     levels = HEADINGS[:HEADINGS.index('paragraph')]
-    numbers = {x: re.findall(rf'\\contentsline \{{{x}\}}\{{(?:\\numberline \{{([^{{}}]*)\}})?', aux) for x in levels}
-    found = [(a, m[1], m[2]) for a in new if a.kind == 'struct' and (m := HEADING.match(a.key)) and m[1] in levels]
+    lines = []
+    for x in re.finditer(r'\\contentsline \{(\w+)\}(?=\{)', aux):
+        if x[1] in levels:
+            line = aux[x.end() + 1:group_end(aux, x.end()) - 1]
+            # LaTeX writes \numberline {1}Title, and the classes of the AMS \tocsection {}{1}{Title}.
+            found = re.match(r'\\numberline\s*\{([^{}]*)\}|\\toc[a-z]+\s*\{[^{}]*\}\{([^{}]*)\}', line)
+            lines.append(((x[1], bare(line[found.end():] if found else line)), (found[1] or found[2] or '').strip(' .') if found else ''))
     out = [(a.start, 'References') for a in new if a.key == '\\begin{thebibliography}']
-    for level in levels:
-        mine = [a for a, name, star in found if name == level and not star]
-        fits = len(mine) == len(numbers[level])
-        for a, name, star in found:
-            if name == level:
-                number = numbers[level][mine.index(a)] if fits and not star else ''
-                title = re.sub(r'\\label\s*\{[^{}]*\}', '', without_comments(text[a.end:max(a.end, group_end(text, a.end - 1) - 1)]))
-                out.append((a.start, f'{WORD.get(level, "Section")} {number}' if number else ' '.join(title.split())))
+    found_here = [(a, m[1], m[2]) for a in new if a.kind == 'struct' and (m := HEADING.match(a.key)) and m[1] in levels]
+    mine = [(a, level) for a, level, star in found_here if not star]
+    titles = [(level, bare(short[1] if (short := re.search(r'\[(.+)\]\{$', a.key)) else text[a.end:max(a.end, group_end(text, a.end - 1) - 1)])) for a, level in mine]
+    numbers: dict[int, str] = {}
+    for _, i, j, p, q in SequenceMatcher(None, titles, [title for title, _ in lines], autojunk=False).get_opcodes():
+        if j - i == q - p:
+            numbers |= {a.start: n for (a, level), ((there, _), n) in zip(mine[i:j], lines[p:q]) if level == there}
+    inside = [''] * len(levels)  # the numbers of the headings that a place is under
+    for a, level, _ in found_here:
+        k, n = levels.index(level), numbers.get(a.start, '')
+        if n and level.startswith('sub') and (whole := inside[k - 1]) and not (n.startswith(whole.split()[-1]) and n != whole):
+            n = f'{whole}.{n}'  # REVTeX has a Section A in each of its sections
+        inside[k:] = [n, *[''] * (len(levels) - k - 1)]
+        out.append((a.start, next((f'{WORD.get(x, "Section")} {n}' for x, n in zip(reversed(levels), reversed(inside)) if n), '')))
     return sorted(out)
+
+
+def bare(title: str) -> str:
+    """The letters and digits of a title, without its commands and labels."""
+    return ''.join(re.findall(r'[^\W_]+', re.sub(r'\\label\s*\{[^{}]*\}|\\[A-Za-z@]+', ' ', without_comments(title)))).lower()
 
 
 class Quotes:
@@ -146,9 +166,9 @@ class Quotes:
             if '\n' in raw and not raw.startswith(ADDRESS):  # the extract is one line; an address can have a %
                 raw = without_comments(raw)
             if a.kind == 'display':
-                raw = self.formula(kind, raw)
+                raw = f'[{self.formula(kind, raw)}]'
             elif a.kind == 'math':
-                raw = raw if len(raw) <= 40 and raw[0] == '$' else 'formula'
+                raw = raw if len(raw) <= 40 and raw[0] == '$' else '[formula]'
             elif a.kind == 'call':
                 raw = self.reference(kind, raw) or len(raw) > LONG and not raw.startswith(ADDRESS) and self.held(kind, raw) or f'\ue000{raw}\ue001'
             # A footnote can stand at a word without a blank.
@@ -161,7 +181,36 @@ class Quotes:
         return ' '.join(out.split())
 
 
-Entry = tuple[str, str, list[tuple[str, str]], str]  # where; the page in the marked file if another, or the kind of block; what changed; its file and line
+class Place(NamedTuple):
+    page: str  # of the new version, as "p. 4", or "title"
+    marked: str  # the number of the page in the marked PDF
+    title: str  # "title" in the title block, of which TeX tells no page
+    section: str
+    line: str  # the file and the line, in a document that is in several files
+
+    def __str__(self) -> str:
+        return ', '.join(x for x in (self.page, self.section, self.line) if x)
+
+    @property
+    def linked(self) -> str:
+        """The page of the marked PDF, which a click opens."""
+        return f'\\TCtopage{{{self.marked}}}' if self.marked else self.title
+
+    @property
+    def here(self) -> str:
+        """The place for a reader of the marked PDF."""
+        return ', '.join(x for x in (self.linked, self.section) if x)
+
+
+NOWHERE = Place('', '', '', '', '')
+
+
+class Entry(NamedTuple):
+    place: Place
+    items: list[tuple[str, str]]  # what changed, each with its kind
+    name: str = ''  # of the environment that is shown as source
+
+
 COMMAND = re.compile('\ue000([^\ue001]*)\ue001')  # a command of the document in an extract, between two characters that no text has
 LONG = 60  # letters of a command of the document that the list prints; of a longer one it has the words
 ADDRESS = '\\href', '\\url'  # what tells two of these apart is no word
@@ -170,6 +219,10 @@ COUNTED = {'algocf': 'Algorithm', 'AlgoLine': 'Line', 'enumi': 'Item', 'enumii':
 PRINTS = re.compile(r'(?<![\\A-Za-z@])[^\W_]|[^\w\s\\{}~@]|\\[^A-Za-z@]')  # what prints something, if it is not the name of a command
 LINE = re.compile(r'\\;|\\[a-z]?[A-Z]')  # between two lines of an algorithm
 TRIALS = 12  # how often the list is compiled at most; the last time with words only
+# A link to a page by its number, for which nothing has to stand on that page and no package is needed.
+TO_PAGE = (r'\def\TCtopage#1{\mbox{\ifdefined\pdfextension\pdfextension startlink attr{/Border[0 0 0]} goto page #1 {/XYZ null 99999 null}\relax p. #1\pdfextension endlink\relax'
+           r'\else\ifdefined\pdfstartlink\pdfstartlink attr{/Border[0 0 0]} goto page #1 {/XYZ null 99999 null}\relax p. #1\pdfendlink'
+           r'\else\special{pdf:bann << /Type /Annot /Subtype /Link /Border [0 0 0] /Dest [@page#1 /XYZ null 99999 null] >>}p. #1\special{pdf:eann}\fi\fi}}')
 LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the list begins here
 
 
@@ -260,10 +313,19 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
             return ''
         return str(table[lines[min(bisect_left(lines, line), len(lines) - 1)]])
 
-    def where(at: int) -> str:
+    put = sorted((p.at, a, b) for e in marks if e.shown for p, (a, b) in zip(e.pieces, e.lines))  # the lines of each piece of a mark
+
+    def place(at: int, first: int = 0) -> Place:
+        """Where a position of the new source is. first: its line in the marked file, when a mark knows it."""
+        if not first and put:
+            k = max(bisect_left(put, (at + 1,)) - 1, 0)
+            p, a, b = put[k]
+            first = b + new_text.count('\n', p, at) if p <= at else a - new_text.count('\n', at, p)
         k = bisect_left([p for p, _ in parts], at) - 1
-        here = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
-        return ', '.join(x for x in (f'p. {here}' if here else 'title' if at < front else '', parts[k][1] if k >= 0 else '') if x)
+        front_page = 'title' if at < front else ''
+        in_new = page('numbered', numbered.count('\n', 0, at) + 1, at < front)
+        in_marked = page('marked', first, at < front) if first else in_new  # without any mark the pages are the same
+        return Place(in_new and f'p. {in_new}' or front_page, in_marked, front_page, parts[k][1] if k >= 0 else '', line(at))
 
     def line(at: int) -> str:
         """The file and the line, in a document that is in several files."""
@@ -304,7 +366,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
             if e.kind == 'change':
                 items.append(('formula', quotes.formula('add', new_text[e.at:e.pieces[-1].at])))
                 for step in dict.fromkeys(e.steps):
-                    items += [(kind, f'${" ".join(without_comments(s).split())}$' if len(s) <= 40 else 'a part') for kind, s in zip(('del', 'add'), step) if s]
+                    items += [(kind, f'${" ".join(without_comments(s).split())}$' if len(s) <= 40 else '[a part]') for kind, s in zip(('del', 'add'), step) if s]
             elif e.kind == 'cell' and (both := [(kind, q) for kind, s in (('del', e.gone), ('add', e.come)) if (q := quotes.text(kind, s))]):
                 items += both
             elif before is not e and before.kind == e.kind == 'add' and before.said is e.said is None and items and items[-1][0] == 'add' and not PRINTS.search(without_comments(new_text[before.pieces[-1].at:e.at])):
@@ -319,16 +381,16 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
             else:
                 source += [(e.at, kind, s) for kind, s in (('del', e.gone), ('add', e.come)) if s]
             if len(items) > n and 'cell' not in (before.kind, e.kind) and 0 <= last < e.at and (kept := between(last, e.at)):
-                items.insert(n, ('', '') if n and kept == '...' == items[n - 1][1][-3:] else ('kept', kept))
+                again = n and kept == '...' == items[n - 1][1][-3:]
+                items.insert(n, ('', '') if again or not re.search(r'\w|\$|\.\.\.', kept) else ('kept', kept))
             last = max(last, e.pieces[-1].at)
         if items:
-            there, place = page('marked', first[0][0], at < front) if (first := group[0].lines) else '', where(at)
-            out.append((place, there if there and place.split(',')[0] != f'p. {there}' else '', items, line(at)))
+            out.append(Entry(place(at, first[0][0] if (first := group[0].lines) else 0), items))
             order_of.append(at)
     for x in missing:
         if x.kind == 'note':
             order_of.append(x.at if x.at >= 0 else len(new_text))
-            out.append((where(x.at), '', [('note', x.text)], line(x.at)) if x.at >= 0 else ('', '', [('note', x.text)], ''))
+            out.append(Entry(place(x.at) if x.at >= 0 else NOWHERE, [('note', x.text)]))
     out = [x for _, x in sorted(zip(order_of, out), key=lambda y: y[0])]
     changed: list[Entry] = []
     for at, found in groupby(sorted(source, key=lambda x: (x[0], x[1] == 'add')), key=lambda x: x[0]):
@@ -340,15 +402,15 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
         for name, texts in parts_of.items():
             lines = in_lines(texts[0][1], texts[1][1]) if name and [kind for kind, _ in texts] == ['del', 'add'] else []
             items = lines or [(kind, s if len(s) <= 90 else s[:90] + ' ...') for kind, s in ((kind, ' '.join(s.split())) for kind, s in texts)]
-            if changed and not name and changed[-1][:2] == (where(at), '') and changed[-1][3] == line(at):
-                changed[-1][2].extend(items)
+            if changed and not name and (changed[-1].place, changed[-1].name) == (place(at), ''):
+                changed[-1].items.extend(items)
             elif items:
-                changed.append((where(at), name, items, line(at)))
+                changed.append(Entry(place(at), items, name))
     pictures = []
     for e in sorted((e for e in marks if e.old_shot and e.told), key=lambda e: e.at):
         name = quotes.block(e.at, True) if e.come else 'a picture that was deleted'
         sizes = ''.join(f'{{{s.page}}}{{{s.width}}}{{{s.height}}}' if s else '{0}{0}{0}' for s in (e.old_shot, e.new_shot))
-        pictures.append(f'\\TCbeside{{{e.number}}}{{{where(e.at).split(",")[0]}: {name}}}{sizes}')
+        pictures.append(f'\\TCbeside{{{e.number}}}{{{place(e.at, e.lines[0][0] if e.lines else 0).linked}: {name}}}{sizes}')
     return out, changed, pictures
 
 
@@ -365,32 +427,29 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
     it, by the number of that line: 0 as it is, though a long command of the document is shown as source, 1 with all of these
     commands as source, 2 with words only. A picture that does not compile goes out at 2."""
     word, sign = {'del': 'deleted', 'add': 'added', 'kept': 'unchanged'}, {'del': '-', 'add': '+'}
-    text, tex = ['# Changes', ''], ['', f'\\clearpage\\par{LIST_HEAD}\\par\\medskip', '{\\small\\raggedright']
-    for where, page, items, line in found:
+    text, tex = ['# Changes', ''], ['', f'\\clearpage\\par{LIST_HEAD}\\par\\medskip', '{\\small\\raggedright' + TO_PAGE]
+    for place, items, _ in found:
         said: list[str] = []
         for (kind, q), (before, p) in zip(items, [('', ''), *items]):
             if (before, kind) == ('del', 'add'):
                 said[-1] = f'"{p}" changed to "{q}"'
             elif kind and (kind, q) != ('kept', '...'):
                 said.append(f'{q}:' if kind == 'formula' else q if kind == 'note' else f'{word[kind]} "{q}"')
-        text.append('- ' + (f'{there}: ' if (there := ', '.join(x for x in (where, line) if x)) else '') + COMMAND.sub(r'\1', '; '.join(said).replace(':;', ':')))
+        text.append('- ' + (f'{place}: ' if str(place) else '') + COMMAND.sub(r'\1', '; '.join(said).replace(':;', ':')))
         if level[len(tex)] > 1:
-            items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', re.sub(r'\$[^$]*\$', 'formula', q))) for kind, q in items]
-            where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
+            items = [(kind, re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~\ue000\ue001]', ' ', re.sub(r'\$[^$]*\$', '[formula]', q))) for kind, q in items]
         line = ''.join(('' if re.match(r'[,.;:)](?!\.)', q) else ' ') + (q if kind in ('formula', 'note') else shown(kind, q, level[len(tex)] > 0)) for kind, q in items if kind).lstrip()
-        place = where + (f' (here p. {page})' if page else '')
-        tex.append(f'\\noindent {f"{place}: " if place else ""}{line}\\par')
+        tex.append(f'\\noindent {f"{place.here}: " if place.here else ""}{line}\\par')
     if source:
         title = 'Other changes, shown as LaTeX source'
         text += ['', f'## {title}', '']
         rule = '\\medskip\\noindent\\rule{\\linewidth}{.4pt}\\par\\nobreak' if found else ''
         below = [f'{rule}\\medskip\\noindent{{\\bfseries {title}}}\\par\\nobreak']
-        for where, name, items, line in source:
-            text += [f'- {", ".join(x for x in (where, line, name) if x) or "in the source"}:', '', '  ````diff', *(f'  {sign[kind]} {s}' for kind, s in items), '  ````', '']
+        for place, items, name in source:
+            text += [f'- {", ".join(x for x in (str(place), name) if x) or "in the source"}:', '', '  ````diff', *(f'  {sign[kind]} {s}' for kind, s in items), '  ````', '']
             if level[len(tex) + len(below)]:
                 items = [(kind, s.encode('ascii', 'replace').decode()) for kind, s in items]
-                where = re.sub(r'\\[A-Za-z@]+|[\\{}^_&#%~$]', ' ', where)
-            named = ', '.join(x for x in (where, name and f'\\texttt{{{code(name)}}}') if x)
+            named = ', '.join(x for x in (place.here, name and f'\\texttt{{{code(name)}}}') if x)
             below.append(f'\\smallskip\\noindent {named or "in the source"}:\\par\\nobreak' + ''.join(
                 f'\\noindent\\hangindent3em{{\\color{{tc{kind}}}\\texttt{{{code(f"{sign[kind]} {s}")}}}}}\\par' for kind, s in items))
         tex += below if with_source else []
@@ -445,7 +504,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         return found, [], []
     listed, source, pictures = entries(new, marks, missing, d, flat)
     if head := in_preamble(old, new, deletions):
-        source.insert(0, ('preamble', '', head, ''))
+        source.insert(0, Entry(NOWHERE._replace(page='preamble', title='preamble'), head))
     before = labels(d / 'marked.aux')
     length = count(d / 'marked.log')
     try:

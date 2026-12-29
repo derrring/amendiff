@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_left
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -78,9 +79,10 @@ class Fault(NamedTuple):
 class Repair:
     """The repair of one marked file in the folder of `tex`. run() leaves marked.tex as the levels of the edits say."""
 
-    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str, good: dict[str, str]) -> None:
+    def __init__(self, tex: Tex, new: str, marks: list[Edit], extra: str, good: dict[str, str], tell: Callable[[str], None] = lambda what: None) -> None:
         self.tex, self.d, self.new, self.marks, self.extra, self.good = tex, tex.d, new, marks, extra, good
         self.rounds = 0
+        self.tell = tell
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
         self.last: Fault | None = None
@@ -89,6 +91,8 @@ class Repair:
     def run(self) -> None:
         for n in range(1, ROUNDS + 1):
             self.rounds = n
+            if n > 1:
+                self.tell(f'compiling it again, with {len(self.live())} marks')
             fault = self.fault(last=True)
             if fault and self.live():
                 self.act(fault)

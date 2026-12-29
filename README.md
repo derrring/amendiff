@@ -45,10 +45,12 @@ amentex HEAD~3:paper.tex paper.tex -o out
   In `beamer` it leads nowhere.
 - **What TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
   behind `\end{document}`. In the preamble only a comment is left out.
-- **The list** at the end of the PDF, and in `changes.md`, gives the page and the section of each change. For a document in
-  several files `changes.md` gives the file and the line too. What the text does not mark, or marks only as a whole, as a
-  listing of code, is in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With
-  `--source-changes` the PDF has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
+- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page of each change in the marked
+  PDF, which a click opens, and `changes.md` gives the page in the new version, as for a letter to a referee. Both give
+  the number of the section, if it has one. For a document in several files `changes.md` gives the file and the line
+  too. What the text does not mark, or marks only as a whole, as a listing of code, is in `changes.md` under *Other
+  changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes` the PDF has it as well. Some
+  changes are not found at all: see the [Known limits](#known-limits).
 - **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
   after a change of a macro, which references changed or are not defined, on which pages of the marked PDF text runs off the page, and which
   words are missing there because of a mark. It reports this and does not repair it.

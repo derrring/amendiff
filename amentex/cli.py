@@ -17,6 +17,7 @@ import argparse
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from . import __version__
@@ -49,10 +50,17 @@ def main() -> int:
     parser.add_argument('--bbl', type=Path, metavar='FILE', help='the bibliography of the new version, when it is not the .bbl file beside it')
     parser.add_argument('--source-changes', action='store_true', help='end the PDF with the other changes too, as LaTeX source: those that the text does not mark, and the lines that changed in code or pictures')
     a = parser.parse_args()
+    started = time.monotonic()
+
+    def tell(what: str) -> None:
+        """What begins now, for someone who waits: a long document takes minutes."""
+        if sys.stderr.isatty():
+            print(f'{time.monotonic() - started:4.0f} s  {what}', file=sys.stderr)
+
     try:
         with tempfile.TemporaryDirectory() as t:
             old, new = fetch(a.old, Path(t) / 'old'), fetch(a.new, Path(t) / 'new')
-            r = run(old, new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine, colours=a.colors, bbl=a.bbl, source_changes=a.source_changes)
+            r = run(old, new, a.output, style='shade' if a.shade else 'line', deletions=not a.only_new, engine=a.engine, colours=a.colors, bbl=a.bbl, source_changes=a.source_changes, tell=tell)
     except Failure as e:
         print(f'amentex: {e}', file=sys.stderr)
         return 2

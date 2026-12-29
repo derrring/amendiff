@@ -162,6 +162,25 @@ class Build(unittest.TestCase):
             self.assertIn(words, pages)
         self.assertNotIn('of three', told)
 
+    def test_a_page_in_the_list_leads_to_the_change(self) -> None:
+        # The list had two page numbers in each entry, of which one was of a PDF that its reader does not have (2026-12-29).
+        page = '\\documentclass{article}\n%s\n\\begin{document}\n\\section{One}\nIt begins.\n\n%s\\newpage\n\\section{Two}\nHere the %s lamp burns.\n\\end{document}\n'
+        gone = 'A line of the old version that is no more in the new one.\n\n' * 60
+        for name, extra in (('pdflatex', ''), ('xelatex', ''), ('lualatex', ''), ('pdflatex', '\\usepackage{hyperref}')):
+            with self.subTest(name + extra), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), page % (extra, gone, 'green'), page % (extra, '', 'yellow'), engine=name)
+                self.assertEqual((r.errors, r.pages), ([], []))
+                self.assertIn('- p. 2, Section 2: "green" changed to "yellow"', (r.tex.d / 'changes.md').read_text())
+                file = str(r.tex.d / 'marked.pdf')
+                text = [''.join(g.text for g in p.glyphs) for p in pdf.read(r.tex.d / 'marked.pdf')]
+                there = next(k for k, x in enumerate(text, 1) if 'lampburns' in x)
+                self.assertGreater(there, 2)
+                self.assertIn(f'p.{there},Section2:greenyellow', text[-1])
+                shown = [subprocess.run(['mutool', 'show', file, x], capture_output=True, text=True, check=True).stdout for x in ('pages', 'grep')]
+                objects = {m[2]: int(m[1]) for m in re.finditer(r'page (\d+) = (\d+) 0 R', shown[0])}
+                links = [objects[m[1]] for m in re.finditer(r'\[\s*(\d+) 0 R\s*/XYZ null 99999 null', shown[1])]
+                self.assertEqual(sorted({*links} & {there}), [there], links)
+
     def test_what_the_list_cannot_print_costs_no_formula(self) -> None:
         # \\verb does not stand in an argument. For one such entry every formula of the list became the word "formula", in 26
         # of the 71 evaluated papers (2026-12-28). The others are a label in a heading, which the list set again, and a
@@ -179,9 +198,9 @@ class Build(unittest.TestCase):
         self.assertEqual(written.call_count, 2)
 
     def test_the_list_tells_two_references_apart(self) -> None:
-        # Both forms of each pair were the same in the list, an address with a percent sign was cut there, and what followed
-        # a comment in a heading was not in the PDF (review of 2026-12-28).
-        old = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section*{Notes % todo\nhere}\nBy \\cite[Theorem 2]{x} it holds.\n\n'
+        # Both forms of each pair were the same in the list, an address with a percent sign was cut there (review of
+        # 2026-12-28). A section without a number is not named.
+        old = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section*{Notes here}\nBy \\cite[Theorem 2]{x} it holds.\n\n'
                'See \\href{https://example.org/a/long/address/of/an/article/on/balls/0022}{Lions and Jones, a long time ago}.\n\nAlso.\n'
                '\\begin{thebibliography}{9}\\bibitem{x} One.\\end{thebibliography}\n\\end{document}\n')
         link = '\\href{https://example.org/article%20on/balls}{Lions\nand others}'
@@ -189,7 +208,7 @@ class Build(unittest.TestCase):
             r = marked(Path(t), old, old.replace('Theorem 2', 'Theorem 3').replace('0022', '0033').replace('Also', f'Also {link}'))
             listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
             markdown = (r.tex.d / 'changes.md').read_text()
-        for said in ('Noteshere:[1,Theorem2][1,Theorem3]', 'balls/0022}', 'balls/0033}'):
+        for said in ('p.1:[1,Theorem2][1,Theorem3]', 'balls/0022}', 'balls/0033}'):
             self.assertIn(said, listed)
         self.assertIn(' '.join(link.split()), markdown)
 

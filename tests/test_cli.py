@@ -59,7 +59,15 @@ class CommandLine(unittest.TestCase):
                               (['--colors', '#274762,a56b7A'], {'colours': ((39, 71, 98), (165, 107, 122))}), ([], {})):
             with self.subTest(args):
                 run = call('a.tex', 'b.tex', '-o', 'there', *args, result=result())[3]
-                run.assert_called_once_with(Path('a.tex'), Path('b.tex'), Path('there'), **(plain | changed))
+                run.assert_called_once_with(Path('a.tex'), Path('b.tex'), Path('there'), **(plain | changed), tell=mock.ANY)
+
+    def test_what_begins_is_told_on_a_terminal_only(self) -> None:
+        for terminal in (True, False):
+            err = io.StringIO()
+            with (self.subTest(terminal), mock.patch.object(sys, 'argv', ['amentex', 'a.tex', 'b.tex']), mock.patch.object(err, 'isatty', lambda terminal=terminal: terminal),
+                  mock.patch('amentex.cli.run', side_effect=lambda *a, **how: how['tell']('comparing them') or result()), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err)):
+                self.assertEqual(cli.main(), 0)
+                self.assertEqual(err.getvalue(), '   0 s  comparing them\n' if terminal else '')
 
     def test_a_wrong_call_ends_before_any_work(self) -> None:
         for args in (['old.tex'], ['old.tex', 'new.tex', '--engine', 'tex'], ['old.tex', 'new.tex', '--unknown'],

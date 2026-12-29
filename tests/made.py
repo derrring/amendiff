@@ -238,7 +238,7 @@ class Paper:
 ADD, DEL = '#2660a4', '#b03a48'
 # Where the list begins in the text of a marked PDF without blanks. The list repeats the changes in their colours, so it is
 # no evidence for the marks in the text.
-LIST = re.compile(r'Changes(?=p\.\d|title(?::|\(here)|$)')
+LIST = re.compile(r'Changes(?=p\.\d|title:|$)')
 
 
 def coloured(pdf: Path) -> list[tuple[str, str]]:
