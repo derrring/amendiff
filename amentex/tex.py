@@ -208,19 +208,45 @@ def overfull(log: Path) -> list[tuple[int, int, float]]:
 
 
 def pages(d: Path, job: str) -> dict[int, int]:
-    """The first page on which each line of the source shows."""
+    """The first page on which each line of the source shows.
+
+    TeX puts the head and the foot around a page while it reads on, and SyncTeX gives them the line that is read then, which
+    can be of the next page. All boxes that are made at that moment have this line, and LuaTeX gives it to the kerns of older
+    boxes too. So this line counts only in a horizontal box that has it as well, inside of a vertical one that holds something
+    of another line, as the text of the page does."""
     f = d / f'{job}.synctex.gz'
     if not f.exists():
         return {}
     out: dict[int, int] = {}
+    around: dict[int, int] = {}  # the lines that only a head or a foot has
     page, tag = 0, ''
+    outer = ''  # the file and the line of the box that is the page
+    boxes: list[tuple[bool, set[int], str]] = []  # each open box: does it hold another line, its lines that do not count yet, its kind
     with gzip.open(f, 'rt', errors='replace') as lines:
         for line in lines:
             if line.startswith('Input:'):
                 _, number, name = line.rstrip('\n').split(':', 2)
                 tag = number if name.endswith(f'{job}.tex') else tag
             elif line[0] == '{':
-                page = int(line[1:])
-            elif line[0] in 'xkg$hv' and (m := re.match(r'.(\d+),(\d+):', line)) and m[1] == tag:
-                out.setdefault(int(m[2]), page)
-    return out
+                page, outer, boxes = int(line[1:]), '', [(False, set(), '')]
+            elif line[0] in '])' and len(boxes) > 1:
+                holds, waiting, _ = boxes.pop()
+                if holds:
+                    out |= {x: page for x in waiting if x not in out}
+                else:
+                    boxes[-1][1].update(waiting)
+            elif line[0] == '}' and boxes:
+                around |= {x: page for x in boxes[0][1] if x not in around}
+            elif m := re.match(r'[xkg$hvr\[(](\d+),(\d+):', line):
+                here = f'{m[1]},{m[2]}'
+                outer = outer or here
+                if boxes and here != outer and boxes[-1][2] != '(':
+                    boxes[-1] = (True, *boxes[-1][1:])
+                if line[0] in '[(':
+                    boxes.append((False, set(), line[0] if here == outer else ''))
+                elif line[0] != 'r' and m[1] == tag:
+                    if here != outer:
+                        out.setdefault(int(m[2]), page)
+                    elif boxes and boxes[-1][2] == '(':
+                        boxes[-1][1].add(int(m[2]))
+    return around | out

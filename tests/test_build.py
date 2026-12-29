@@ -22,10 +22,9 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 import made
 
 from amentex import engine, pdf, pictures, pipeline, repair, report
-from amentex.check import in_colour, source_kept
-from amentex.marks import ADDED
+from amentex.check import source_kept
 from amentex.report import LIST_HEAD
-from amentex.tex import ENGINES, Tex, labels, overfull
+from amentex.tex import ENGINES, Tex, labels, overfull, pages
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
@@ -52,6 +51,30 @@ def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> pipeline
     return pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', **how)
 
 
+# The same page as without it. What is drawn over a page began at another corner, and was off the page in 2 of 8 papers (2026-12-29).
+OFFSET = '\\hoffset=-1in\\voffset=-1in\\advance\\oddsidemargin1in\\advance\\topmargin1in\n'
+
+
+def bars(file: Path, page: int = 1) -> list[tuple[float, float]]:
+    """The bars in the margins of a page: where each begins, and how high it is."""
+    trace = subprocess.run(['mutool', 'draw', '-F', 'trace', str(file), str(page)], capture_output=True, text=True, check=True).stdout
+    filled = re.finditer(r'<fill_path [^>]*transform="1 0 0 -1 (\S+) \S+">\s*<moveto x="0" y="0"/>\s*<lineto x="1\.19\d*" y="0"/>\s*<lineto x="1\.19\d*" y="([\d.]+)"/>', trace)
+    drawn = re.finditer(r'<stroke_path linewidth="1\.19\d*"[^>]*transform="1 0 0 -1 (\S+) \S+">\s*<moveto x="(\S+)" y="(\S+)"/>\s*<lineto x="\2" y="(\S+)"/>', trace)  # XeTeX
+    return [(float(m[1]), float(m[2])) for m in filled] + [(float(m[1]) + float(m[2]), abs(float(m[4]) - float(m[3]))) for m in drawn]
+
+
+def numbers(page: pdf.Page) -> list[tuple[int, float, float]]:
+    """The numbers of the lines of a page: number, the side where it is next to the text, and height."""
+    out: list[tuple[str, float, float, float]] = []
+    for g in page.glyphs:
+        if g.text.isdigit() and g.colour == (.55,):
+            if out and abs(out[-1][3] - g.y) < .1 and g.x - out[-1][2] < 1:
+                out[-1] = (out[-1][0] + g.text, out[-1][1], g.x + g.width, g.y)
+            else:
+                out.append((g.text, g.x, g.x + g.width, g.y))
+    return [(int(n), round(b if a < page.box[2] / 2 else a, 1), y) for n, a, b, y in out]
+
+
 @unittest.skipUnless(TOOLS, 'needs pdflatex and mutool')
 class Build(unittest.TestCase):
     def test_planted_changes_are_printed_in_the_colour_of_their_mark(self) -> None:
@@ -66,7 +89,7 @@ class Build(unittest.TestCase):
             listed = (r.tex.d / 'changes.md').read_text()
             self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 0, []))
             self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
-            self.assertIn('formula (1): added "$= 1 + 4 + \\dots + n^2$"', listed)
+            self.assertIn('[formula (1)]: added "$= 1 + 4 + \\dots + n^2$"', listed)
             self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
 
     def test_every_engine_gives_the_same_marks(self) -> None:
@@ -145,22 +168,110 @@ class Build(unittest.TestCase):
             self.assertNotIn('lIf', told)
             self.assertNotIn('lIf', ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs))
 
-    def test_the_list_prints_what_stands_between_two_changes(self) -> None:
-        # Of the first of these it had one word twice, and nothing between (2026-12-29).
+    def test_the_list_has_only_what_changed(self) -> None:
+        # Of the first of these it had one word twice, and nothing between; then what did not change was in it too (2026-12-29).
         page = ('\\documentclass{article}\n\\begin{document}\nIt is known. For %s the last player wins in each of the games here.\n\n'
                 'A %s chair of the first kind in each row has a %s leg.\n\nWe count %s of %s{three} %s cases in this line of the text.\n\n'
-                'Take %s [0, 1] and \\emph{%s words} here in this line of the text as well.\n\\end{document}\n')
+                'Take %s [0, 1] and \\emph{%s words} here in this line of the text as well%s.\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
-            r = marked(Path(t), page % ('$n$ even', 'wooden', 'wooden', 'some', '\\textbf', 'few', 'old', 'old'), page % ('even $n$', 'iron', 'iron', 'all', '\\emph', 'many', 'new', 'new'))
+            r = marked(Path(t), page % ('$n$ even', 'wooden', 'wooden', 'some', '\\textbf', 'few', 'old', 'old', ''), page % ('even $n$', 'iron', 'iron', 'all', '\\emph', 'many', 'new', 'new', '. It ends'))
             self.assertEqual(r.errors, [])
             told = (r.tex.d / 'changes.md').read_text()
             pages = ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs).partition('Changes')[2]
-        self.assertIn('added "even"; unchanged "$n$"; deleted "even"', told)
+        self.assertIn('added "even"; deleted "even"', told)
         self.assertIn('"wooden" changed to "iron"; "wooden" changed to "iron"', told)
-        self.assertIn('"old" changed to "new"; unchanged "[0, 1] and"; "old" changed to "new"', told)
-        for words in ('evenneven', 'woodeniron...woodeniron', 'someall...fewmany'):
+        self.assertIn('"old" changed to "new"; "old" changed to "new"', told)
+        self.assertNotIn('....', pages)
+        for words in ('even...even', 'woodeniron...woodeniron', 'someall...fewmany', 'oldnew...oldnew'):
             self.assertIn(words, pages)
         self.assertNotIn('of three', told)
+
+    def test_the_list_says_which_formula(self) -> None:
+        # A formula in \\(...\\), a long one, and every displayed one without a number was the word "formula" (2026-12-29).
+        page = ('\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nTake a point \\(%s\\) with care in this line of the text.\n\n%s'
+                'Then\n\\begin{align*} g(x) &= a+b+c+d \\\\ &\\le e+%s \\end{align*}\nand\n\\begin{equation}\\label{e} u=%s+a+b+c+%s \\end{equation}\nend it.\n\\end{document}\n')
+        long = '+'.join(f'a_{{{n}}}' for n in range(10, 50))
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % ('x', '', 'f', 'd', 'c'), page % ('y', f'A new line with ${long}$ in it.\n\\[ Q_c := \\sum_{{k=1}}^m y_k + 1 \\]\n', 'k', 'z', 'q'))
+            self.assertEqual((r.errors, r.pages), ([], []))
+            told = (r.tex.d / 'changes.md').read_text()
+            end = pdf.read(r.tex.d / 'marked.pdf')[-1]
+        for said in ('"$x$" changed to "$y$"', f'added "A new line with ${long}$ in it."', 'added "$Q_c := \\dots$"', '[formula]: "$f$" changed to "$k$"', '[formula (1)]: "$d$" changed to "$z$"; "$c$" changed to "$q$"'):
+            self.assertIn(said, told)
+        self.assertTrue(all(end.holds(g) for g in end.glyphs))
+
+    def test_the_lines_are_numbered_and_the_list_names_them(self) -> None:
+        # All numbers of a column stand on one vertical line, however far the text is indented, and the right column goes on
+        # where the left one ends. What moved a line for its number was the blank between the number and the formula (2026-12-29).
+        body = ('\\section{A title}\nPlain words of the text, then %s one.\n\\begin{itemize}\\item An item with %s in it.\\end{itemize}\n'
+                '\\begin{align} a &= b + %s \\\\ c &= d \\end{align}\nMore words.\n\n%sA note\\footnote{With %s words.} here.\n\n%s\\newpage\n\nBehind it %s stands.\n')
+        old = ('the first', 'one thing', 'k', 'All of this paragraph goes away.\n\n', 'few', '', 'little')
+        new = ('the second', 'two things', 'm', '', 'many', '\\[ h = \\int_0^1 z\\,dz \\]\n', 'much')
+        for tex, columns, offset in (('pdflatex', '', ''), ('lualatex', '', OFFSET), ('pdflatex', '[twocolumn]', OFFSET)):
+            page = f'\\documentclass{columns}{{article}}\n\\usepackage{{amsmath}}\n{offset}\\begin{{document}}\n%s\\end{{document}}\n'
+            with self.subTest(tex=tex, columns=columns), tempfile.TemporaryDirectory() as t:
+                r = marked(Path(t), page % body % old, page % body % new, engine=tex)
+                pages = pdf.read(r.tex.d / 'marked.pdf')
+                told = ''.join(g.text for g in pages[-1].glyphs)
+                self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
+                found = [numbers(p) for p in pages[:-1]]
+                self.assertEqual([[n for n, _, _ in p] for p in found], [list(range(1, 12))] if columns else [list(range(1, 11)), [1]])
+                self.assertEqual(len(left := {x for p in found for _, x, _ in p if x < 300}), 1)
+                self.assertAlmostEqual(min(g.x for g in pages[0].glyphs if g.colour != (.55,)) - left.pop(), 12, delta=1)
+                self.assertEqual([n for p in found for n, x, _ in p if x > 300], [11] if columns else [])
+                for said in ('1,l.2:firstsecond', '1,l.3:onethingtwothings', '1,l.4:[formula]km', '1,l.7:Allofthisparagraph', '1,l.9:h=', '1,l.10:fewmany', '1,l.11:littlemuch' if columns else '2,l.1:littlemuch'):
+                    self.assertIn(f'p.{said}', told)
+                self.assertNotIn('l.', (r.tex.d / 'changes.md').read_text())
+
+    def test_what_is_one_line_and_what_is_more(self) -> None:
+        # A turned table had numbers where its rows would stand if it were not turned, the rows of a scaled one were at the
+        # wrong places too, a page that was nearly a table had none below it, and a large bracket had one for each piece (2026-12-29).
+        rows = ' \\\\\n'.join(f'Row {n} & {n}.5 & a longer cell {n}' for n in range(40))
+        few = ' \\\\\n'.join(f'Row {n} & {n}.5' for n in range(12))
+        matrix = ' \\\\ '.join(f'{n} & 0' for n in range(9))
+        parts = ('Plain words.\n\n', f'\\rotatebox{{90}}{{\\begin{{tabular}}{{lll}}\n{few.replace(".5", ".5 & words of a longer cell in it")}\\end{{tabular}}}}\n\nWords below it.\n',
+                 f'\\scalebox{{.5}}{{\\begin{{tabular}}{{ll}}\n{few}\\end{{tabular}}}}\n\nWords below it.\n', f'\\begin{{center}}\\begin{{tabular}}{{lll}}\n{rows}\\end{{tabular}}\\end{{center}}\nWords below it.\n',
+                 f'\\[ \\begin{{pmatrix}} {matrix} \\end{{pmatrix}} \\]\n')
+        page = '\\documentclass{article}\n\\usepackage{amsmath,graphicx}\n\\begin{document}\n' + '\\newpage\n'.join(parts) + 'The %s end.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % 'old', page % 'new')
+            pages = pdf.read(r.tex.d / 'marked.pdf')[:-1]
+        self.assertEqual((r.errors, r.pages, [len(numbers(p)) for p in pages]), ([], [], [1, 2, 2, 41, 10]))
+        self.assertEqual(len({x for p in pages for _, x, _ in numbers(p)}), 1)
+
+    def test_a_mark_with_a_number_stands_in_an_optional_argument(self) -> None:
+        # The number was in brackets, whose end was taken for that of the argument: 122 marks were lowered in 8 papers, and
+        # 44 before (2026-12-29).
+        text = ('\\documentclass{article}\n\\newtheorem{thm}{Theorem}\n\\begin{document}\n\\begin{thm}[The %s case of $x_%s$]\nWords.\n\\end{thm}\n'
+                '\\begin{description}\\item[The %s one] Text.\\end{description}\nBy \\cite[Lemma %s]{a}.\n'
+                '\\begin{thebibliography}{9}\\bibitem{a} One.\\end{thebibliography}\n\\end{document}\n')
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), text % ('small', '1', 'first', '3'), text % ('large', '2', 'second', '4'))
+            told = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs)
+        self.assertEqual((r.errors, r.pages, r.rounds, [e.level for e in r.marks]), ([], [], 1, [0] * 8))
+        self.assertIn('l.1:smalllarge', told)
+        self.assertIn('l.2:firstsecond', told)
+
+    def test_a_document_with_line_numbers_of_its_own_gets_no_others(self) -> None:
+        page = '\\documentclass{article}\n\\usepackage{lineno}\\linenumbers\n\\begin{document}\n\\section{One}\n%s\n\nThe %s end.\n\\end{document}\n'
+        words = 'Plain words of a long line that stays as it is. ' * 30
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % (words, 'old'), page % (words, 'new'))
+            pages = pdf.read(r.tex.d / 'marked.pdf')
+        self.assertEqual((r.errors, r.pages, numbers(pages[0])), ([], [], []))
+        self.assertIn('p.1,Section1:oldnew', ''.join(g.text for g in pages[-1].glyphs))
+
+    def test_a_paragraph_that_begins_a_page_has_that_page(self) -> None:
+        # TeX makes the head of a page while it reads the paragraph after it, whose lines had the page of this head (2026-12-29).
+        page = '\\documentclass%s{article}\n\\usepackage{fancyhdr}\\pagestyle{fancy}\n\\begin{document}\n%s\n\\end{document}\n'
+        body = '\n\n'.join(f'Start{n}q ' + 'plain words of a long line ' * (3 + 5 * n % 13) for n in range(60))
+        for tex, columns in (('pdflatex', ''), ('lualatex', ''), ('pdflatex', '[twocolumn]')):
+            with self.subTest(tex=tex, columns=columns), tempfile.TemporaryDirectory() as t:
+                d = Path(t)
+                (d / 'a.tex').write_text(page % (columns, body))
+                subprocess.run([tex, '-interaction=batchmode', '-synctex=1', 'a.tex'], cwd=d, check=False, capture_output=True, stdin=subprocess.DEVNULL)
+                there = {int(m[1]): n for n, p in enumerate(pdf.read(d / 'a.pdf'), 1) for m in re.finditer(r'Start(\d+)q', ''.join(g.text for g in p.glyphs))}
+                self.assertEqual({n: pages(d, 'a').get(4 + 2 * n) for n in range(60)}, there)
 
     def test_a_page_in_the_list_leads_to_the_change(self) -> None:
         # The list had two page numbers in each entry, of which one was of a PDF that its reader does not have (2026-12-29).
@@ -175,7 +286,7 @@ class Build(unittest.TestCase):
                 text = [''.join(g.text for g in p.glyphs) for p in pdf.read(r.tex.d / 'marked.pdf')]
                 there = next(k for k, x in enumerate(text, 1) if 'lampburns' in x)
                 self.assertGreater(there, 2)
-                self.assertIn(f'p.{there},Section2:greenyellow', text[-1])
+                self.assertIn(f'p.{there},l.2:greenyellow', text[-1])
                 shown = [subprocess.run(['mutool', 'show', file, x], capture_output=True, text=True, check=True).stdout for x in ('pages', 'grep')]
                 objects = {m[2]: int(m[1]) for m in re.finditer(r'page (\d+) = (\d+) 0 R', shown[0])}
                 links = [objects[m[1]] for m in re.finditer(r'\[\s*(\d+) 0 R\s*/XYZ null 99999 null', shown[1])]
@@ -193,7 +304,7 @@ class Build(unittest.TestCase):
             listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
         self.assertEqual((r.errors, r.faults + r.pages), ([], []))
         self.assertNotIn('formula', listed)
-        for said in ('\\verb|run_some|', 'Section1:a∈Ba∈C', 'Section1:allsome'):
+        for said in ('\\verb|run_some|', 'p.1,l.2:a∈Ba∈C', 'p.1,l.3:allsome'):
             self.assertIn(said, listed)
         self.assertEqual(written.call_count, 2)
 
@@ -208,7 +319,7 @@ class Build(unittest.TestCase):
             r = marked(Path(t), old, old.replace('Theorem 2', 'Theorem 3').replace('0022', '0033').replace('Also', f'Also {link}'))
             listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
             markdown = (r.tex.d / 'changes.md').read_text()
-        for said in ('p.1:[1,Theorem2][1,Theorem3]', 'balls/0022}', 'balls/0033}'):
+        for said in ('p.1,l.2:[1,Theorem2][1,Theorem3]', 'balls/0022}', 'balls/0033}'):
             self.assertIn(said, listed)
         self.assertIn(' '.join(link.split()), markdown)
 
@@ -372,13 +483,14 @@ class Build(unittest.TestCase):
                 self.assertEqual((r.tex.d / 'changes.md').read_text().split('\n')[2:5], [
                     '- p. 1, Section 1: Figure 1 changed, both are shown at the end', '- p. 1, Section 1: a picture was deleted, shown at the end',
                     '- p. 1, Section 1: a picture is new'])
-                self.assertIn(f'\\scalebox{{.5}}{{\\TCpicture{{1}}{drawn % "beta"}\\TCpictured{{}}}}', body)
+                self.assertIn(f'\\scalebox{{.5}}{{\\TCpicture{{}}{drawn % "beta"}\\TCpictured{{}}}}', body)
                 here = ''.join(g.text for g in pages[0].glyphs)
                 self.assertEqual([x in here for x in ('alpha', 'beta', 'gamma', 'deleted', 'arrow')], [False, True, True, True, False])
                 taken = [[''.join(g.text for g in p.glyphs).replace(' ', '') for p in pdf.read(r.tex.d / f'pictures-{x}.pdf')] for x in ('old', 'new')]
                 self.assertEqual((taken, body.count('\\TCbeside{')), ([['alpha', 'PQ'], ['beta', 'gamma']], 2))
-                side = [g for g in pages[0].glyphs if in_colour(g, ADDED)]
-                self.assertEqual((''.join(g.text for g in side).replace(' ', ''), all(g.x < min(g.x for g in pages[0].glyphs if g.text == 'F') for g in side)), ('p.2', True))
+                self.assertEqual([body.count(x) for x in ('shown at the end', 'a picture is new', ': Figure 1}')], [0, 1, 1])  # the list named each twice (2026-12-29)
+                side = bars(r.tex.d / 'marked.pdf')
+                self.assertEqual((len(side), all(x < min(g.x for g in pages[0].glyphs if g.text == 'F') for x, _ in side)), (2, True))
 
     def test_a_picture_in_a_cell_and_one_that_is_turned(self) -> None:
         # A cell that holds only a picture ended in a traceback. TeX tells the place of a turned picture as if it were not
@@ -388,9 +500,9 @@ class Build(unittest.TestCase):
                 '\\rotatebox{90}{' + drawn + '}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), text % ('alpha', 'gamma'), text % ('beta', 'delta'))
-            page = pdf.read(r.tex.d / 'marked.pdf')[0]
+            side = bars(r.tex.d / 'marked.pdf')
         self.assertEqual((r.errors, r.faults, r.pages, r.unmarked, [e.kind for e in r.marks]), ([], [], [], 0, ['picture'] * 2))
-        self.assertEqual(''.join(g.text for g in page.glyphs if in_colour(g, ADDED)).replace(' ', ''), 'p.2')
+        self.assertEqual(len(side), 1)
         full, empty = text % ('beta', 'delta'), (text % ('beta', 'delta')).replace(drawn % 'beta', '')
         for old, new in ((full, empty), (empty, full)):
             with tempfile.TemporaryDirectory() as t:
@@ -398,15 +510,14 @@ class Build(unittest.TestCase):
             self.assertEqual((r.errors, [e.kind for e in r.marks]), ([], ['cell']))
 
     def test_the_bar_of_a_picture_in_the_right_column_is_at_the_right(self) -> None:
-        # The width of the column was read when the page was shipped, behind the columns (review of 2026-12-29), and of two
-        # bars at one height only the left one named its page.
+        # The width of the column was read when the page was shipped, behind the columns (review of 2026-12-29).
         drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}\n\n'
-        text = ('\\documentclass{article}\n\\usepackage{tikz,multicol}\n\\begin{document}\n\\begin{multicols}{2}\n' + drawn + 'Words.\n\n\\columnbreak\n' + drawn
+        text = ('\\documentclass{article}\n\\usepackage{tikz,multicol}\n%s\\begin{document}\n\\begin{multicols}{2}\n' + drawn + 'Words.\n\n\\columnbreak\n' + drawn
                 + 'Words.\n\\end{multicols}\nBehind them.\n\\end{document}\n')
-        with tempfile.TemporaryDirectory() as t:
-            page = pdf.read(marked(Path(t), text % ('a', 'b'), text % ('c', 'd')).tex.d / 'marked.pdf')[0]
-        sides = sorted(g.x > page.box[2] / 2 for g in page.glyphs if g.text == 'p' and in_colour(g, ADDED))
-        self.assertEqual(sides, [False, True])
+        for offset in ('', OFFSET):
+            with self.subTest(offset=offset), tempfile.TemporaryDirectory() as t:
+                file = marked(Path(t), text % (offset, 'a', 'b'), text % (offset, 'c', 'd')).tex.d / 'marked.pdf'
+                self.assertEqual([round(x, 1) for x, _ in sorted(bars(file))], [128.6, 481.5])
 
     def test_a_list_of_references_read_as_a_file_is_compared(self) -> None:
         # Many papers paste it so. With "0 marks" nothing said that it was not compared (review of 2026-12-29).
@@ -444,6 +555,7 @@ class Build(unittest.TestCase):
         take = pictures.take
         with tempfile.TemporaryDirectory() as t, mock.patch.object(pictures, 'take', lambda *a: {n: x._replace(page=9) for n, x in take(*a).items()}):
             r = marked(Path(t), text % 'alpha', text % 'beta')
+            self.assertIn('Changedpicturesp.1:apicture', ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs))
         self.assertEqual((r.errors, r.pages), ([], ['1 of the 1 pictures that changed or were deleted do not compile at the end of marked.pdf']))
 
     def test_a_picture_that_changed_under_its_name_is_shown(self) -> None:
@@ -576,7 +688,7 @@ class Build(unittest.TestCase):
         begin, end = '\\documentclass{article}\n\\usepackage{longtable}\n\\begin{document}\nWords that stay as they are.\n\n', '\nMore words that stay.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), begin + '\\begin{longtable}{lr}\n' + ''.join(f'r{n} & {n}.5 \\\\\n' for n in range(120)) + '\\end{longtable}\n' + end, begin + end)
-            feet = [''.join(g.text for g in q.glyphs)[-1] for q in pdf.read(Path(t) / 'work/marked.pdf')]
+            feet = [min(q.glyphs, key=lambda g: g.y).text for q in pdf.read(Path(t) / 'work/marked.pdf')]
         self.assertEqual((r.errors, feet), ([], [str(n + 1) for n in range(len(feet))]))
         self.assertGreater(len(feet), 2)
 

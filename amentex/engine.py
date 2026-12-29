@@ -594,7 +594,7 @@ class Marker:
                 return
         n, before = next(self.numbers), self.old[i] if i is not None else None
         weight = b.weight + (before.weight if before else 0) if not before or before.key != b.key else 0
-        self.out.append(Edit('picture', [Piece(b.start, (f'\\TCpicture{{{n}}}',)), Piece(b.end, ('\\TCpictured{}',))], weight,
+        self.out.append(Edit('picture', [Piece(b.start, ('\\TCpicture{}',)), Piece(b.end, ('\\TCpictured{}',))], weight,
                              come=come, gone=gone, number=n, old_at=before.start if before and self.deletions else -1))
 
     def arguments(self, a: Atom, b: Atom) -> None:
@@ -1134,13 +1134,28 @@ def lost_macros(old_text: str, new_text: str, used: str) -> str:
     return ''.join(f'{d}\n' for d in out)
 
 
+WITH_WORDS = re.compile(r'\\TC(?:(?:add|del)(?:box)?|cut|new|cell|block)(?=\{)|\\TCopen(?= )')
+COLOURED = re.compile(r'\\color\{tc(?:add|del)\}')
+
+
 def definitions(extra: str = '') -> str:
     """What render() puts before the body."""
     return '\n' + MARKS + extra
 
 
-def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
-    """The marked source; records in each edit the lines it takes there. With every edit out only the definitions are added."""
+def numbered(piece: str, n: int) -> str:
+    """The beginning of a mark with its number, by which the marked file tells where it prints. One that begins before a
+    displayed formula, and not inside of it, gets none, since the line there is the one above."""
+    m = WITH_WORDS.search(piece) or (None if '\\begingroup' in piece else COLOURED.search(piece))
+    if not m:
+        return piece
+    how = '\\TCat{%d}' if m.re is COLOURED else '{%d}' if m[0] == '\\TCopen' else '%d'
+    return piece[:m.end()] + how % n + piece[m.end():]
+
+
+def render(new_text: str, marks: list[Edit], extra: str = '', places: bool = False) -> str:
+    """The marked source; records in each edit the lines it takes there. With every edit out only the definitions are added.
+    places: each mark has its number."""
     begin = begin_document(new_text).start(1)
     first = min((e.at for e in marks), default=begin)
     at = next((a for a, b in title_commands(new_text, begin) if first <= b), begin)
@@ -1150,8 +1165,12 @@ def render(new_text: str, marks: list[Edit], extra: str = '') -> str:
     last, line, at = 0, 1, 0
     for e in marks:
         e.lines, e.spans = [], []
+    done: set[int] = set()
     for pos, n, k in todo:
         piece = definitions(extra) if n < 0 else marks[n].pieces[k].levels[marks[n].level]
+        if places and n >= 0 and n not in done and (with_number := numbered(piece, n)) != piece:
+            piece = with_number
+            done.add(n)
         out += [new_text[last:pos], piece]
         line += new_text.count('\n', last, pos)
         at += pos - last

@@ -198,8 +198,8 @@ whole file. `latexmkrc` files are not read.
 ### Output
 
 - **`changes.json`** beside `changes.md`, for other tools.
-- **Line numbers in the list**, when the document uses `lineno`, for the reply to referees. "How to create a 'summary of
-  changes' with latexdiff" has 19 votes.
+- **The line numbers of `lineno` in the list**, for a document that uses it. The list gives the page and the section there,
+  and in every other document the line, by numbers of our own.
 - **Changes tied to referee comments**: a marker in the source that names the comment a change answers, and the list
   grouped by comment.
 

@@ -30,7 +30,7 @@ temporary folder.
 | Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a picture changed | no |
 | Compile each version once more for its changed pictures, if there are any | `pictures.py` | yes |
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
-| Compare the pages with those of the new version, find the page of each change, write the list of changes, and run the last passes | `report.py`, with `check.py` and `pdf.py` | yes |
+| Compare the pages with those of the new version, find the page and the line of each change, write the list of changes, and run the last passes | `report.py`, with `check.py`, `ruler.py` and `pdf.py` | yes |
 
 Six papers with little to repair took 12 to 17 runs of TeX each (2026-12-29); the evaluation prints the number. What does not
 wait for each other runs at the same time: the two versions, the two questions to the new preamble, and the run that numbers
@@ -122,10 +122,16 @@ names (`pdf.picture()`), so that one that was drawn again from the same data is 
 drawn, as by TikZ. Both versions of it stand at the end. The old one cannot be drawn there, since its styles, macros and data
 may be gone from the new document. So each version is compiled once more (`pictures.take()`): its pages are thrown away, and
 each picture that is wanted is shipped as a page of its own size. In the text a bar stands in the margin, as high as the
-picture, with the page at the end. TeX writes where the picture is on the page, and draws the bar in the next run, so that it
+picture. TeX writes where the picture is on the page, and draws the bar in the next run, so that it
 takes no room and the size of the picture does not matter to it. A turned picture has no bar, since TeX tells its place as if
-it were not turned. A deleted picture leaves some words in small type. This costs up to three runs of TeX, two of them at the
-same time as others.
+it were not turned. A deleted picture leaves some words in small type, with the page at the end. This costs up to three runs of
+TeX, two of them at the same time as others.
+
+**The numbers of the lines** are put on finished pages. SyncTeX tells the place of every box of the last run before the list, and
+`ruler.py` takes the lines from it. Each numbered mark writes its place to the log, `TCAT`, and the nearest line is the one
+in the list. The last run, which adds the list, draws the numbers when it ships a page. So they need no other run and move
+nothing. A box is entered when it is nearly as wide as the text or higher than 72pt, and is one line otherwise. So is what is
+turned or scaled, since TeX tells the places in it as if it were not. A line that prints no letter has no number.
 
 **A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
 environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their

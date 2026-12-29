@@ -45,12 +45,16 @@ amentex HEAD~3:paper.tex paper.tex -o out
   In `beamer` it leads nowhere.
 - **What TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
   behind `\end{document}`. In the preamble only a comment is left out.
-- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page of each change in the marked
-  PDF, which a click opens, and `changes.md` gives the page in the new version, as for a letter to a referee. Both give
-  the number of the section, if it has one. For a document in several files `changes.md` gives the file and the line
-  too. What the text does not mark, or marks only as a whole, as a listing of code, is in `changes.md` under *Other
-  changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes` the PDF has it as well. Some
-  changes are not found at all: see the [Known limits](#known-limits).
+- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page and the line of each change in
+  the marked PDF, and a click opens the page. For this the lines of each page are numbered in the margin, in two columns
+  at the left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move
+  nothing in the text. A document that numbers its lines itself, as with `lineno`, gets no others, and the list gives
+  the section there. `changes.md` gives the page in the new version, as for a letter to a referee, and the number of the
+  section, if it has one. For a document in several files it gives the file and the line of the source too. An entry
+  quotes only what was added and what was deleted: `...` stands for the text between two changes, and `[formula (2)]`
+  for the formula that a change is in. What the text does not mark, or marks only as a whole, as a listing of code, is
+  in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes`
+  the PDF has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
 - **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
   after a change of a macro, which references changed or are not defined, on which pages of the marked PDF text runs off the page, and which
   words are missing there because of a mark. It reports this and does not repair it.
@@ -89,10 +93,10 @@ Wrong without a message, or with one under *to check by eye*:
 Shown less well than one would like:
 
 - A listing that changed is coloured whole, and the lines that changed are in the list.
-- A picture that changed has no mark inside, since it has colours of its own. A bar in the margin names the page at the end
-  where the old and the new one stand side by side. One in a turned box or on a turned page has no bar. In a row of a table
-  that came or went, and in a macro of your own, a picture is marked as the words around it are, and one there or in a cell
-  whose file changed under the same name is only named in the list.
+- A picture that changed has no mark inside, since it has colours of its own. It has a bar in the margin, and the old
+  and the new one stand side by side at the end. One in a turned box or on a turned page has no bar. In a row of a table
+  that came or went, and in a macro of your own, a picture is marked as the words around it are, and one there or in a
+  cell whose file changed under the same name is only named in the list.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
 - With `biblatex` a deleted citation prints its key and not its old number.

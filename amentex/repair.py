@@ -113,7 +113,7 @@ class Repair:
         trial follows, so the second run writes the PDF."""
         self.tex.start(JOB)
         end = [] if cut is None else [Edit('end', [Piece(cut, ('\n\\csname @@end\\endcsname\n',))], 0)]
-        self.written = render(self.new, [*self.marks, *end], self.extra)
+        self.written = render(self.new, [*self.marks, *end], self.extra, places=True)
         (self.d / f'{JOB}.tex').write_text(self.written, errors='surrogateescape')
         for run in (1, 2)[:2 - len(end)]:
             full = last and run == 2

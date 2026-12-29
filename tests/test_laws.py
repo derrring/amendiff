@@ -17,7 +17,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 from made import Paper
 
-from amentex import engine, marks, pdf, pictures, report
+from amentex import engine, formula, marks, pdf, pictures, report
 from amentex.check import biber_labels, source_kept, undone, unexplained, words
 from amentex.reader import begin_document, read
 
@@ -150,6 +150,11 @@ class Laws(unittest.TestCase):
         other = page.replace('Behind it', '\\begin{proof}[Sketch]\nNo word of it is here.\n\\end{proof}\n\nBehind it')
         gone = engine.compare(page % '\\begin{lemma}[Large sets]\nEvery set is one.\n\\end{lemma}\n\n', other % '')[0]
         self.assertTrue(all(e.gone.count('(') == e.gone.count(')') for e in gone), gone)
+
+    def test_a_formula_without_a_number_is_named_by_its_left_side(self) -> None:
+        for s, name in (('Q_c := a+b', 'Q_c := \\dots'), ('\\label{x} f(x=1) &\\leqslant 2 \\\\ &= 3', 'f(x=1) \\leqslant \\dots'), ('P[X=1] < 2', 'P[X=1] < \\dots'), ('a+b', 'a+b'),
+                        ('\\begin{split} a &= b \\\\ c &= d \\end{split}', 'a = \\dots'), ('= b + c', '= b + c'), ('a_1+' * 20 + 'b', 'a_1+' * 10 + ' \\dots'), ('\\frac{' + 'a+' * 20 + 'b}{c}', ''), ('\\left\\{ a = b', '')):
+            self.assertEqual(formula.beginning(s, 0, len(s)), name)
 
     def test_a_place_has_the_number_of_its_section_or_none(self) -> None:
         # With "References" in the contents every section had its title in the list, since the two were counted (2026-12-29).

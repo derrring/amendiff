@@ -26,7 +26,10 @@ CLOSED = re.compile(r'(?:text|math|mbox|hbox|operatorname|ref|eqref|cite|color|t
 SWITCH = re.compile(r'\\(?:over|atop|choose|above|bf|rm|it|sf|tt|cal|mit|sl|color|displaystyle|textstyle|scriptstyle|scriptscriptstyle|bfseries|itshape)(?![A-Za-z])')
 LIGHT = set(',.;:()[]|+-')
 WHOLE = {'tikzpicture', 'tikzcd', 'picture'}
-BREAKS = {'=', '<', '>', '+', '-', '\\le', '\\leq', '\\ge', '\\geq', '\\in', '\\to', '\\cdot', '\\times', '\\approx', '\\sim', '\\subset', '\\subseteq', '\\equiv', '\\neq', '\\ne', '\\ll', '\\gg', '\\cup', '\\cap', '\\mapsto', '\\rightarrow', '\\coloneqq', '\\pm', '\\wedge', '\\vee', '\\oplus', '\\otimes', '\\circ', '\\mid'}
+RELATIONS = {'=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\in', '\\to', '\\approx', '\\sim', '\\subset', '\\subseteq', '\\equiv', '\\neq', '\\ne', '\\ll', '\\gg', '\\mapsto', '\\rightarrow', '\\coloneqq'}
+BREAKS = RELATIONS | {'+', '-', '\\cdot', '\\times', '\\cup', '\\cap', '\\pm', '\\wedge', '\\vee', '\\oplus', '\\otimes', '\\circ', '\\mid'}
+SHORT = 40  # letters of a formula without a relation that are printed for its name
+RELATES = RELATIONS | {'\\leqslant', '\\geqslant', '\\lesssim', '\\gtrsim', '\\simeq', '\\cong', '\\propto', '\\triangleq', '\\Rightarrow', '\\iff', '\\implies'}  # a line is not broken at the last ones
 
 
 @dataclass(frozen=True)
@@ -490,6 +493,25 @@ def cell(old: str, units: tuple[Unit, ...], start: int, end: int, out: Change) -
         out.gone.append(old[x:y])
         last = y
     return ''.join(text)
+
+
+def beginning(s: str, i: int, end: int) -> str:
+    """What names a formula that has no number: its left side up to the first relation, or as much of it as is short when it
+    has none. Labels and what aligns its rows are no part of it."""
+    row = [u for u in split(unwrap(parse(s, i, end), i, end)[0])[0] if not u.key.startswith(('\\tag', '\\raisetag'))]
+    inside = 0  # brackets that parse() does not pair
+
+    def joined(units: list[Unit]) -> str:
+        return ''.join((' ' if n and units[n - 1].end < x.start else '') + s[x.start:x.end] for n, x in enumerate(units))
+
+    for k, u in enumerate(row):
+        inside += (u.key in ('[', '\\{')) - (u.key in (']', '\\}'))
+        if u.kind != 'unit':
+            return ''
+        if k and u.key in RELATES and inside <= 0:
+            return joined(row[:k + 1]) + ' \\dots'
+    n = sum(u.end - row[0].start <= SHORT for u in row)
+    return joined(row[:n]) + (' \\dots' if 0 < n < len(row) else '')
 
 
 def likeness(old: str, new: str) -> float:
