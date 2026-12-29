@@ -1,2 +1,2 @@
 """Compare two versions of a LaTeX document and mark the changes in a PDF."""
-__version__ = '0.2.0'
+__version__ = '0.2.1'

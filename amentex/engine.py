@@ -464,7 +464,8 @@ class Names:
         self.used: dict[str, str] = {}
         self.labels, self.cited, self.sources = labels, dict[str, str](), dict[str, str]()
         self.macros = {m[1] or m[3]: (int(m[2] or 0) if m[1] else len(m[4]) // 2, without_comments(old_text[m.end() + 1:group_end(old_text, m.end()) - 1])) for m in MACRO.finditer(old_text) if m[1] or m[3]}
-        self.macros = {name: (n, body) for name, (n, body) in self.macros.items() if '@' not in body and f'\\{name}' not in body and any('#' in x[4] for x in CALL.finditer(body))}
+        self.macros = {name: (n, body) for name, (n, body) in self.macros.items() if '@' not in body and '##' not in body and not re.search(rf'\\{name}(?![A-Za-z])', body)
+                       and any('#' in x[4] for x in CALL.finditer(body)) and all(int(x) <= n for x in re.findall(r'#(\d)', body))}
         for m in re.finditer(r'(?m)^\\(bibcite|newlabel)\{([^{}]+)\}(?=\{)', aux):
             j = group_end(aux, m.end())
             if j > 0 and '#' not in aux[m.end():j]:
@@ -486,7 +487,7 @@ class Names:
 
     def source(self, text: str) -> str:
         """Deleted text with the macros and the citations of the old source again where rename() wrote others."""
-        for written, before in self.sources.items():
+        for written, before in reversed(self.sources.items()):  # a macro in another one was written first
             text = text.replace(written, before)
         return text
 
@@ -526,9 +527,10 @@ class Names:
     def citation(self, m: re.Match[str], labels: list[str]) -> str:
         """A citation of biblatex with its old labels: as text when the new version does not have one of the entries."""
         now = {key.strip(): label for key, label in zip(m[4].split(','), labels)}
-        if m[1] in ('cite', 'parencite', 'autocite') and not now.keys() <= self.labels[1].keys():
+        if m[1] in ('cite', 'citep', 'parencite', 'autocite') and not now.keys() <= self.labels[1].keys():
             before, after = ([''] * 2 + re.findall(r'\[([^\]]*)\]', m[3]))[-2:]
-            self.sources[text := f'[{before}{" " * bool(before)}{", ".join([*labels, *filter(None, [after])])}]'] = m[0]
+            # The braces keep it from being read as an option, or as the end of one.
+            self.sources[text := f'{{[}}{before}{" " * bool(before)}{", ".join([*labels, *filter(None, [after])])}{{]}}'] = m[0]
             return text
         self.cited |= (other := {key: label for key, label in now.items() if self.labels[1].get(key, label) != label})
         return '\\TCcites ' * bool(other) + (m[0] if m[1] in self.commands else f'\\cite{m[3]}{{{m[4]}}}')
@@ -944,7 +946,7 @@ class Marker:
                 number, start, raw = pictures[body]
                 out.append(Edit('picture', [piece], weight, gone=raw, number=number, old_at=start))
             else:
-                words = in_words(kind, body)
+                words = in_words(kind, self.names.source(body) if kind == 'lines' else body)
                 out.append(Edit('del', [piece], weight, gone=words, said=words if kind == 'lines' else None))
 
         last, item = None, False

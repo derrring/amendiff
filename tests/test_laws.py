@@ -55,6 +55,31 @@ class Laws(unittest.TestCase):
                 self.assertTrue(marks, f'seed {seed}: no change was found')
                 self.assertTrue(source_kept(new, marks, extra), f'seed {seed}, {style}')
 
+    def test_a_command_that_refers_is_written_out_only_where_that_is_right(self) -> None:
+        # ## belongs to a command that the body defines, and the #1 of \proofname to the environment around it; \eq is not \eqref; and
+        # the text of an edit is the old source (reviews of 2026-12-29).
+        page = '\\documentclass{article}\n%s\\begin{document}\nWe show it. %s\n\\end{document}\n'
+        inner = '\\newcommand{\\eq}[1]{Eq.~\\eqref{#1}}\n'
+        aux = '\\newlabel{a}{{7}{4}{}{equation.7}{}}\n'
+        for macros, used, there in ((inner, '\\eq{a}', 'Eq.~(\\TCref{TCold:a})'),
+                                    (inner + '\\newcommand{\\both}[1]{\\eq{#1} and \\ref{#1}}\n', '\\both{a}', 'Eq.~(\\TCref{TCold:a}) and \\ref{TCold:a}'),
+                                    ('\\newcommand{\\each}[1]{\\renewcommand*{\\do}[1]{\\ref{##1}, }\\docsvlist{#1}}\n', '\\each{a}', '\\each{a}'),
+                                    ('\\newenvironment{proofof}[1]{\\renewcommand{\\proofname}{Proof of~\\ref{#1}}}{}\n', '\\proofname', '\\proofname')):
+            with self.subTest(used):
+                old, new = page % (macros, f'See {used} for it.'), page % ('', 'It is easy.')
+                marks, missing, extra = engine.compare(old, new, old_aux=aux)
+                self.assertIn(there, engine.render(new, marks, extra))
+                self.assertIn(used, ' '.join(e.gone for e in marks))
+                self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
+
+    def test_a_deleted_algorithm_keeps_its_citations_in_the_list(self) -> None:
+        # They were changed and not listed, as the check said, since the labels had come apart (review of 2026-12-29).
+        page = '\\documentclass{article}\n\\begin{document}\nWe have it here in the text.\n%s\nAnd the last line stays.\n\\end{document}\n'
+        old, new = page % '\n\\begin{algorithmic}\n\\State Take \\cite{gone, other} now\n\\State Stop\n\\end{algorithmic}\n', page % ''
+        marks, missing, _ = engine.compare(old, new, labels=({'gone': '1', 'other': '2'}, {'other': '1'}))
+        self.assertIn('Take \\cite{gone, other} now', ' '.join(e.gone for e in marks))
+        self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
+
     def test_a_command_of_the_document_that_refers_is_printed_with_the_old_numbers(self) -> None:
         # Its second argument was printed as text, which is the name of a label (2026-12-29).
         page = ('\\documentclass{article}\n\\usepackage{hyperref}\n%s\\begin{document}\nWe show it. %s\n\\end{document}\n')

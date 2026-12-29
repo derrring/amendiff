@@ -205,7 +205,7 @@ def conditional_end(s: str, i: int, end: int, branch: bool = False) -> int:
 SWITCH = re.compile(r'\\(?:over|atop|choose|above|bf|rm|it|sf|tt|cal|mit|sl|color|displaystyle|textstyle|scriptstyle|scriptscriptstyle|bfseries|itshape)(?![A-Za-z])')
 # What the comparison sees of a formula: a command, a text in it, whose blanks count, or one character.
 SYMBOL = re.compile(r'\\(?:text(?:rm|bf|it|sl|sf|tt|sc|up|md|normal)?|[mhf]box|(?:short)?intertext|tag)\*?\s*' + BRACES + r'|\\[A-Za-z@]+\*?|\\.|\S', re.DOTALL)
-IN_LINE = re.compile(r'(?<!\\)\$((?:[^$\\]|\\.)+)\$|\\\(([\s\S]*?)\\\)')
+IN_LINE = re.compile(r'\\[^(]|\$((?:[^$\\]|\\.)+)\$|\\\(([\s\S]*?)\\\)')  # the first finds what is none, as \\$ at the end of a row
 
 
 def symbols(s: str) -> list[str]:
@@ -230,7 +230,7 @@ def symbolic(s: str) -> str:
 
 def with_formulas(s: str) -> str:
     """A text with formulas in it, such as a cell of a table, as the comparison sees it."""
-    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2] or "")}$', plain(s))
+    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2])}$' if m[1] or m[2] else m[0], plain(s))
 
 
 def plain(s: str) -> str:

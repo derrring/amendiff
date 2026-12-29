@@ -104,7 +104,8 @@ Shown less well than one would like:
   the numbers are printed off the page.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
-- With `biblatex` a deleted citation prints its key and not its old number.
+- With `biblatex` a deleted citation whose entry is gone prints its key, in a style that is neither numeric nor alphabetic, and
+  in every style when it is no plain one: a `\textcite` or a `\footcite`.
 
 Tried little or not at all:
 

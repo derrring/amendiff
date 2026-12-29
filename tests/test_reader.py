@@ -43,6 +43,13 @@ class Reading(unittest.TestCase):
                         first, second = ([a.key for a in atoms(wrap % x)] for x in (one, two))
                         self.assertEqual(first == second, equal)
 
+    def test_a_formula_that_begins_a_row_ends_where_it_ends(self) -> None:
+        # The $ behind \\ was not seen, and what stood between two formulas lost its blanks (review of 2026-12-29).
+        for name, how in (('tabular', '{ll}'), ('algorithmic', '[1]')):
+            with self.subTest(name):
+                one, two = (rf'\begin{{{name}}}{how} x & y \\ $a$ & {x} & $b$ \\ $c$ & d \end{{{name}}}' for x in ('base line', 'baseline'))
+                self.assertNotEqual([a.key for a in atoms(one)], [a.key for a in atoms(two)])
+
     def test_a_formula_with_other_braces_is_marked_where_it_changed(self) -> None:
         page = '\\documentclass{article}\n\\begin{document}\n\\[%s\\]\n\\end{document}\n'
         for one, two, step in ((r'\bar u=\hat q_n+1', r'\bar{u}=\hat{q}_n+2', ('1', '2')), (r'\boldsymbol\alpha+x_{\mathrm a}=c', r'\boldsymbol{\alpha}+x_{\mathrm{a}}=d', ('c', 'd'))):

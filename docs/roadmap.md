@@ -106,7 +106,8 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
   2026-12-27). Such commands need an entry in `OPTION_ONLY` of `reader.py`.
 - **A deleted citation under `biblatex` in a style that is neither numeric nor alphabetic.** It prints its key when the new
   version does not have the entry, on the page and in the list. In the two other styles it has its old label, read from the
-  `.bbl` file, since `biblatex` writes no `\bibcite`.
+  `.bbl` file, since `biblatex` writes no `\bibcite`. Every other command than `\cite`, `\citep`, `\parencite`
+  and `\autocite` prints the key in every style.
 - **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
