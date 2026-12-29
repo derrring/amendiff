@@ -27,7 +27,8 @@ amentex examples/old.tex examples/new.tex -o out
 ```
 
 writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. The picture above is from these two files. If a picture
-changed or was deleted, there are also `out/pictures-old.pdf` and `out/pictures-new.pdf`, which `marked.tex` reads.
+changed or was deleted, there are also `out/pictures-old.pdf` and `out/pictures-new.pdf`, which `marked.tex` reads. With
+`biblatex` there is also `out/marked.bbl`, which has the old references beside the new ones: biber would write it without them.
 
 A version can be a file of a revision in git, by its path from the current folder:
 
@@ -82,8 +83,9 @@ worked on.
 Wrong without a message, or with one under *to check by eye*:
 
 - **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
-- **The bibliography is not marked** with `biblatex`: a message names the entries that are new, gone or changed. One that
-  BibTeX writes, or that is written in the document, is marked, entry by entry.
+- **The bibliography of `biblatex` is not marked** when each chapter has one of its own (`refsection`), or with the option
+  `defernumbers`: a message names the entries that are new, gone or changed. A deleted citation of an entry that is gone prints
+  its key there.
 - **A change in the preamble** other than the title, the authors and the date has no mark. Its lines are in `changes.md`, and a
   message gives the words that print differently for it, but not the symbols. A change in a package of your own is not listed.
 - An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
@@ -105,8 +107,9 @@ Shown less well than one would like:
   the numbers are printed off the page.
 - A table whose rows a macro makes, or that a package reads from a file of data, has no marks inside.
 - Text that moved is deleted in one place and added in another.
-- With `biblatex` a deleted citation whose entry is gone prints its key, in a style that is neither numeric nor alphabetic, and
-  in every style when it is no plain one: a `\textcite` or a `\footcite`.
+- In the references of `biblatex` a changed DOI or address shows only its new form, one that is gone is in the list only, and the
+  "and" before an author who went has no mark. The list tells a change also when the style does not print that field, or
+  prints it in a way of its own, as the year in `phys`.
 
 Tried little or not at all:
 

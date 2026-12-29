@@ -32,15 +32,17 @@ not look at the page, and every version had been improved against that count.
 9. **Tests of the command line, and a run of all tests on Linux** for each push: done (`tests/test_cli.py`,
    `.github/workflows/tests.yml`). The first run on Linux, on 2026-12-29, passed.
 10. **What the use on documents of our own shows.** It goes on beside all that follows. The ledger below is closed: an item of
-   it is taken up when it is met in use, and the three of item 14 are the exception.
-11. **The bibliography of `biblatex`** (§ *Input*): first a study of what can be marked and how others do it, then the decision.
-12. **The answer to the referees** (§ *Output*): the changes grouped by the comment that they answer.
-13. **A sentence rewritten throughout** (§ *Comparison*). It is counted first, on manuscripts of our own: when fewer than one in
+   it is taken up when it is met in use, and the three of item 13 are the exception.
+11. **The bibliography of `biblatex`**: done. An entry is marked in its fields, by the style itself, and one that went stands in the
+   list with its old number. No other tool was found that marks it; `git-latexdiff` has had the request open since 2019.
+12. **A sentence rewritten throughout** (§ *Comparison*). It is counted first, on manuscripts of our own: when fewer than one in
    twenty of the changed sentences have most of their words changed, this is dropped.
-14. **What a release for everybody needs first.** Three items of the ledger are wrong and say nothing: a changed short title, the
+13. **What a release for everybody needs first.** Three items of the ledger are wrong and say nothing: a changed short title, the
    second list of `multibib`, and a number that changed in the PDF alone. All tests run on Windows once. Slides and lecture
    notes of our own are compared, and one or two other people use amentex for a revision.
-15. **CTAN** (§ *Packaging*).
+14. **CTAN** (§ *Packaging*).
+15. **The answer to the referees** (§ *Output*), when it is met in use: only the author knows which change answers which comment,
+   the list has the page and the line already, and a new option harms nobody after a release (moved here on 2026-12-30).
 16. **Moved text** (§ *Comparison*), when it is met in use, and after it regions that the user chooses.
 
 What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
@@ -113,10 +115,6 @@ the primitives of TeX and LaTeX3 may be asked. Lua may not be needed for anythin
 - **An option after a command that takes no argument.** `\pagebreak[3]` and `\linebreak[4]` are read as the command
   and the three words `[`, `3`, `]`, so a changed option would get a mark where TeX wants a number (checked on
   2026-12-27). Such commands need an entry in `OPTION_ONLY` of `reader.py`.
-- **A deleted citation under `biblatex` in a style that is neither numeric nor alphabetic.** It prints its key when the new
-  version does not have the entry, on the page and in the list. In the two other styles it has its old label, read from the
-  `.bbl` file, since `biblatex` writes no `\bibcite`. Every other command than `\cite`, `\citep`, `\parencite`
-  and `\autocite` prints the key in every style.
 - **pdfLaTeX, XeLaTeX and LuaLaTeX only.** Documents for upLaTeX, or for LaTeX with `dvips`, are not supported. The two
   engines beside pdfLaTeX were tried on made-up documents only.
 - **Seen on the pages and not in the counts.** A deleted heading runs into the paragraph after it. A changed
@@ -164,8 +162,8 @@ Open: whether the repair can act on what the check of the pages finds, as it doe
 A version is a file, or a revision and a file in it (`git.py`), which is written to a temporary folder with all files of
 that revision. The comparison itself takes two strings, so other inputs are a matter of what comes before it.
 
-- **Bibliography with biber.** Its `.bbl` file has another format, which the reader does not know yet, and is read at the
-  beginning of the document and not at the place of the list.
+- **Bibliographies of `biblatex` for each chapter** (`refsection`), and with `defernumbers`, are not marked (2026-12-30). The entries
+  of one section would have to be paired with those of the right old one, when a chapter came or went.
 
 ### Facts asked of TeX
 
@@ -211,8 +209,8 @@ OpenType fonts (both tried on 2026-12-29). `latexmkrc` files are not read.
 - **The line numbers of `lineno` in the list**, for a document that uses it. The list gives the page and the section there,
   and in every other document the line, by numbers of our own.
 - **Changes tied to referee comments.** A comment in the source, such as `% R1.3`, names what a change answers. TeX does not read
-  it, so the document stays as it is. The list is grouped by these, with the page, the line and the new words, to be put
-  into the letter. The form of the comment is not decided.
+  it, so the document stays as it is. The first form gives the page and the line of each such comment and leaves the list in
+  its order. The form of the comment is not decided.
 
 ### Packaging
 

@@ -17,7 +17,7 @@ from itertools import product
 from pathlib import Path
 from typing import NamedTuple, TypedDict, Unpack
 
-from . import engine, pdf, pictures
+from . import biblatex, engine, pdf, pictures
 from .check import cited, said, unexplained
 from .files import (
     ARGUMENT,
@@ -36,7 +36,7 @@ from .files import (
 )
 from .marks import ADDED, DELETED, Colour, recoloured
 from .reader import BODY, Failure
-from .repair import Repair, Step
+from .repair import JOB, Repair, Step
 from .report import entries, finish, in_preamble, number
 from .tex import (
     LIMIT,
@@ -247,6 +247,17 @@ def same(now: Look, first: Look, flat: Flat) -> bool:
                 for p, q in zip(now.pages, first.pages)))
 
 
+def references(d: Path, new: str, deletions: bool) -> biblatex.References | None:
+    """The changes in the references of biblatex, from what the runs of both versions left in the folder."""
+    if not all((d / f'{job}.bbl').exists() for job in ('before', 'clean')):
+        return None
+    numbers = cited(d, 'before', new), cited(d, 'clean', new)
+    if 'File: numeric.bbx' in (d / 'clean.log').read_text(errors='replace') and not all(numbers):
+        return None  # each list has numbers of its own
+    old_bbl, new_bbl = ((d / f'{job}.bbl').read_text(errors='surrogateescape') for job in ('before', 'clean'))
+    return biblatex.compare(old_bbl, new_bbl, new, numbers, deletions)
+
+
 def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     """Fills the folder d, which has to be new or empty, and compares the versions. No edit has been compiled yet.
 
@@ -332,12 +343,19 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     def names_one(source: str, files: Collection[Path]) -> bool:
         return any(m[1] and names(m[1], x) for m in ARGUMENT.finditer(source) for x in files)
 
-    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn), (cited(d, 'before', flat.text), cited(d, 'clean', flat.text)))
+    refs = references(d, flat.text, how.get('deletions', True))
+    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn), refs.moved if refs else None)
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
+    if refs:
+        cited_old = {key for e in marks for p in e.pieces for key in re.findall(r'TCold:([^{},\]]+)', ' '.join(p.levels))} & refs.moved
+        if refs.marks or cited_old:
+            tex.bbl[JOB] = refs.written((d / 'clean.bbl').read_text(errors='surrogateescape'), cited_old)
+            marks += refs.marks
+            extra += biblatex.MARKS
     colours = how.get('colours')
     r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), Numbers(tex, flat.text), old_run.ended and not old_run.settled, round(time.monotonic() - started, 1), how.get('source_changes', False), how.get('with_list', True), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
-    gone, come = unexplained(r.old, r.new, marks, missing)
+    gone, come = unexplained(r.old, r.new, [e for e in marks if e.kind != 'entry'], missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
     return r
@@ -404,7 +422,7 @@ def run(old: Path, new: Path, out: Path, **how: Unpack[How]) -> Result:
     with tempfile.TemporaryDirectory() as t:
         r = mark(old, new, Path(t) / 'work', **how)
         out.mkdir(parents=True, exist_ok=True)
-        for f in RESULTS:
+        for f in (*RESULTS, *(f'{x}.bbl' for x in r.tex.bbl)):
             if (r.tex.d / f).exists():
                 shutil.copy(r.tex.d / f, out / f)
     return r

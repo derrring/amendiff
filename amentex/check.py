@@ -37,7 +37,7 @@ SAME_SYMBOLS = re.compile(r'\\(?:nonumber|notag|limits|nolimits|displaystyle|tex
 def as_written(s: str) -> str:
     """Deleted text as the old source had it: without the prefix of old labels, and with the commands that the marked file
     prints by name as commands again."""
-    return re.sub(r'\\TCname\{([A-Za-z]+)\}', r'\\\1 ', s.replace('TCold:', '').replace('\\TCcites ', ''))
+    return re.sub(r'\\TCname\{([A-Za-z]+)\}', r'\\\1 ', s.replace('TCold:', ''))
 
 
 def source_kept(new: str, marks: list[Edit], extra: str) -> bool:
@@ -226,14 +226,18 @@ def cited(d: Path, job: str, text: str) -> dict[str, str]:
 
 def biber_labels(bbl: str, log: str) -> dict[str, str]:
     """What biblatex prints for its citations, by their keys: the label of an alphabetic style, or the place in the list for
-    a style that builds on the numeric one. None where it counts otherwise, as in several lists or by authors."""
-    found = re.findall(r'\\entry\{([^{}]*)\}([\s\S]*?)\\endentry', bbl)
-    if bbl.count('\\datalist[entry]') != 1 or re.search(r'skipbib|dataonly', bbl):
+    a style that builds on the numeric one, where an entry can have a shorthand instead. None where it counts otherwise, as in
+    several lists or by authors."""
+    found = [(m[1], m[3]) for m in re.finditer(r'\\entry\{([^{}]*)\}\{[^{}]*\}\{([^{}]*)\}([\s\S]*?)\\endentry', bbl) if 'skiplab=true' not in m[2]]
+    if bbl.count('\\datalist[entry]') != 1 or '\\inset{' in bbl:
         return {}
     if '\\field{labelalpha}' in bbl:
         more = {key: chr(96 + int(x[1])) if (x := re.search(r'\\field\{extraalpha\}\{(\d+)\}', body)) else '' for key, body in found}
         return {key: m[1] + more[key] for key, body in found if (m := re.search(r'\\field\{labelalpha\}\{([^{}]*)\}', body))}
-    return {key: str(n) for n, (key, _) in enumerate(found, 1)} if 'File: numeric.bbx' in log else {}
+    if 'File: numeric.bbx' not in log:
+        return {}
+    short = {key: m[1] for key, body in found if (m := re.search(r'\\field\{shorthand\}\{([^{}]*)\}', body))}
+    return short | {key: str(n) for n, key in enumerate((key for key, _ in found if key not in short), 1)}
 
 
 def printed(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour = DELETED) -> tuple[Counter[str], Counter[str], list[int]]:

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import cached_property
@@ -239,8 +239,9 @@ class Piece(NamedTuple):
 
 @dataclass
 class Edit:
-    """One mark: 'add', 'del', 'cell' for a cell of a table with its old value, 'change' for a formula marked in parts, or
-    'picture' for one that came, went or changed, which the end of the marked file shows.
+    """One mark: 'add', 'del', 'cell' for a cell of a table with its old value, 'change' for a formula marked in parts,
+    'picture' for one that came, went or changed, which the end of the marked file shows, or 'entry' for a reference of
+    biblatex.
 
     Level 0 is the full mark, every further one is simpler, and at the last level nothing is inserted. The pieces of
     an edit all have the same levels.
@@ -256,6 +257,7 @@ class Edit:
     table: int = -1  # where the table begins that the list tells as one change, of which this is a part
     number: int = 0  # of a picture
     old_at: int = -1  # and where it begins in the old source, if the old one is to be shown
+    entry: str = ''  # the key of an entry of biblatex
     old_shot: Shot | None = None  # and itself, once a run of each version has taken it out
     new_shot: Shot | None = None
     at_end: bool = True  # whether the marked file shows changed pictures at its end
@@ -428,7 +430,6 @@ LINKS = r'''\def\TC@oldkey#1.TCold:#2.TCold:#3\@nil{#2}\def\TC@anchor#1#2#3#4#5\
 
 
 LINK_TO = re.compile(r'(\\hyperref\s*\[)([^\[\]{}]*)\]')  # \hyperref[key]{text}
-Labels = tuple[dict[str, str], dict[str, str]]
 
 
 def fields(value: str) -> list[str]:
@@ -440,29 +441,22 @@ def fields(value: str) -> list[str]:
     return out
 
 
-# Under biblatex an entry keeps its number in a field, which is changed where \TCcites stands.
-CITED = r'''\protected\def\TCcites{\let\TC@cites\@empty}
-\AtEveryCitekey{\ifdefined\TC@cites\ifcsname TC@cited@\thefield{entrykey}\endcsname\expandafter\let\expandafter\TC@label\csname TC@cited@\thefield{entrykey}\endcsname
-\restorefield{labelnumber}{\TC@label}\restorefield{labelalpha}{\TC@label}\clearfield{extraalpha}\fi\fi}
-'''
-
-
 class Names:
-    """The numbers that the old version printed for its labels and citations, read from its .aux file, and from labels, which
-    are those that biblatex printed in the old version and in the new one. In deleted text a key gets the prefix TCold: and
-    definitions() gives it the old number. A reference command that the new version does not use, such as \\cref without its
-    package, is replaced: by the number alone, or by \\cite. One that the document defines is replaced by its definition,
-    where the keys stand in the commands of LaTeX."""
+    """The numbers that the old version printed for its labels and citations, read from its .aux file. In deleted text a key gets the
+    prefix TCold: and definitions() gives it the old number. Under biblatex the key of an entry that went or changed gets it too,
+    and finds the old entry; `entries` has these keys, and is None without biblatex. A reference command that the new version does
+    not use, such as \\cref without its package, is replaced: by the number alone, or by \\cite. One that the document defines is
+    replaced by its definition, where the keys stand in the commands of LaTeX."""
 
-    def __init__(self, aux: str, new_text: str, old_text: str = '', undefined: frozenset[str] = frozenset(), labels: Labels = ({}, {})) -> None:
+    def __init__(self, aux: str, new_text: str, old_text: str = '', undefined: frozenset[str] = frozenset(), entries: Collection[str] | None = None) -> None:
         # What the old version defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
-        unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text)}
+        self.lacking = unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text)}
         self.unknown = re.compile(rf'(\\\\)|\\({"|".join(sorted(unknown, key=len, reverse=True))})(?![A-Za-z])') if unknown else None
         self.quiet = bool(REFERENCED_ONLY.search(new_text))
         self.commands = set(re.findall(r'\\([A-Za-z]+)', new_text))  # what the new version uses, and so defines
         self.known: dict[str, str] = {}
         self.used: dict[str, str] = {}
-        self.labels, self.cited, self.sources = labels, dict[str, str](), dict[str, str]()
+        self.entries, self.sources = entries, dict[str, str]()
         self.macros = {m[1] or m[3]: (int(m[2] or 0) if m[1] else len(m[4]) // 2, without_comments(old_text[m.end() + 1:group_end(old_text, m.end()) - 1])) for m in MACRO.finditer(old_text) if m[1] or m[3]}
         self.macros = {name: (n, body) for name, (n, body) in self.macros.items() if '@' not in body and '##' not in body and not re.search(rf'\\{name}(?![A-Za-z])', body)
                        and any('#' in x[4] for x in CALL.finditer(body)) and all(int(x) <= n for x in re.findall(r'#(\d)', body))}
@@ -514,26 +508,15 @@ class Names:
 
     def call(self, m: re.Match[str]) -> str:
         kind, keys = 'b' if 'cite' in m[1] else 'n', []
-        if kind == 'b' and (labels := [self.labels[0].get(key.strip(), '') for key in m[4].split(',')]) and all(labels):
-            return self.citation(m, labels)
+        of_biblatex = kind == 'b' and self.entries is not None
         for key in m[4].split(','):
             key = key.strip()
-            keys.append(f'TCold:{key}' if self.use(f'{kind}:{key}') else key)
+            keys.append(f'TCold:{key}' if (key in (self.entries or ()) if of_biblatex else self.use(f'{kind}:{key}')) else key)
         if kind == 'n' and (self.quiet and (m[2] or m[1] == 'ref') or m[1] not in self.commands | {'ref', 'pageref'}):
             return ('(\\TCref{%s})' if m[2] == 'eq' else '\\TCref{%s}') % ','.join(keys)
         # A cite command that the new version does not have is replaced by \\cite; \\ref is LaTeX's own.
-        return f'\\{m[1] if kind == "n" or m[1] in self.commands else "cite"}{m[3]}{{{",".join(keys)}}}'
-
-    def citation(self, m: re.Match[str], labels: list[str]) -> str:
-        """A citation of biblatex with its old labels: as text when the new version does not have one of the entries."""
-        now = {key.strip(): label for key, label in zip(m[4].split(','), labels)}
-        if m[1] in ('cite', 'citep', 'parencite', 'autocite') and not now.keys() <= self.labels[1].keys():
-            before, after = ([''] * 2 + re.findall(r'\[([^\]]*)\]', m[3]))[-2:]
-            # The braces keep it from being read as an option, or as the end of one.
-            self.sources[text := f'{{[}}{before}{" " * bool(before)}{", ".join([*labels, *filter(None, [after])])}{{]}}'] = m[0]
-            return text
-        self.cited |= (other := {key: label for key, label in now.items() if self.labels[1].get(key, label) != label})
-        return '\\TCcites ' * bool(other) + (m[0] if m[1] in self.commands else f'\\cite{m[3]}{{{m[4]}}}')
+        there = m[1] in self.commands or of_biblatex and m[1] not in self.lacking
+        return f'\\{m[1] if kind == "n" or there else "cite"}{m[3]}{{{",".join(keys)}}}'
 
     def definitions(self) -> str:
         out = []
@@ -547,8 +530,7 @@ class Names:
                 out.append(f'\\TC@entries{{{name}{{{"".join(parts)}}}}}{{{name}{{{"".join(parts[:2])}}}}}\n')
             else:
                 out.append(f'{name}{{{value}}}\n')
-        cited = CITED + ''.join(f'\\expandafter\\def\\csname TC@cited@{key}\\endcsname{{{label}}}\n' for key, label in self.cited.items()) if self.cited else ''
-        return f'\\makeatletter\n{ENTRIES + LINKS if out else ""}{cited}{"".join(out)}\\makeatother\n' if out or cited else ''
+        return f'\\makeatletter\n{ENTRIES + LINKS}{"".join(out)}\\makeatother\n' if out else ''
 
 
 DISPLAY_HEAD = re.compile(r'\\begin\{(?:(x*alignat)\*?\}\s*\{\d+|(\w+)\*?)\}')
@@ -1211,6 +1193,8 @@ def definitions(extra: str = '') -> str:
 def numbered(piece: str, n: int) -> str:
     """The beginning of a mark with its number, by which the marked file tells where it prints. One that begins before a
     displayed formula, and not inside of it, gets none, since the line there is the one above."""
+    if m := re.match(r'\\TCbib\{[^{}]*\}\{', piece):
+        return f'{m[0]}\\TCat{{{n}}}{piece[m.end():]}'
     m = WITH_WORDS.search(piece) or (None if '\\begingroup' in piece else COLOURED.search(piece))
     if not m:
         return piece
@@ -1249,12 +1233,13 @@ def render(new_text: str, marks: list[Edit], extra: str = '', places: bool = Fal
 
 
 def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset(),
-            redrawn: Callable[[str], bool] = lambda source: False, labels: Labels = ({}, {})) -> tuple[list[Edit], list[Missing], str]:
+            redrawn: Callable[[str], bool] = lambda source: False, entries: Collection[str] | None = None) -> tuple[list[Edit], list[Missing], str]:
     """The edits, what they leave out, and the definitions that the marks need. Without deletions only what is new is marked.
-    redrawn: whether the file that a command for a picture names has changed."""
+    redrawn: whether the file that a command for a picture names has changed. entries: the keys of biblatex of which a deleted citation
+    needs the old entry."""
     old_text = same_order(old_text, new_text)
     (old, _), (new, _) = read(old_text), read(new_text)
-    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined, labels), deletions, redrawn, count(1))
+    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined, entries), deletions, redrawn, count(1))
     marker.run(align(old, new))
     macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
     for e in marker.out:

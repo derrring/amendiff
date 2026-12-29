@@ -88,6 +88,7 @@ class Repair:
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
         self.last: Fault | None = None
+        self.in_list = 0  # how often an error was among the references
         self.runs = 0  # of the last trial, when it had no fault and left its PDF, with the places of the lines
 
     def run(self) -> None:
@@ -142,6 +143,9 @@ class Repair:
     def act(self, fault: Fault) -> None:
         """Steps 1 to 3."""
         self.log.append((fault.error[0] if fault.error else 'numbers', fault.line, fault.text[:90]))
+        if fault.error and self.tex.bbl and (self.printing() or fault.error[0].endswith('.bbl')):
+            self.lower_references()
+            return
         last, self.last = self.last, fault
         stays = last and None not in (last.place, fault.place) and (last.error is None) == (fault.error is None) and abs(fault.line - last.line) < 4
         before = [e for e in self.live() if fault.place is not None and e.at <= fault.place and e.gone and e.kind != 'picture']
@@ -152,6 +156,21 @@ class Repair:
             before[-1].drop()
         else:
             self.sift(fault)
+
+    def lower_references(self) -> None:
+        """Lowers the entry that was printed last. When that does not help, or too many fail, all go down, and at last the
+        list is that of the new version."""
+        self.in_list += 1
+        mine = [e for e in self.live() if e.entry]
+        for e in [e for e in mine if self.in_list < 5 and e.entry == self.printing()] or mine:
+            e.lower()
+        if not mine:
+            self.tex.bbl.clear()
+
+    def printing(self) -> str:
+        """The entry of biblatex that the last run was printing when it stopped."""
+        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', (self.d / f'{JOB}.log').read_text(errors='replace'))
+        return seen[-1] if seen else ''
 
     def at_errors(self) -> list[Edit]:
         """The edits around the errors of a run to the end of the file that fault() wrote."""

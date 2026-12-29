@@ -25,7 +25,7 @@ temporary folder.
 | Compile each version by itself, in a new work folder, until its numbers stay, and put its files in their places | `pipeline.py`, `begin()` and `gather()`, with `files.py` | yes |
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
-| Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part and `table.py` for a table | no |
+| Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part, `table.py` for a table and `biblatex.py` for its references | no |
 | Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a picture changed | no |
 | Compile each version once more for its changed pictures, if there are any | `pictures.py` | yes |
 | Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
@@ -125,11 +125,22 @@ at which TeX stops without them, such as a revision in git without a style that 
 but for pictures; a `.bib` file, which BibTeX takes, is not named. Pictures that
 only the old version has are copied to `gone/` in the work folder, since an old table that is printed again can hold them.
 
-**The bibliography** that BibTeX writes is one more file that TeX reads, so it is put in the place of `\bibliography` as a chapter is,
-with the same check. If one version cannot have it there, as with `biblatex`, it stays out of both, and a message names the entries
-that differ. An entry is known by its key: the old ones are put into the order of the new ones first (`engine.same_order()`), since
+**The bibliography** that BibTeX writes is one more file that TeX reads, so it is put in the place of `\bibliography` as a
+chapter is, with the same check. If one version cannot have it there, it stays out of both, and a message names the entries that
+differ. An entry is known by its key: the old ones are put into the order of the new ones first (`engine.same_order()`), since
 an entry that only got another number has not changed, and two with the same key are compared whatever they say. By their words
 alone, a gone entry was taken for its neighbour from the same journal.
+
+**The bibliography of `biblatex`** has no text that could be compared: biber writes fields, and the style makes the text of them
+while TeX runs. So `biblatex.py` compares the fields of the two `.bbl` files, and puts the marks into them where the list is
+printed, by `\AtEveryBibitem`; the style sets them with the rest. Authors are paired by their names, so that a new one is marked
+alone. The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it needs under other
+keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted citation cites it, whatever its
+command, so no label is written out. The new entries are not touched, and keep their numbers. A date or an edition is computed
+by the style, which prints it twice, first with the old entry. A mark that does not compile costs its entry only, since the log
+says which one was printed last, and when nothing helps the file of the new version is taken. Eight styles were looked at on the
+pages, and about 80 of the example entries that come with `biblatex` were compared in each, with some 50 of them changed, new or
+gone at random: all marks compiled (2026-12-30).
 
 **A picture** that both versions read under one name is compared by what its file holds, without the dates and the programs that it
 names (`pdf.picture()`), so that one that was drawn again from the same data is the same.

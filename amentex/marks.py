@@ -1,4 +1,5 @@
-"""The LaTeX definitions of the marks. They go into the marked file before the first mark.
+"""The LaTeX definitions of the marks. They go into the marked file before the first mark. Their names begin with \\TC, for
+tracked changes.
 
 ulem breaks lines at blanks only, so a marked passage without blanks, as Chinese is written, ran off the page. The
 packages for Chinese bring a patch of ulem for that, and under LuaLaTeX lua-ul takes the place of ulem.
@@ -61,7 +62,7 @@ MARKS = r'''\makeatletter
 \def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
 \AtBeginDocument{\ifdim\emergencystretch<.5\hsize\emergencystretch.5\hsize\fi}
 \def\TC@nothing#1#{\@gobble}\ifdefined\AddToHook\AddToHook{build/page/reset}{\let\TCdel\TC@nothing\let\TCdelbox\TC@nothing}\fi
-\AtBeginDocument{\ifdefined\Hy@colorlink\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup
+\AtBeginDocument{\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup\ifdefined\Hy@colorlink
 \let\TC@link\Hy@colorlink\let\Hy@colorlink\TC@colorlink\fi}
 \@tfor\TC@x:=,.'/?;:!~-)\do{\expandafter\let\csname TC@sign@\expandafter\detokenize\expandafter{\TC@x}\endcsname\@empty}
 \long\def\TC@first#1#2\@nil{TC@sign@\detokenize{#1}}
@@ -81,7 +82,7 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@over}[2]{\setbox\z@\hbox{#2}\setbox\tw@\hbox{\scriptsize#1\unskip}\@tempdima\wd\ifdim\wd\tw@>\wd\z@\tw@\else\z@\fi
 \vbox{\kern2.5\p@\offinterlineskip\hbox to\@tempdima{\hfil\box\tw@}\kern1.2\p@\hbox to\@tempdima{\hfil\box\z@}}}
 \protected\long\def\TColdplain#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}#1\TC@counts}}
-\protected\long\def\TColdtable#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\setbox\z@\hbox{#1}\TC@fit\TC@line\box\z@\TC@counts}}
+\protected\long\def\TColdtable#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\setbox\z@\hbox{#1}\TC@fit\TC@rule\box\z@\TC@counts}}
 \protected\def\TCtables{\ifvmode\leavevmode\fi\vtop\bgroup\hbox\bgroup}
 \protected\long\def\TCunder#1{\egroup\kern6\p@\hbox{\TColdtable{#1}}\egroup}
 \protected\def\TCpush{{\let\aftergroup\@gobble\color{tcadd}}}
@@ -91,7 +92,7 @@ MARKS = r'''\makeatletter
 \protected\long\def\TColdend#1{{\let\nl\relax\color{tcdel}#1\;}}
 \newcommand{\TC@nocolor}[2][]{}
 \protected\long\def\TColdfloat#1{\par{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\let\color\TC@nocolor#1\TC@counts}}
-\protected\long\def\TColdlines#1{\par{\TC@hold\color{tcdel}\let\color\TC@nocolor\setbox\z@\vbox{\hsize\linewidth\@parboxrestore#1}\kern6\p@\noindent\TC@line\box\z@\par\TC@counts}}
+\protected\long\def\TColdlines#1{\par{\TC@hold\color{tcdel}\let\color\TC@nocolor\setbox\z@\vbox{\hsize\linewidth\@parboxrestore#1}\kern6\p@\noindent\TC@rule\box\z@\par\TC@counts}}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\@latex@warning{Reference `\TC@x' on page \thepage\space undefined}\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
@@ -118,10 +119,10 @@ FORMULA = r'''\makeatletter
 \newcommand{\TC@broken}[1]{\setbox\tw@\vbox{\hsize\linewidth\@parboxrestore\rightskip\z@\@plus1fil\relax\hbadness\@M\hfuzz\maxdimen\hangindent2em\noindent$\m@th\displaystyle#1$\par}%
 \global\dimen@\z@\setbox\z@\copy\tw@\setbox\z@\vbox{\hbadness\@M\hfuzz\maxdimen\unvbox\z@\TC@overfull}\ifdim\dimen@>\z@\setbox\z@\hbox{$\m@th\displaystyle#1$}\TC@fit\else\setbox\z@\box\tw@\fi}
 \protected\def\TCblock#1#{\TC@here{#1}\TC@block}
-\newcommand{\TC@block}[1]{{\setbox\z@\hbox{$\m@th\displaystyle#1$}\ifdim\wd\z@>\linewidth\TC@broken{#1}\fi\TC@deleted{\TC@line\box\z@}}}
+\newcommand{\TC@block}[1]{{\setbox\z@\hbox{$\m@th\displaystyle#1$}\ifdim\wd\z@>\linewidth\TC@broken{#1}\fi\TC@deleted{\TC@rule\box\z@}}}
 \protected\def\TCcut#1#{\TC@out{#1}}
 \newcommand{\TC@out}[2]{{\color{tcdel}\TC@here{#1}\mathchoice{\TC@cut\displaystyle{#2}}{\TC@cut\textstyle{#2}}{\TC@cut\scriptstyle{#2}}{\TC@cut\scriptscriptstyle{#2}}}}
-\newcommand{\TC@cut}[2]{\setbox\z@\hbox{$\m@th#1#2$}\TC@line\box\z@\kern.8\p@}
+\newcommand{\TC@cut}[2]{\setbox\z@\hbox{$\m@th#1#2$}\TC@rule\box\z@\kern.8\p@}
 \protected\def\TCnew#1#{\TC@new{#1}}
 \newcommand{\TC@new}[2]{\begingroup\color{tcadd}\TC@here{#1}\mathchoice{\TC@under\displaystyle{#2}}{\TC@under\textstyle{#2}}{\TC@under\scriptstyle{#2}}{\TC@under\scriptscriptstyle{#2}}#2\endgroup}
 \newcommand{\TC@under}[2]{\setbox\z@\hbox{$\m@th#1#2$}\@tempdima\dp\z@\advance\@tempdima1.8\p@\cleaders\hbox{\TC@ripple\@tempdima}\hskip\wd\z@\kern-\wd\z@}
@@ -130,10 +131,10 @@ FORMULA = r'''\makeatletter
 \protected\def\TCclose{\par\kern\TC@room\color@endgroup\egroup\TC@added$$}
 '''
 SLANTED = r'''\@ifpackageloaded{pict2e}{}{\RequirePackage{pict2e}}
-\newcommand{\TC@line}{\rlap{\lower\dp\z@\hbox{\unitlength\p@\@tempdima\ht\z@\advance\@tempdima\dp\z@\linethickness{.5\p@}\begin{picture}(0,0)\Line(0,0)(\strip@pt\wd\z@,\strip@pt\@tempdima)\end{picture}}}}
+\newcommand{\TC@rule}{\rlap{\lower\dp\z@\hbox{\unitlength\p@\@tempdima\ht\z@\advance\@tempdima\dp\z@\linethickness{.5\p@}\begin{picture}(0,0)\Line(0,0)(\strip@pt\wd\z@,\strip@pt\@tempdima)\end{picture}}}}
 \makeatother
 '''
-FLAT = r'''\newcommand{\TC@line}{\rlap{\raise\fontdimen22\textfont\tw@\hbox{\vrule\@height.3\p@\@depth.3\p@\@width\wd\z@}}}
+FLAT = r'''\newcommand{\TC@rule}{\rlap{\raise\fontdimen22\textfont\tw@\hbox{\vrule\@height.3\p@\@depth.3\p@\@width\wd\z@}}}
 \makeatother
 '''
 STYLES = {

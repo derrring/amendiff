@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from collections import Counter
 from collections.abc import Iterator
+from itertools import combinations
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
@@ -18,7 +19,14 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 from made import Paper
 
 from amentex import engine, formula, marks, pdf, pictures, report
-from amentex.check import biber_labels, source_kept, undone, unexplained, words
+from amentex.check import (
+    as_written,
+    biber_labels,
+    source_kept,
+    undone,
+    unexplained,
+    words,
+)
 from amentex.reader import begin_document, read
 from amentex.tex import steady
 
@@ -77,8 +85,8 @@ class Laws(unittest.TestCase):
         # They were changed and not listed, as the check said, since the labels had come apart (review of 2026-12-29).
         page = '\\documentclass{article}\n\\begin{document}\nWe have it here in the text.\n%s\nAnd the last line stays.\n\\end{document}\n'
         old, new = page % '\n\\begin{algorithmic}\n\\State Take \\cite{gone, other} now\n\\State Stop\n\\end{algorithmic}\n', page % ''
-        marks, missing, _ = engine.compare(old, new, labels=({'gone': '1', 'other': '2'}, {'other': '1'}))
-        self.assertIn('Take \\cite{gone, other} now', ' '.join(e.gone for e in marks))
+        marks, missing, _ = engine.compare(old, new, entries={'gone', 'other'})
+        self.assertIn('Take \\cite{gone,other} now', as_written(' '.join(e.gone for e in marks)))
         self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
 
     def test_a_command_of_the_document_that_refers_is_printed_with_the_old_numbers(self) -> None:
@@ -222,8 +230,18 @@ class Laws(unittest.TestCase):
         entry = '\\entry{%s}{book}{}{}\n\\field{labelalpha}{%s}\n%s\\endentry\n'
         named = '\\datalist[entry]{x}\n' + entry % ('b', 'Abe01', '\\field{extraalpha}{2}\n') + entry % ('a', 'Bec02', '')
         plain = re.sub(r'\\field.*\n', '', named)
-        for bbl, log, labels in ((named, '', {'b': 'Abe01b', 'a': 'Bec02'}), (plain, 'File: numeric.bbx', {'b': '1', 'a': '2'}), (plain, 'File: authoryear.bbx', {}), (plain * 2, 'File: numeric.bbx', {})):
+        for bbl, log, labels in ((named, '', {'b': 'Abe01b', 'a': 'Bec02'}), (plain, 'File: numeric.bbx', {'b': '1', 'a': '2'}), (plain, 'File: authoryear.bbx', {}), (plain * 2, 'File: numeric.bbx', {}),
+                                 (plain.replace('{b}{book}{}', '{b}{book}{skiplab=true}'), 'File: numeric.bbx', {'a': '1'}), (plain.replace('{b}{book}{}{}', '{b}{book}{}{}\n\\field{shorthand}{Ab}'), 'File: numeric.bbx', {'b': 'Ab', 'a': '1'})):
             self.assertEqual(biber_labels(bbl, log), labels)
+
+    def test_no_two_modules_define_the_same_macro(self) -> None:
+        # All of them go into one marked file. Five names were taken twice at once, and one of them broke every mark of a formula
+        # (2026-12-30).
+        defined = re.compile(r'\\(?:[egx]?def|newcommand|new(?:count|dimen|skip|savebox|box))\s*\{?\\(TC[A-Za-z@]*)')
+        where = {f.name: set(defined.findall(f.read_text())) for f in Path(engine.__file__).parent.glob('*.py')}
+        self.assertGreater(len(where['marks.py']), 40)
+        for one, other in combinations(where, 2):
+            self.assertEqual(where[one] & where[other], set(), (one, other))
 
     def test_each_list_of_references_keeps_its_own_order(self) -> None:
         # The order was taken from the last list, and unchanged entries of the first came as deleted and added; a label that

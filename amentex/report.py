@@ -16,7 +16,7 @@ from textwrap import dedent
 from types import MappingProxyType
 from typing import NamedTuple
 
-from . import pdf
+from . import biblatex, pdf
 from .check import as_written, cited, printed, references, said, silent
 from .engine import (
     CALL,
@@ -75,7 +75,7 @@ def headings(new: list[Atom], text: str, aux: str) -> list[tuple[int, str]]:
             # LaTeX writes \numberline {1}Title, and the classes of the AMS \tocsection {}{1}{Title}.
             found = re.match(r'\\numberline\s*\{([^{}]*)\}|\\toc[a-z]+\s*\{[^{}]*\}\{([^{}]*)\}', line)
             lines.append(((x[1], bare(line[found.end():] if found else line)), (found[1] or found[2] or '').strip(' .') if found else ''))
-    out = [(a.start, 'References') for a in new if a.key == '\\begin{thebibliography}']
+    out = [(a.start, 'References') for a in new if a.key == '\\begin{thebibliography}'] + [(at - 1, 'References') for at in biblatex.lists_at(text)]
     found_here = [(a, m[1], m[2]) for a in new if a.kind == 'struct' and (m := HEADING.match(a.key)) and m[1] in levels]
     mine = [(a, level) for a, level, star in found_here if not star]
     titles = [(level, bare(short[1] if (short := re.search(r'\[(.+)\]\{$', a.key)) else text[a.end:max(a.end, group_end(text, a.end - 1) - 1)])) for a, level in mine]
@@ -108,7 +108,8 @@ class Quotes:
         for kind, job in (('del', 'before'), ('add', 'clean')):
             aux = (d / f'{job}.aux').read_text(errors='replace') if (d / f'{job}.aux').exists() else ''
             self.names[kind] = Names(aux, '', (d / 'before.tex').read_text(errors='replace') if kind == 'del' else new_text)
-            self.known[kind] = self.names[kind].known | {f'b:{k}': f'{{{v}}}' for k, v in cited(d, job, new_text).items()}
+            bbl = (d / f'{job}.bbl').read_text(errors='replace') if (d / f'{job}.bbl').exists() else ''
+            self.known[kind] = self.names[kind].known | {f'b:{k}': f'{{{v}}}' for k, v in (cited(d, job, new_text) or biblatex.labels(bbl)).items()}
         self.titles = dict(re.findall(r'\\newtheorem\*?\s*\{(\w+)\}\s*(?:\[\w*\]\s*)?\{([^{}\\]*)\}', new_text))
 
     def number(self, kind: str, key: str, cite: bool = False, page: bool = False) -> str:
@@ -116,7 +117,7 @@ class Quotes:
         if page and len(entries := fields(value)) > 1:
             value = entries[1]
         first = value[1:group_end(value, 0) - 1] if value.startswith('{') else value
-        return first if re.fullmatch(r'[\w.\-+]{1,12}', first) else re.sub(r'([_&#%$])', r'\\\1', key.strip()) if cite else '?'
+        return first if re.fullmatch(r'[\w.\-+]{1,12}' if not cite else r'[\w.,\-+ ]{1,80}', first) else re.sub(r'([_&#%$])', r'\\\1', key.strip()) if cite else '?'
 
     def named(self, kind: str, key: str, clever: bool) -> str:
         """A number with the name that \\autoref or \\cref puts before it, from the kind of the label in the .aux file. The
@@ -134,7 +135,8 @@ class Quotes:
             return ''
         cite = 'cite' in m[1]
         names = m[2] in ('auto', 'c', 'C')
-        numbers = ', '.join([*(self.named(kind, k, m[2] != 'auto') if names else self.number(kind, k, cite, m[1] == 'pageref') for k in m[4].split(',')), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
+        found = [self.named(kind, k, m[2] != 'auto') if names else self.number(kind, k, cite, m[1] == 'pageref') for k in m[4].split(',')]
+        numbers = ', '.join([('; ' if cite and ' ' in ''.join(found) else ', ').join(found), *filter(None, re.findall(r'\[([^\]]*)\]', m[3]))])
         return f'[{numbers}]' if cite else f'({numbers})' if m[2] == 'eq' else numbers
 
     def held(self, kind: str, raw: str) -> str:
@@ -370,7 +372,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
         at = e.at
         k = bisect_left(starts, at)
         alone = e.kind == 'del' and k < len(starts) and starts[k] == at
-        groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0]), []).append(e)
+        groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0] + e.entry), []).append(e)
     out: list[Entry] = []
     order_of: list[int] = []  # where each entry is
     told: set[int] = set()  # the tables that have their entry
@@ -389,6 +391,9 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                 if e.table not in told:
                     told.add(e.table)
                     items.append(('note', f'{quotes.block(e.table)} {old.get(e.table, "is new")}'))
+                continue
+            if e.kind == 'entry':
+                items += referred(quotes, e)
                 continue
             if e.kind == 'picture':
                 items.append(('picture' if e.old_shot else 'note', pictured(quotes, e)))
@@ -450,6 +455,16 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
         title = f'{place(e.at, e.lines[0][0] if e.lines else 0).linked}: {name}'
         pictures.append((title, f'\\TCbeside{{{e.number}}}{{{title}}}{sizes}'))
     return out, changed, pictures
+
+
+def referred(quotes: Quotes, e: Edit) -> list[Item]:
+    """What came, went or changed in the references of biblatex: the number of the entry, and each change."""
+    key = e.entry.removeprefix('TCold:')
+    label = quotes.known['add' if key == e.entry else 'del'].get(f'b:{key}', key).strip('{}')
+    out = [('formula', f'[reference {label}]')]
+    for k, step in enumerate(e.steps):
+        out += [DOTS] * (k > 0) + [(kind, q) for kind, s in zip(('del', 'add'), step) if s and (q := quotes.text(kind, s))]
+    return out
 
 
 def pictured(quotes: Quotes, e: Edit) -> str:
@@ -521,13 +536,14 @@ def look(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour) -> list
                                                      ('words that marked.pdf prints and the new version does not', come)) if words]
 
 
-def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool, colours: tuple[Colour, Colour]) -> list[str]:
-    """What the two versions print differently although no mark and no entry of the list says so."""
+def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool, colours: tuple[Colour, Colour], in_list: bool = False) -> list[str]:
+    """What the two versions print differently although no mark and no entry of the list says so. in_list: the
+    references of biblatex are marked."""
     bbl = [f.read_text(errors='replace') if (f := d / f'{x}.bbl').exists() else '' for x in ('before', 'clean')]
     written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
     first, second = (references(s if here else b) for s, b, here in zip((old, new), bbl, written))
     out = []
-    if any(bbl) and not written[1] and first != second:
+    if any(bbl) and not written[1] and first != second and not in_list:
         kinds = (('new', [k for k in second if k not in first]), ('gone', [k for k in first if k not in second]), ('changed', [k for k in second if first.get(k, second[k]) != second[k]]))
         out.append('the references are not marked: ' + '; '.join(f'{len(keys)} {kind} ({", ".join(keys[:8])}{" ..." if len(keys) > 8 else ""})' for kind, keys in kinds if keys))
     if not (d / 'before.pdf').exists():
@@ -593,7 +609,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         clean, now_marked = pdf.read(d / 'clean.pdf'), pdf.read(d / 'marked.pdf')
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
-        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours), look(clean, now_marked, colours[1])
+        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours, any(e.entry for e in marks)), look(clean, now_marked, colours[1])
     except ValueError as e:
         now_marked, faults, pages_wrong = [], [], [f'the pages are not checked: {e}']
     # A document that prints four pages on one sheet, or throws one away, has other pages than it counts.

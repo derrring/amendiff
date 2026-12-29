@@ -75,6 +75,7 @@ class Tex:
         self.limit: float = LIMIT
         self.took = 0.0  # seconds of the last run
         self.runs = 0
+        self.bbl: dict[str, str] = {}  # the .bbl file of a job that has not that of the version it is made from
         (d / 'epstopdf.cfg').write_text(EPS % d.as_posix())
 
     @property
@@ -161,8 +162,10 @@ class Tex:
 
     def start(self, job: str, like: str = 'clean') -> None:
         """Gives a job the auxiliary files of another one, so that its first run sets the contents, the references and the
-        bibliography as that one did, whatever an earlier run of the job left."""
+        bibliography as that one did, whatever an earlier run of the job left. The job has its own .bbl file if `bbl` says so."""
         self.give(job, self.carried(like))
+        if job in self.bbl:
+            (self.d / f'{job}.bbl').write_text(self.bbl[job], errors='surrogateescape')
 
 
 def steady(read: Mapping[str, bytes], left: Mapping[str, bytes], marked: bool = False) -> bool:
