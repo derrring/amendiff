@@ -85,17 +85,25 @@ class CommandLine(unittest.TestCase):
                 self.assertEqual(cli.main(), 2)
         self.assertRegex(err.getvalue(), r'^amentex: .*old\.tex.*\n$')
 
+    def test_a_message_can_quote_what_the_output_cannot_print(self) -> None:
+        # In a pipe on Windows the command ended in a traceback after all its work (2026-12-30).
+        out = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
+        with mock.patch.object(cli, 'run', return_value=result(faults=['\u6cb3 is not marked'])), mock.patch.object(cli, 'fetch', side_effect=lambda name, to: Path(name)), \
+                mock.patch.object(sys, 'argv', ['amentex', 'a', 'b']), contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(), 0)
+        out.seek(0)
+        self.assertIn('\\u6cb3 is not marked', out.read())
 
     def test_a_place_that_cannot_take_the_results_is_told_before_any_work(self) -> None:
         # It ended in a traceback after all the runs of TeX.
         with tempfile.TemporaryDirectory() as t, mock.patch.object(pipeline, 'mark', side_effect=AssertionError('the work began')):
-            (Path(t) / 'taken').write_text('')
+            (Path(t) / 'taken').write_text('', encoding='utf-8')
             for out in ('taken', 'taken/below'):
                 with self.subTest(out), mock.patch.object(sys, 'argv', ['amentex', 'old.tex', 'new.tex', '-o', f'{t}/{out}']):
                     err = io.StringIO()
                     with contextlib.redirect_stderr(err):
                         self.assertEqual(cli.main(), 2)
-                    self.assertRegex(err.getvalue(), rf'^amentex: .*{out}: the results cannot be written there, since .*taken is a file\n$')
+                    self.assertRegex(err.getvalue(), rf'^amentex: .*{out.replace("/", "[/\\\\]")}: the results cannot be written there, since .*taken is a file\n$')
 
 
 if __name__ == '__main__':

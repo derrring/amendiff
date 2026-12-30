@@ -243,7 +243,7 @@ LIST = re.compile(r'Changes(?=p\.\d|title:|$)')
 
 def coloured(pdf: Path) -> list[tuple[str, str]]:
     """The printed text as (colour, text without blanks)."""
-    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', str(pdf)], capture_output=True, text=True, errors='replace', check=False).stdout
+    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', str(pdf)], capture_output=True, text=True, errors='replace', check=False, encoding='utf-8').stdout
     out: list[list[str]] = []
     for c, color in re.findall(r'<char [^>]*?c="([^"]*)"[^>]*?color="(#[0-9a-f]{6})', page):
         if not out or out[-1][0] != color:
@@ -265,20 +265,20 @@ def check(seed: int, engine: str = 'pdflatex') -> tuple[int, int, list[str], int
         d = Path(t)
         for name, s in (('old', old), ('new', new)):
             (d / name).mkdir()
-            (d / name / f'{name}.tex').write_text(s)
-        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out'), '--engine', engine], cwd=ROOT, capture_output=True, text=True, check=False)
+            (d / name / f'{name}.tex').write_text(s, encoding='utf-8')
+        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out'), '--engine', engine], cwd=ROOT, capture_output=True, text=True, check=False, encoding='utf-8')
         if run.returncode or 'error' in run.stdout:
             keep = Path(tempfile.gettempdir()) / f'made-{seed}'
             keep.mkdir(exist_ok=True)
-            (keep / 'old.tex').write_text(old)
-            (keep / 'new.tex').write_text(new)
+            (keep / 'old.tex').write_text(old, encoding='utf-8')
+            (keep / 'new.tex').write_text(new, encoding='utf-8')
             return len(paper.planted), 0, [f'{seed}: {(run.stderr or run.stdout).strip()[-300:]} (sources in {keep})'], 0, 0
         text = coloured(d / 'out/marked.pdf')
         end = next((n for n, (_, s) in enumerate(text) if LIST.search(s)), None)
         if end is None:
             return len(paper.planted), 0, [f'{seed}: the list of changes was not found in the PDF'], 0, 0
         text = text[:end]
-        listed = (d / 'out/changes.md').read_text()
+        listed = (d / 'out/changes.md').read_text(encoding='utf-8')
         wrong = []
         by = {c: ''.join(s for color, s in text if color == c).lower() for c in (ADD, DEL)}  # a class may print a title in capitals
         plain = ''.join(s for color, s in text if color not in (ADD, DEL)).lower()

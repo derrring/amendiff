@@ -36,8 +36,8 @@ def one(paper: str) -> tuple[str, dict[str, list[int]], list[tuple[str, str]], b
     """For each mark: passages looked for, found in its colour, found in another colour; the first ones not found; and
     whether the list of changes is printed."""
     pdf = next((DATA / 'w' / paper).rglob('marked.pdf'))
-    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', '-o', '-', pdf], capture_output=True, text=True, errors='replace', check=False).stdout
-    source = pdf.with_suffix('.tex').read_text(errors='replace').partition(LIST_HEAD)[0]
+    page = subprocess.run(['mutool', 'draw', '-q', '-F', 'stext', '-o', '-', pdf], capture_output=True, text=True, errors='replace', check=False, encoding='utf-8').stdout
+    source = pdf.with_suffix('.tex').read_text(errors='replace', encoding='utf-8').partition(LIST_HEAD)[0]
     source = source[source.index('\\begin{document}'):]
     chars = [(c, m[2] or m[3]) for m in CHAR.finditer(page) if (c := html.unescape(m[1] if m[1] is not None else m[4])).strip()]
     starts = [m.start() for m in LIST.finditer(''.join(c[0] for c, _ in chars))]

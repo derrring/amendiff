@@ -70,7 +70,7 @@ def boxes(file: Path) -> dict[int, Box]:
     """The box that is each page."""
     out: dict[int, Box] = {}
     page, open_ones = 0, [Box('[', 0, 0, 0, 0, 0, [])]
-    with gzip.open(file, 'rt', errors='replace') as lines:
+    with gzip.open(file, 'rt', errors='replace', encoding='utf-8') as lines:
         for line in lines:
             if line[0] == '{':
                 page, open_ones = int(line[1:]), [Box('[', 0, 0, 0, 0, 0, [])]

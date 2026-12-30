@@ -24,7 +24,7 @@ def main(paper: str, most: int = 12) -> None:
     with tempfile.TemporaryDirectory() as t:
         r = pipeline.prepare(old, new, Path(t) / 'run', bbl=bbl_of(new), old_bbl=bbl_of(old))
         full = engine.render(r.new, r.marks, r.extra)
-        (r.tex.d / 'full.tex').write_text(full, errors='surrogateescape')
+        (r.tex.d / 'full.tex').write_text(full, errors='surrogateescape', encoding='utf-8')
         r.tex.start('full')
         found = r.tex.run('full', draft=True)
     lines = full.split('\n')

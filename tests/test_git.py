@@ -31,10 +31,10 @@ class Revisions(unittest.TestCase):
             (top / 'talk').mkdir(parents=True)
             git('init', '-q')
             for age in ('old', 'new'):
-                (top / 'main.tex').write_text(f'{age} paper')
-                (top / 'talk/main.tex').write_text(f'{age} talk')
-                (top / f'{age}.tex').write_text(f'{age} target')
-                (top / 'new.tex').write_text('new target')
+                (top / 'main.tex').write_text(f'{age} paper', encoding='utf-8')
+                (top / 'talk/main.tex').write_text(f'{age} talk', encoding='utf-8')
+                (top / f'{age}.tex').write_text(f'{age} target', encoding='utf-8')
+                (top / 'new.tex').write_text('new target', encoding='utf-8')
                 (top / 'link.tex').unlink(missing_ok=True)
                 (top / 'link.tex').symlink_to(f'{age}.tex')
                 (top / 'away.tex').unlink(missing_ok=True)
@@ -43,7 +43,7 @@ class Revisions(unittest.TestCase):
                 git('commit', '-q', '-m', age)
             index = (top / '.git/index').read_bytes()
             with contextlib.chdir(top / 'talk'):
-                found = [fetch(f'HEAD~1:{x}', Path(t) / str(n)).read_text() for n, x in enumerate(('main.tex', '../main.tex', '../link.tex'))]
+                found = [fetch(f'HEAD~1:{x}', Path(t) / str(n)).read_text(encoding='utf-8') for n, x in enumerate(('main.tex', '../main.tex', '../link.tex'))]
                 # Not looked for at the top of the repository instead: that could be another document of the same name. And
                 # an absolute link leads to the file as it is now.
                 for n, x in enumerate(('link.tex', '../away.tex')):
@@ -51,7 +51,7 @@ class Revisions(unittest.TestCase):
                         fetch(f'HEAD~1:{x}', Path(t) / f'none{n}')
             self.assertEqual(found, ['old talk', 'old paper', 'old target'])
             self.assertEqual((top / '.git/index').read_bytes(), index)
-            self.assertEqual((top / 'talk/main.tex').read_text(), 'new talk')
+            self.assertEqual((top / 'talk/main.tex').read_text(encoding='utf-8'), 'new talk')
 
 
 if __name__ == '__main__':

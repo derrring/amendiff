@@ -156,9 +156,9 @@ def look(v: Version, text: str, letters: bool = False) -> Look:
     tex.give(v.job, v.start)
     if v.bbl:
         shutil.copy(v.bbl, tex.d / f'{v.job}.bbl')
-    (tex.d / f'{v.job}.tex').write_text(WATCH + text, errors='surrogateescape')
+    (tex.d / f'{v.job}.tex').write_text(WATCH + text, errors='surrogateescape', encoding='utf-8')
     errors, files = len(tex.run(v.job)), tex.inputs(v.job) - {v.main.resolve()}
-    log = (tex.d / f'{v.job}.log').read_text(errors='surrogateescape')
+    log = (tex.d / f'{v.job}.log').read_text(errors='surrogateescape', encoding='utf-8')
     if (bbl := tex.d / f'{v.job}.bbl').exists() and bbl.name in log:
         files |= {bbl}
     seen, ended = reads(log), pdf_file.exists() and 'Output written' in log and 'Fatal error occurred' not in log and 'Emergency stop' not in log
@@ -234,7 +234,7 @@ def gather(versions: Sequence[Version], ask: Callable[[str, str], object] = lamb
     for k, v in enumerate(versions):
         if last[k][0] != flat[k].text:
             last[k] = flat[k].text, look(v, flat[k].text)  # the next run reads what this one leaves
-        (v.tex.d / f'{v.job}.tex').write_text(flat[k].text, errors='surrogateescape')
+        (v.tex.d / f'{v.job}.tex').write_text(flat[k].text, errors='surrogateescape', encoding='utf-8')
     a, b = (left(k, x) for k, x in enumerate(flat))
     # And what is no text, as a table of data, or a package of the author: one that both versions read under the same name.
     other = [{v.path(x): x for x in v.tex.inputs(v.job) - flat[k].files if x.suffix.lower() not in ('.tex', *PICTURES)} for k, v in enumerate(versions)]
@@ -259,9 +259,9 @@ def references(d: Path, new: str, deletions: bool) -> biblatex.References | None
     if not all((d / f'{job}.bbl').exists() for job in (BEFORE, CLEAN)):
         return None
     numbers = cited(d, BEFORE, new), cited(d, CLEAN, new)
-    if 'File: numeric.bbx' in (d / f'{CLEAN}.log').read_text(errors='replace') and not all(numbers):
+    if 'File: numeric.bbx' in (d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8') and not all(numbers):
         return None  # each list has numbers of its own
-    old_bbl, new_bbl = ((d / f'{job}.bbl').read_text(errors='surrogateescape') for job in (BEFORE, CLEAN))
+    old_bbl, new_bbl = ((d / f'{job}.bbl').read_text(errors='surrogateescape', encoding='utf-8') for job in (BEFORE, CLEAN))
     return biblatex.compare(old_bbl, new_bbl, new, numbers, deletions)
 
 
@@ -306,7 +306,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     for version, p, x in (('old', old, before), ('new', new, flat)):
         if not BODY.search(x.text):
             raise Failure(f'{p}: \\begin{{document}} is in a file that amentex cannot put in its place')
-        (d / f'TC{version}.tex').write_text(x.text, errors='surrogateescape')
+        (d / f'TC{version}.tex').write_text(x.text, errors='surrogateescape', encoding='utf-8')
     faults = [f'{", ".join(sorted(out))}: changed, and not compared, since the document reads it in a way that amentex does not follow'] if out else []
     if old_tex.also and (taken := sorted(versions[0].name(x) for x in before.files | old_tex.inputs(BEFORE) if x.is_relative_to(here) and not x.is_relative_to(there) and x.suffix.lower() not in PICTURES)):
         faults.append(f'{", ".join(taken)}: not found beside the old version, and taken from the new one')
@@ -320,10 +320,10 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
                 where = f', at line {line} of the source with its inputs in place' if file.endswith(f'{CLEAN}.tex') else f', in {file}' if line else ''
                 raise DoesNotCompile(f'{new}: the new version does not compile by itself with {tex.engine}: {message}{where}')
             slowest = max(slowest, tex.took)
-            if not RERUN.search((d / f'{CLEAN}.log').read_text(errors='replace')):
+            if not RERUN.search((d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8')):
                 break
     # What an error leaves of the old version is used too.
-    aux = (old_tex.d / f'{BEFORE}.aux').read_text(errors='replace') if (old_tex.d / f'{BEFORE}.aux').exists() else ''
+    aux = (old_tex.d / f'{BEFORE}.aux').read_text(errors='replace', encoding='utf-8') if (old_tex.d / f'{BEFORE}.aux').exists() else ''
     tex.limit = max(LIMIT, SLACK * slowest)
     for left in [*old_tex.d.glob(f'{BEFORE}.*'), *old_tex.d.glob('*.pdf')]:
         if not (d / left.name).exists():
@@ -357,7 +357,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     if refs:
         cited_old = {key for e in marks for p in e.pieces for key in re.findall(r'TCold:([^{},\]]+)', ' '.join(p.levels))} & refs.moved
         if refs.marks or cited_old:
-            tex.bbl[MARKED] = refs.written((d / f'{CLEAN}.bbl').read_text(errors='surrogateescape'), cited_old)
+            tex.bbl[MARKED] = refs.written((d / f'{CLEAN}.bbl').read_text(errors='surrogateescape', encoding='utf-8'), cited_old)
             marks += refs.marks
             extra += biblatex.MARKS
     colours = how.get('colours')
@@ -409,7 +409,7 @@ def build(r: Result) -> None:
     r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, plainly)
     r.faults += faults
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
-        with changes.open('a') as f:
+        with changes.open('a', encoding='utf-8') as f:
             f.write('\n## To check by eye\n\n' + ''.join(f'- {x}\n' for x in r.faults + r.pages))
     for left in [*r.tex.d.glob(f'{MARKED}.*')]:  # what the author gets has a plain name
         left.rename(left.with_name(left.name.removeprefix('TC')))

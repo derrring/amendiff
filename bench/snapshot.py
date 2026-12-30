@@ -54,9 +54,9 @@ def paper_of(d: Path) -> str:
 
 def paper(folder: str) -> tuple[str, dict[str, str]]:
     d = Path(folder)
-    old, new = ((d / f).read_text(errors='surrogateescape') for f in ('TCold.tex', 'TCnew.tex'))
+    old, new = ((d / f).read_text(errors='surrogateescape', encoding='utf-8') for f in ('TCold.tex', 'TCnew.tex'))
     log = d / 'TCprobe' / 'TCprobe.log'
-    found = set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', log.read_text(errors='replace'))) if log.exists() else set()
+    found = set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', log.read_text(errors='replace', encoding='utf-8'))) if log.exists() else set()
     return paper_of(d), fingerprint(old, new, frozenset(found - {'TCnosuchcommand'}))
 
 
@@ -81,7 +81,7 @@ def final() -> dict[str, dict[str, str]]:
 if __name__ == '__main__':
     base = ROOT / 'data/baseline'
     if len(sys.argv) == 3:
-        a, b = (json.loads((base / f'{x}.json').read_text()) for x in sys.argv[1:])
+        a, b = (json.loads((base / f'{x}.json').read_text(encoding='utf-8')) for x in sys.argv[1:])
         differ = 0
         for part in sorted(a.keys() | b.keys()):
             for key in sorted(a.get(part, {}).keys() | b.get(part, {}).keys()):
@@ -95,5 +95,5 @@ if __name__ == '__main__':
     folders = sorted(str(f.parent) for f in (ROOT / 'data/w').rglob('TCnew.tex') if (f.parent / 'TCold.tex').exists() and (f.parent / 'TCclean.aux').exists())
     with ProcessPoolExecutor(6) as pool:
         result = {'papers': dict(pool.map(paper, folders)), 'made': dict(pool.map(made, range(1, 41))), 'final': final()}
-    (base / f'{sys.argv[1]}.json').write_text(json.dumps(result, indent=1))
+    (base / f'{sys.argv[1]}.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
     print({k: len(v) for k, v in result.items()})

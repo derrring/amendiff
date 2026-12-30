@@ -86,8 +86,8 @@ def one(paper: str) -> dict[str, Any]:
     res |= {'faults': r.faults, 'pages': r.pages}
     good, now = tex.labels(d / f'{tex.CLEAN}.aux'), tex.labels(d / 'marked.aux')
     changes = d / 'changes.md'
-    res['list'] = sum(x.startswith('- ') for x in changes.read_text().splitlines()) if changes.exists() else 0
-    res['list in the PDF'] = LIST_HEAD in (d / 'marked.tex').read_text(errors='replace')
+    res['list'] = sum(x.startswith('- ') for x in changes.read_text(encoding='utf-8').splitlines()) if changes.exists() else 0
+    res['list in the PDF'] = LIST_HEAD in (d / 'marked.tex').read_text(errors='replace', encoding='utf-8')
 
     unmarked = sum(x.weight for x in missing)
     total, lost = sum(e.weight for e in marks) + unmarked, unmarked + sum(e.weight for e in marks if not e.told)
@@ -130,7 +130,7 @@ def table(results: list[dict[str, Any]]) -> None:
 
 def against(results: list[dict[str, Any]], name: str) -> None:
     """Prints the papers that are worse than in a saved table, and the totals of both."""
-    before = json.loads((DATA / 'runs' / f'{name}.json').read_text())
+    before = json.loads((DATA / 'runs' / f'{name}.json').read_text(encoding='utf-8'))
     both = [(before[r['id']], r) for r in results if r['id'] in before and 'rounds' in r and 'rounds' in before[r['id']]]
     worse = [(b['id'], {k: (a.get(k), b[k]) for k in TRACKED if a.get(k) != b[k]}) for a, b in both
              if (a['pass'] and not b['pass']) or b['rounds'] > a['rounds'] + 1 or b['given up'] > a['given up'] or b['not shown'] > a['not shown'] + .003]
@@ -151,30 +151,30 @@ def main(args: list[str]) -> None:
             k = args.index(flag)
             options[flag] = args[k + 1]
             del args[k:k + 2]
-    papers = args or [o['id'] for o in json.loads((HERE / 'papers.json').read_text())]
+    papers = args or [o['id'] for o in json.loads((HERE / 'papers.json').read_text(encoding='utf-8'))]
     out = DATA / 'engine'
     out.mkdir(exist_ok=True)
     if len(papers) == 1 and not options:
         r = one(papers[0])
-        (out / f'{papers[0]}.json').write_text(json.dumps(r))
+        (out / f'{papers[0]}.json').write_text(json.dumps(r), encoding='utf-8')
         print(line(r), flush=True)
         return
 
     def go(paper: str) -> None:
-        run = subprocess.run([sys.executable, __file__, paper], capture_output=True, text=True, check=False)
+        run = subprocess.run([sys.executable, __file__, paper], capture_output=True, text=True, check=False, encoding='utf-8')
         print((run.stdout or f'{paper} CRASH ' + run.stderr[-300:]).strip(), flush=True)
         if run.returncode:
-            (out / f'{paper}.json').write_text(json.dumps({'id': paper, 'crash': run.stderr[-600:]}))
+            (out / f'{paper}.json').write_text(json.dumps({'id': paper, 'crash': run.stderr[-600:]}), encoding='utf-8')
 
     with ThreadPoolExecutor(WORKERS) as pool:
         list(pool.map(go, papers))
-    results = [json.loads((out / f'{paper}.json').read_text()) for paper in papers]
+    results = [json.loads((out / f'{paper}.json').read_text(encoding='utf-8')) for paper in papers]
     table(results)
     if '--against' in options:
         against(results, options['--against'])
     if '--save' in options:
         (DATA / 'runs').mkdir(exist_ok=True)
-        (DATA / 'runs' / f"{options['--save']}.json").write_text(json.dumps({r['id']: {'id': r['id']} | {k: r[k] for k in TRACKED if k in r} for r in results}, indent=1))
+        (DATA / 'runs' / f"{options['--save']}.json").write_text(json.dumps({r['id']: {'id': r['id']} | {k: r[k] for k in TRACKED if k in r} for r in results}, indent=1), encoding='utf-8')
 
 
 if __name__ == '__main__':

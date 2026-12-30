@@ -118,7 +118,7 @@ class Repair:
         end = [] if cut is None else [Edit('end', [Piece(cut, ('\n\\csname @@end\\endcsname\n',))], 0)]
         last_page = [Edit('end', [Piece(end_document(self.new), ('\\TClist\n',))], 0)] if self.more and not end else []
         self.written = render(self.new, [*self.marks, *end, *last_page], self.extra, places=True)
-        (self.d / f'{MARKED}.tex').write_text(self.written, errors='surrogateescape')
+        (self.d / f'{MARKED}.tex').write_text(self.written, errors='surrogateescape', encoding='utf-8')
         for run in (1, 2)[:2 - len(end)]:
             if found := self.tex.run(MARKED, draft=not last, halt=True, synctex=last):
                 f, line, message, _ = found[0]
@@ -168,7 +168,7 @@ class Repair:
 
     def printing(self) -> str:
         """The entry of biblatex that the last run was printing when it stopped."""
-        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', (self.d / f'{MARKED}.log').read_text(errors='replace'))
+        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', (self.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'))
         return seen[-1] if seen else ''
 
     def at_errors(self) -> list[Edit]:

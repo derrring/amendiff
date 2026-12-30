@@ -89,7 +89,7 @@ def take(tex: Tex, text: str, version: str, like: str, wanted: Mapping[int, tupl
     for at, source, new in sorted(put, reverse=True):
         text = text[:at] + new + text[at + len(source):]
     tex.start(job, like)
-    (tex.d / f'{job}.tex').write_text(text, errors='surrogateescape')
+    (tex.d / f'{job}.tex').write_text(text, errors='surrogateescape', encoding='utf-8')
     tex.run(job)
-    found = FOUND.findall((tex.d / f'{job}.log').read_text(errors='replace')) if (tex.d / f'{job}.pdf').exists() else []
+    found = FOUND.findall((tex.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')) if (tex.d / f'{job}.pdf').exists() else []
     return {int(n): Shot(page, width, height) for page, (n, width, height) in enumerate(found, 1)}

@@ -220,7 +220,7 @@ def references(text: str) -> dict[str, str]:
 
 def cited(d: Path, job: str, text: str) -> dict[str, str]:
     """What biblatex printed for the citations of a run in this folder; {} when it did not, or numbers each list by itself."""
-    bbl, log = ((d / f'{job}{x}').read_text(errors='replace') if (d / f'{job}{x}').exists() else '' for x in ('.bbl', '.log'))
+    bbl, log = ((d / f'{job}{x}').read_text(errors='replace', encoding='utf-8') if (d / f'{job}{x}').exists() else '' for x in ('.bbl', '.log'))
     return {} if 'defernumbers' in text else biber_labels(bbl, log)
 
 

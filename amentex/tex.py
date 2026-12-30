@@ -53,7 +53,7 @@ def engine_of(source: str, main: Path, other: str | None = None) -> str:
         return m[1].lower() + 'latex'
     log = main.with_suffix('.log')
     if log.exists():
-        with log.open(errors='replace') as lines:
+        with log.open(errors='replace', encoding='utf-8') as lines:
             first = lines.readline()
         for engine, name in ENGINES.items():
             if re.match(f'This is {name}[, ]', first):
@@ -79,7 +79,7 @@ class Tex:
         self.took = 0.0  # seconds of the last run
         self.runs = 0
         self.bbl: dict[str, str] = {}  # the .bbl file of a job that has not that of the version it is made from
-        (d / 'epstopdf.cfg').write_text(EPS % d.as_posix())
+        (d / 'epstopdf.cfg').write_text(EPS % d.as_posix(), encoding='utf-8')
 
     @property
     def env(self) -> dict[str, str]:
@@ -106,14 +106,14 @@ class Tex:
         except FileNotFoundError:
             raise Failure(f'{self.engine} was not found; amentex needs a TeX installation') from None
         self.took = time.monotonic() - started
-        log = (self.d / f'{job}.log').read_text(errors='replace')
+        log = (self.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')
         if (m := re.search(r"I can't write on file `\"?(.+)/[^/]*'", log)) and '..' not in m[1] and not (self.d / m[1]).exists():
             (self.d / m[1]).mkdir(parents=True)  # TeX makes no folder, and \\include writes beside the name of its file
             return self.run(job, draft, halt, synctex)
         lines = log.split('\n')
         found: list[Error] = []
         for k, text in enumerate(lines):
-            if m := re.match(r'(\S[^\n:]*?):(\d+): (.*)$', text):
+            if m := re.match(r'((?:[A-Za-z]:(?=[\\/]))?\S[^\n:]*?):(\d+): (.*)$', text):  # on Windows a path has a colon behind its drive
                 # TeX prints the line up to the place of the error some lines further down, after "l." and the line number.
                 mark = f'l.{m[2]} '
                 before = next((x[len(mark):] for x in lines[k + 1:k + 40] if x.startswith(mark)), '')
@@ -125,7 +125,7 @@ class Tex:
         """The files of the document that a run read, without those that it writes itself, as the .aux file of a chapter, which the
         author's last run left. What TeX found in the installation has a full path in its record."""
         record = self.d / f'{job}.fls'
-        lines = record.read_text(errors='surrogateescape') if record.exists() else ''
+        lines = record.read_text(errors='surrogateescape', encoding='utf-8') if record.exists() else ''
         written = {self.home / Path(x).relative_to(self.d) for x in re.findall(r'(?m)^OUTPUT (.+)$', lines) if Path(x).is_relative_to(self.d)}
         return {f for x in set(re.findall(r'(?m)^INPUT (.+)$', lines)) if not (f := (self.home / x).resolve()).is_relative_to(self.d) and f not in written and f.is_file()  # and no program
                 and (not Path(x).is_absolute() or any(f.is_relative_to(y) for y in (self.home, *self.also)))}
@@ -134,7 +134,7 @@ class Tex:
         """Whether a run wrote a file that has not the name of its job, as \\include and the package comment do. Another run of
         the document in this folder writes it too, so the two cannot go at the same time."""
         record = self.d / f'{job}.fls'
-        written = re.findall(r'(?m)^OUTPUT (.+)$', record.read_text(errors='surrogateescape')) if record.exists() else []
+        written = re.findall(r'(?m)^OUTPUT (.+)$', record.read_text(errors='surrogateescape', encoding='utf-8')) if record.exists() else []
         return any(Path(x).is_relative_to(self.d) and not Path(x).name.startswith(job) for x in written)
 
     def bibliography(self, job: str) -> bool:
@@ -145,7 +145,7 @@ class Tex:
             return False
         if (self.d / f'{job}.bcf').exists():
             command = ['biber', '--quiet', f'--output-directory={self.d}', str(self.d / job)]
-        elif aux.exists() and '\\bibdata{' in aux.read_text(errors='replace'):
+        elif aux.exists() and '\\bibdata{' in aux.read_text(errors='replace', encoding='utf-8'):
             command = ['bibtex', '-terse', str(self.d / job)]
         else:
             return False
@@ -171,7 +171,7 @@ class Tex:
         bibliography as that one did, whatever an earlier run of the job left. The job has its own .bbl file if `bbl` says so."""
         self.give(job, self.carried(like))
         if job in self.bbl:
-            (self.d / f'{job}.bbl').write_text(self.bbl[job], errors='surrogateescape')
+            (self.d / f'{job}.bbl').write_text(self.bbl[job], errors='surrogateescape', encoding='utf-8')
 
 
 def steady(read: Mapping[str, bytes], left: Mapping[str, bytes], marked: bool = False) -> bool:
@@ -184,7 +184,7 @@ def steady(read: Mapping[str, bytes], left: Mapping[str, bytes], marked: bool = 
         return sorted(filter(None, LABEL_PAGE.sub(r'\1\2\3', passing.sub('', s)).split('\n'))) if e == 'aux' else ENTRY_PAGE.sub('', s)
 
     # The bookmarks of hyperref print nothing, and no run writes a .bbl file.
-    return all(clear(e, read.get(e, b'').decode(errors='replace')) == clear(e, left.get(e, b'').decode(errors='replace')) for e in (read.keys() | left.keys()) - {'out', 'bbl'})
+    return all(clear(e, read.get(e, b'').decode(errors='replace').replace('\r\n', '\n')) == clear(e, left.get(e, b'').decode(errors='replace').replace('\r\n', '\n')) for e in (read.keys() | left.keys()) - {'out', 'bbl'})
 
 
 def beside(main: Path) -> dict[str, bytes]:
@@ -195,13 +195,13 @@ def beside(main: Path) -> dict[str, bytes]:
 
 def count(log: Path) -> int:
     """How many pages a run wrote."""
-    m = re.search(r'Output written on .*? \((\d+) page', log.read_text(errors='replace'), re.DOTALL)
+    m = re.search(r'Output written on .*? \((\d+) page', log.read_text(errors='replace', encoding='utf-8'), re.DOTALL)
     return int(m[1]) if m else 0
 
 
 def labels(aux: Path) -> dict[str, str]:
     """The number of each label, without the entries that change with the line or repeat another one."""
-    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', aux.read_text(errors='replace')) if aux.exists() else []
+    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', aux.read_text(errors='replace', encoding='utf-8')) if aux.exists() else []
     return {k: v for k, v in found if 'caption@xref' not in v and not k.endswith('@cref')}
 
 
@@ -210,7 +210,7 @@ def fixed_labels(tex: Tex, new: str) -> dict[str, str]:
     before the document counts pages, as that of `totpages` does, and marks add pages. Two keep left and right pages."""
     good, body = labels(tex.d / f'{CLEAN}.aux'), begin_document(new)
     tex.start('TCpaged')
-    (tex.d / 'TCpaged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage\\null\\clearpage {new[body.end(1):]}', errors='surrogateescape')
+    (tex.d / 'TCpaged.tex').write_text(f'{new[:body.end(1)]}\\null\\clearpage\\null\\clearpage {new[body.end(1):]}', errors='surrogateescape', encoding='utf-8')
     tex.run('TCpaged', draft=True)
     paged = labels(tex.d / 'TCpaged.aux')
     return {k: v for k, v in good.items() if not v.isdecimal() or paged.get(k) != str(int(v) + 2)}
@@ -250,9 +250,9 @@ def undefined(tex: Tex, asked: str) -> frozenset[str]:
     """The answer to question(), in one run."""
     if not asked:
         return frozenset()
-    (tex.d / 'TCprobe.tex').write_text(asked, errors='surrogateescape')
+    (tex.d / 'TCprobe.tex').write_text(asked, errors='surrogateescape', encoding='utf-8')
     tex.run('TCprobe', draft=True)
-    first, _, second = (tex.d / 'TCprobe.log').read_text(errors='replace').partition('TCINSIDE')
+    first, _, second = (tex.d / 'TCprobe.log').read_text(errors='replace', encoding='utf-8').partition('TCINSIDE')
     found, there = (set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', part)) for part in (first, second))
     found &= there if CONTROL in there else found
     return frozenset(found - {CONTROL}) if CONTROL in found else frozenset()
@@ -277,7 +277,7 @@ class Undefined:
 
 def overfull(log: Path) -> list[tuple[int, int, float]]:
     """The boxes that are too wide: first line, last line, and by how many points."""
-    found = re.findall(r'Overfull \\hbox \(([\d.]+)pt too wide\) (?:detected at line (\d+)|in \w+ at lines (\d+)--(\d+))', log.read_text(errors='replace')) if log.exists() else []
+    found = re.findall(r'Overfull \\hbox \(([\d.]+)pt too wide\) (?:detected at line (\d+)|in \w+ at lines (\d+)--(\d+))', log.read_text(errors='replace', encoding='utf-8')) if log.exists() else []
     return [(int(a or b), int(a or c), float(x)) for x, a, b, c in found]
 
 
@@ -296,7 +296,7 @@ def pages(d: Path, job: str) -> dict[int, int]:
     page, tag = 0, ''
     outer = ''  # the file and the line of the box that is the page
     boxes: list[tuple[bool, set[int], str]] = []  # each open box: does it hold another line, its lines that do not count yet, its kind
-    with gzip.open(f, 'rt', errors='replace') as lines:
+    with gzip.open(f, 'rt', errors='replace', encoding='utf-8') as lines:
         for line in lines:
             if line.startswith('Input:'):
                 _, number, name = line.rstrip('\n').split(':', 2)

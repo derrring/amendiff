@@ -37,7 +37,7 @@ OTHER = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81
 def poisoned(d: Path, seed: int, step: int) -> tuple[pipeline.Result, list[engine.Edit]]:
     """A made-up paper compared in d/work, with every step-th mark one that cannot compile at any level."""
     for name, source in zip(('old.tex', 'new.tex'), made.Paper(random.Random(seed)).write()):
-        (d / name).write_text(source)
+        (d / name).write_text(source, encoding='utf-8')
     r = pipeline.prepare(d / 'old.tex', d / 'new.tex', d / 'work')
     victims = r.marks[::step]
     for e in victims:
@@ -47,8 +47,8 @@ def poisoned(d: Path, seed: int, step: int) -> tuple[pipeline.Result, list[engin
 
 
 def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> pipeline.Result:
-    (d / 'old.tex').write_text(old)
-    (d / 'new.tex').write_text(new)
+    (d / 'old.tex').write_text(old, encoding='utf-8')
+    (d / 'new.tex').write_text(new, encoding='utf-8')
     return pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', **how)
 
 
@@ -58,7 +58,7 @@ OFFSET = '\\hoffset=-1in\\voffset=-1in\\advance\\oddsidemargin1in\\advance\\topm
 
 def bars(file: Path, page: int = 1) -> list[tuple[float, float]]:
     """The bars in the margins of a page: where each begins, and how high it is."""
-    trace = subprocess.run(['mutool', 'draw', '-F', 'trace', str(file), str(page)], capture_output=True, text=True, check=True).stdout
+    trace = subprocess.run(['mutool', 'draw', '-F', 'trace', str(file), str(page)], capture_output=True, text=True, check=True, encoding='utf-8').stdout
     filled = re.finditer(r'<fill_path [^>]*transform="1 0 0 -1 (\S+) \S+">\s*<moveto x="0" y="0"/>\s*<lineto x="1\.19\d*" y="0"/>\s*<lineto x="1\.19\d*" y="([\d.]+)"/>', trace)
     drawn = re.finditer(r'<stroke_path linewidth="1\.19\d*"[^>]*transform="1 0 0 -1 (\S+) \S+">\s*<moveto x="(\S+)" y="(\S+)"/>\s*<lineto x="\2" y="(\S+)"/>', trace)  # XeTeX
     return [(float(m[1]), float(m[2])) for m in filled] + [(float(m[1]) + float(m[2]), abs(float(m[4]) - float(m[3]))) for m in drawn]
@@ -87,7 +87,7 @@ class Build(unittest.TestCase):
         examples = Path(__file__).resolve().parents[1] / 'examples'
         with tempfile.TemporaryDirectory() as t:
             r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
-            listed = (r.tex.d / 'changes.md').read_text()
+            listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
             self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 0, []))
             self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
             self.assertIn('[formula (1)]: added "$= 1 + 4 + \\dots + n^2$"', listed)
@@ -112,7 +112,7 @@ class Build(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
                 r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work', engine=name)
                 read = ''.join(g.text for page in pdf.read(r.tex.d / 'marked.pdf') for g in page.glyphs)
-                other = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', str(r.tex.d / 'marked.pdf')], capture_output=True, text=True, check=True).stdout
+                other = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', str(r.tex.d / 'marked.pdf')], capture_output=True, text=True, check=True, encoding='utf-8').stdout
                 for x, y in pdf.LIGATURES.items():
                     other = other.replace(x, y)
                 letters = [sorted(c for c in s if c.isascii() and c.isalpha()) for s in (read, other)]
@@ -136,7 +136,7 @@ class Build(unittest.TestCase):
                 r = marked(Path(t), old, new)
                 self.assertEqual(r.errors, [])
                 self.assertIn(said, ' '.join(r.pages))
-                self.assertIn(said, (r.tex.d / 'changes.md').read_text())
+                self.assertIn(said, (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_the_list_in_the_pdf_leaves_nothing_out(self) -> None:
         # It said "(and 4 more)" of a paragraph, and of the changes without a mark only how many there are, although who
@@ -163,7 +163,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), page % ('\\autoref{s} and \\cite{c}', '$x>0$ and \\eqref{e_1} is true for the first of the numbers}{stop'), page % ('\\autoref{t}, \\autoref{e_1} and \\cite[Ch. 2]{a_b}', '$x<9$ or \\eqref{e_1} holds for any other choice of the numbers}{go on'))
             self.assertEqual(r.errors, [])
-            told = (r.tex.d / 'changes.md').read_text()
+            told = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
             for words in ('Section 1', '[2]', 'Theorem 1, (1)', '[1, Ch. 2]', '"$x>0$ and (1) is true for the first of ..."'):
                 self.assertIn(words, told)
             self.assertNotIn('lIf', told)
@@ -186,7 +186,7 @@ class Build(unittest.TestCase):
                 self.assertIn(f'{went}andin{moved}', deleted.replace(' ', ''))
                 self.assertRegex(deleted, rf'{re.escape(went)}\s*high\s*{re.escape(was)}\s*low')
                 self.assertIn(f'asin{stays}.', ''.join(g.text for g in glyphs if not in_colour(g, DELETED)).replace(' ', ''))
-                self.assertIn('$\\sqrt[1]{x}$', (r.tex.d / 'changes.md').read_text())
+                self.assertIn('$\\sqrt[1]{x}$', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_a_document_can_have_files_of_any_plain_name(self) -> None:
         # TeX looks first where it writes. With a picture named clean the new version "did not compile by itself" (2026-12-30).
@@ -210,7 +210,7 @@ class Build(unittest.TestCase):
                 (home := Path(t) / version).mkdir()
                 for name, content in (('paper.tex', text), ('own.sty', f'% {number}\n'), ('data.csv', f'a,b\n1,{number}\n'), ('same.csv', 'a,b\n1,2\n'),
                                       ('chapter.tex', f'The {version} words.\n\\section{{One}}\\label{{a}}\n'), ('chapter.aux', f'% {number}\n')):
-                    (home / name).write_text(content)
+                    (home / name).write_text(content, encoding='utf-8')
             r = pipeline.mark(Path(t) / 'old/paper.tex', Path(t) / 'new/paper.tex', Path(t) / 'work')
         self.assertEqual((r.errors, r.faults), ([], ['data.csv, own.sty: changed, and not compared, since the document reads it in a way that amentex does not follow']))
 
@@ -221,16 +221,16 @@ class Build(unittest.TestCase):
             with self.subTest(left), tempfile.TemporaryDirectory() as t:
                 d = Path(t)
                 for name in ('old', 'new') if left != 'nothing' else ():
-                    (d / f'{name}.tex').write_text(text % name)
+                    (d / f'{name}.tex').write_text(text % name, encoding='utf-8')
                     for _ in range(2):
                         subprocess.run(['pdflatex', '-interaction=batchmode', name], cwd=d, check=True, capture_output=True, stdin=subprocess.DEVNULL)
-                    whole = (d / f'{name}.aux').read_text()
-                    (d / f'{name}.aux').write_text({'whole': whole, 'stale': whole.replace('{e}{{1}', '{e}{{7}'), 'cut off': whole[:whole.index('{e}{{1}') + 5]}[left])
+                    whole = (d / f'{name}.aux').read_text(encoding='utf-8')
+                    (d / f'{name}.aux').write_text({'whole': whole, 'stale': whole.replace('{e}{{1}', '{e}{{7}'), 'cut off': whole[:whole.index('{e}{{1}') + 5]}[left], encoding='utf-8')
                 before = {f.name: f.read_bytes() for f in d.iterdir() if f.suffix != '.tex'}
                 r = marked(d, text % 'old', text % 'new')
                 self.assertEqual({f.name: f.read_bytes() for f in d.iterdir() if f.is_file() and f.suffix != '.tex'}, before)
                 self.assertEqual((r.errors, r.faults, r.pages, labels(r.tex.d / 'marked.aux')), ([], [], [], {'e': '1'}))
-                results[left] = r.tex.runs, (r.tex.d / 'marked.tex').read_text(), (r.tex.d / 'changes.md').read_text()
+                results[left] = r.tex.runs, (r.tex.d / 'marked.tex').read_text(encoding='utf-8'), (r.tex.d / 'changes.md').read_text(encoding='utf-8')
         self.assertEqual({x[1:] for x in results.values()}, {results['nothing'][1:]})
         self.assertEqual({k: x[0] - results['nothing'][0] for k, x in results.items()}, {'nothing': 0, 'whole': -2, 'stale': 0, 'cut off': 2})
 
@@ -262,7 +262,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, mock.patch.object(Tex, 'run', autospec=True, side_effect=Tex.run) as run:
             r = marked(Path(t), text % ('Physics', 'Abel'), text % ('Physics, {\\emph Journal of Physics}', 'Beck'))
             last = [x for x in run.call_args_list if x.args[1] == 'TCmarked' and not x.kwargs]
-            listed = (r.tex.d / 'marked.tex').read_text().partition(LIST_HEAD)[2]
+            listed = (r.tex.d / 'marked.tex').read_text(encoding='utf-8').partition(LIST_HEAD)[2]
             self.assertEqual((r.errors, r.faults, r.pages, len(last)), ([], [], [], 1))
             self.assertIn('\\char92{}emph}', listed)
             self.assertIn('\\TCadd{\\mbox{\\name{Beck}}}', listed)
@@ -271,7 +271,7 @@ class Build(unittest.TestCase):
             plain = report.number(r.tex, text % ('two', 'Beck'), [], r.extra, [report.Entry(report.NOWHERE, items)])
             self.assertEqual([plain.get(x, 0) for x in items], [1, 0, 2, 0, 1, 0])
             self.assertEqual(pages(r.tex.d, 'TCnumbered')[5], 1)
-            self.assertIn('\nSTRETCH 0.0pt\n', (r.tex.d / 'TCnumbered.log').read_text())  # as in the new version, and not as the marks need it
+            self.assertIn('\nSTRETCH 0.0pt\n', (r.tex.d / 'TCnumbered.log').read_text(encoding='utf-8'))  # as in the new version, and not as the marks need it
 
     def test_the_list_has_only_what_changed(self) -> None:
         # Of the first of these it had one word twice, and nothing between; then what did not change was in it too (2026-12-29).
@@ -281,7 +281,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), page % ('$n$ even', 'wooden', 'wooden', 'some', '\\textbf', 'few', 'old', 'old', ''), page % ('even $n$', 'iron', 'iron', 'all', '\\emph', 'many', 'new', 'new', '. It ends'))
             self.assertEqual(r.errors, [])
-            told = (r.tex.d / 'changes.md').read_text()
+            told = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
             pages = ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs).partition('Changes')[2]
         self.assertIn('added "even"; deleted "even"', told)
         self.assertIn('"wooden" changed to "iron"; "wooden" changed to "iron"', told)
@@ -299,7 +299,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), page % ('x', '', 'f', 'd', 'c'), page % ('y', f'A new line with ${long}$ in it.\n\\[ Q_c := \\sum_{{k=1}}^m y_k + 1 \\]\n', 'k', 'z', 'q'))
             self.assertEqual((r.errors, r.pages), ([], []))
-            told = (r.tex.d / 'changes.md').read_text()
+            told = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
             end = pdf.read(r.tex.d / 'marked.pdf')[-1]
         for said in ('"$x$" changed to "$y$"', f'added "A new line with ${long}$ in it."', 'added "$Q_c := \\dots$"', '[formula]: "$f$" changed to "$k$"', '[formula (1)]: "$d$" changed to "$z$"; "$c$" changed to "$q$"'):
             self.assertIn(said, told)
@@ -326,7 +326,7 @@ class Build(unittest.TestCase):
                 self.assertEqual([n for p in found for n, x, _ in p if x > 300], [11] if columns else [])
                 for said in ('1,l.2:firstsecond', '1,l.3:onethingtwothings', '1,l.4:[formula]km', '1,l.7:Allofthisparagraph', '1,l.9:h=', '1,l.10:fewmany', '1,l.11:littlemuch' if columns else '2,l.1:littlemuch'):
                     self.assertIn(f'p.{said}', told)
-                self.assertNotIn('l.', (r.tex.d / 'changes.md').read_text())
+                self.assertNotIn('l.', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_what_is_one_line_and_what_is_more(self) -> None:
         # A turned table had numbers where its rows would stand if it were not turned, the rows of a scaled one were at the
@@ -440,7 +440,7 @@ class Build(unittest.TestCase):
         for tex, columns in (('pdflatex', ''), ('lualatex', ''), ('pdflatex', '[twocolumn]')):
             with self.subTest(tex=tex, columns=columns), tempfile.TemporaryDirectory() as t:
                 d = Path(t)
-                (d / 'a.tex').write_text(page % (columns, body))
+                (d / 'a.tex').write_text(page % (columns, body), encoding='utf-8')
                 subprocess.run([tex, '-interaction=batchmode', '-synctex=1', 'a.tex'], cwd=d, check=False, capture_output=True, stdin=subprocess.DEVNULL)
                 there = {int(m[1]): n for n, p in enumerate(pdf.read(d / 'a.pdf'), 1) for m in re.finditer(r'Start(\d+)q', ''.join(g.text for g in p.glyphs))}
                 self.assertEqual({n: pages(d, 'a').get(4 + 2 * n) for n in range(60)}, there)
@@ -453,13 +453,13 @@ class Build(unittest.TestCase):
             with self.subTest(name + extra), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), page % (extra, gone, 'green'), page % (extra, '', 'yellow'), engine=name)
                 self.assertEqual((r.errors, r.pages), ([], []))
-                self.assertIn('- p. 2, Section 2: "green" changed to "yellow"', (r.tex.d / 'changes.md').read_text())
+                self.assertIn('- p. 2, Section 2: "green" changed to "yellow"', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
                 file = str(r.tex.d / 'marked.pdf')
                 text = [''.join(g.text for g in p.glyphs) for p in pdf.read(r.tex.d / 'marked.pdf')]
                 there = next(k for k, x in enumerate(text, 1) if 'lampburns' in x)
                 self.assertGreater(there, 2)
                 self.assertIn(f'p.{there},l.2:greenyellow', text[-1])
-                shown = [subprocess.run(['mutool', 'show', file, x], capture_output=True, text=True, check=True).stdout for x in ('pages', 'grep')]
+                shown = [subprocess.run(['mutool', 'show', file, x], capture_output=True, text=True, check=True, encoding='utf-8').stdout for x in ('pages', 'grep')]
                 objects = {m[2]: int(m[1]) for m in re.finditer(r'page (\d+) = (\d+) 0 R', shown[0])}
                 links = [objects[m[1]] for m in re.finditer(r'\[\s*(\d+) 0 R\s*/XYZ null 99999 null', shown[1])]
                 self.assertEqual(sorted({*links} & {there}), [there], links)
@@ -490,7 +490,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('Theorem 2', 'Theorem 3').replace('0022', '0033').replace('Also', f'Also {link}'))
             listed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).partition('Changes')[2]
-            markdown = (r.tex.d / 'changes.md').read_text()
+            markdown = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
         for said in ('p.1,l.2:[1,Theorem2][1,Theorem3]', 'balls/0022}', 'balls/0033}'):
             self.assertIn(said, listed)
         self.assertIn(' '.join(link.split()), markdown)
@@ -501,9 +501,9 @@ class Build(unittest.TestCase):
                   '\\bibliographystyle{plain}\n\\bibliography{%s}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
             for name, title in (('first', 'On balls'), ('second', 'On cubes')):
-                (Path(t) / f'{name}.bib').write_text(f'@misc{{abel, author = {{N. Abel}}, title = {{{title}}}, year = 2001}}\n')
+                (Path(t) / f'{name}.bib').write_text(f'@misc{{abel, author = {{N. Abel}}, title = {{{title}}}, year = 2001}}\n', encoding='utf-8')
             r = marked(Path(t), source % ('Alpha', 'section', 'first'), source % ('Beta', 'subsection', 'second'))
-            listed = (r.tex.d / 'changes.md').read_text()
+            listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
         self.assertEqual([(x.kind, x.text) for x in r.missing], [('del', '\\section{...}'), ('add', '\\subsection{...}')])
         self.assertEqual((r.unmarked, listed.count('- preamble:'), listed.count('- \\newcommand{\\method}{Alpha}\n  + \\newcommand{\\method}{Beta}\n')), (4, 1, 1))
         self.assertEqual([(e.gone, e.come) for e in r.marks], [('balls', ''), ('', 'cubes')])
@@ -521,7 +521,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, new)
             printed = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs)
-            wide = [float(x) for x in re.findall(r'Overfull .hbox .([0-9.]+)pt', (r.tex.d / 'marked.log').read_text(errors='replace'))]
+            wide = [float(x) for x in re.findall(r'Overfull .hbox .([0-9.]+)pt', (r.tex.d / 'marked.log').read_text(errors='replace', encoding='utf-8'))]
         self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
         for said in ('Case1of', '1Aremarkonstability.', '2Old.'):
             self.assertIn(said, printed.replace(' ', ''))
@@ -572,17 +572,17 @@ class Build(unittest.TestCase):
         def project(home: Path, one: str, two: str) -> Path:
             for name, word in (('one', one), ('two', two)):
                 (home / name).mkdir(parents=True)
-                (home / name / 'text.tex').write_text('\\documentclass[../main]{subfiles}\n\\begin{document}\n\\section{Part}\n\\newcommand{\\own}{Own}\\own\n\\includegraphics{fig}\n\\input{more}\n\\end{document}\n')
-                (home / name / 'more.tex').write_text(f'The method of this part {word}.\n')
+                (home / name / 'text.tex').write_text('\\documentclass[../main]{subfiles}\n\\begin{document}\n\\section{Part}\n\\newcommand{\\own}{Own}\\own\n\\includegraphics{fig}\n\\input{more}\n\\end{document}\n', encoding='utf-8')
+                (home / name / 'more.tex').write_text(f'The method of this part {word}.\n', encoding='utf-8')
                 (home / name / 'fig.png').write_bytes(base64.b64decode(PIXEL))
-            (home / 'main.tex').write_text('\\documentclass{article}\n\\usepackage{subfiles,graphicx}\n\\begin{document}\n\\subfile{one/text}\n\\subfile{two/text}\n\\input{a}\n\\input{b}\n\\end{document}\n')
+            (home / 'main.tex').write_text('\\documentclass{article}\n\\usepackage{subfiles,graphicx}\n\\begin{document}\n\\subfile{one/text}\n\\subfile{two/text}\n\\input{a}\n\\input{b}\n\\end{document}\n', encoding='utf-8')
             for name in 'ab':
-                (home / f'{name}.tex').write_text(f'Part {name} of one paragraph {two}.\n')
+                (home / f'{name}.tex').write_text(f'Part {name} of one paragraph {two}.\n', encoding='utf-8')
             return home / 'main.tex'
         with tempfile.TemporaryDirectory() as t:
             d = Path(t).resolve()
             r = pipeline.mark(project(d / 'old', 'stalls', 'works'), project(d / 'new', 'stalls', 'fails'), d / 'work')
-            listed = (d / 'work/changes.md').read_text()
+            listed = (d / 'work/changes.md').read_text(encoding='utf-8')
         self.assertEqual((r.errors, r.pages, r.faults), ([], [], []))
         self.assertEqual(listed, '# Changes\n\n' + ''.join(f'- p. 1, Section 2, {x}.tex:1: "works" changed to "fails"\n' for x in ('two/more', 'a', 'b')))
 
@@ -603,9 +603,9 @@ class Build(unittest.TestCase):
                 for version, files in (('old', old), ('new', new)):
                     (d / version).mkdir()
                     for file, text in files.items():
-                        (d / version / file).write_text(text)
+                        (d / version / file).write_text(text, encoding='utf-8')
                 r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
-                changes = (d / 'work/changes.md').read_text()
+                changes = (d / 'work/changes.md').read_text(encoding='utf-8')
                 self.assertEqual(r.errors, [])
                 self.assertIn(listed, changes)
                 self.assertNotIn('stays as it is', changes)
@@ -619,10 +619,10 @@ class Build(unittest.TestCase):
             d = Path(t).resolve()
             for version, keys, entries in (('old', ('able,bone', 'core'), able + bone + core), ('new', ('core', 'able,dove'), able + core.replace('2003', '2004') + entry % ('dove', 'Di Dove', 'A new paper', '2005'))):
                 (d / version).mkdir()
-                (d / version / 'main.tex').write_text(text % keys)
-                (d / version / 'refs.bib').write_text(entries)
+                (d / version / 'main.tex').write_text(text % keys, encoding='utf-8')
+                (d / version / 'refs.bib').write_text(entries, encoding='utf-8')
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
-            changes = [x.partition('References: ')[2] for x in (d / 'work/changes.md').read_text().splitlines() if 'References' in x]
+            changes = [x.partition('References: ')[2] for x in (d / 'work/changes.md').read_text(encoding='utf-8').splitlines() if 'References' in x]
         self.assertEqual((r.errors, r.faults), ([], []))
         self.assertEqual(changes, ['"2003" changed to "2004"', 'deleted "Bo Bone. A gone paper. Journal of Things, 2002."', 'added "Di Dove. A new paper. Journal of Things, 2005."'])
 
@@ -635,7 +635,7 @@ class Build(unittest.TestCase):
             self.assertEqual((r.errors, r.pages, r.faults, r.unmarked, len(r.marks)), ([], [], [], 0, 2))
             self.assertIn('Changes', printed)
             self.assertNotIn('draft', printed)
-            self.assertTrue((r.tex.d / 'marked.tex').read_text().endswith('\n\\end{document}\nA draft of June.\n\\input{draft}\n\\end{document}\n'))
+            self.assertTrue((r.tex.d / 'marked.tex').read_text(encoding='utf-8').endswith('\n\\end{document}\nA draft of June.\n\\input{draft}\n\\end{document}\n'))
 
     def test_a_picture_that_changed_or_went_is_shown_at_the_end(self) -> None:
         # A mark in a picture would be one more colour among its own. The old one needs the styles of the old document, and a
@@ -650,9 +650,9 @@ class Build(unittest.TestCase):
                 continue
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), old, new, engine=name)
-                pages, body = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'marked.tex').read_text().partition('\\begin{document}')[2]
+                pages, body = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'marked.tex').read_text(encoding='utf-8').partition('\\begin{document}')[2]
                 self.assertEqual((r.errors, r.faults, r.pages, r.unmarked), ([], [], [], 2))  # the two forms of the line with tikzset
-                self.assertEqual((r.tex.d / 'changes.md').read_text().split('\n')[2:5], [
+                self.assertEqual((r.tex.d / 'changes.md').read_text(encoding='utf-8').split('\n')[2:5], [
                     '- p. 1, Section 1: Figure 1 changed, both are shown at the end', '- p. 1, Section 1: a picture was deleted, shown at the end',
                     '- p. 1, Section 1: a picture is new'])
                 self.assertIn(f'\\scalebox{{.5}}{{\\TCpicture{{}}{drawn % "beta"}\\TCpictured{{}}}}', body)
@@ -670,7 +670,7 @@ class Build(unittest.TestCase):
         for deletions, told in ((True, 'Ithasfewmanywords.beta[picturedeleted]Theend.'), (False, 'Ithasmanywords.betaTheend.')):
             with self.subTest(deletions=deletions), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), text % ('few', drawn % 'alpha', drawn % 'gamma'), text % ('many', drawn % 'beta', ''), with_list=False, deletions=deletions)
-                pages, changes = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'changes.md').read_text()
+                pages, changes = pdf.read(r.tex.d / 'marked.pdf'), (r.tex.d / 'changes.md').read_text(encoding='utf-8')
                 self.assertEqual((r.errors, r.faults, r.pages, r.unmarked, len(pages), len(bars(r.tex.d / 'marked.pdf'))), ([], [], [], 0, 1, 1))
                 self.assertEqual(''.join(g.text for g in pages[0].glyphs if g.colour != (.55,)).replace(' ', ''), told + '1')
                 self.assertEqual(list(r.tex.d.glob('pictures-*.pdf')), [])
@@ -709,7 +709,7 @@ class Build(unittest.TestCase):
         text = '\\documentclass{article}\n\\begin{document}\nAs in \\cite{a}.\n\\input{%s.bbl}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             for name, year in (('old', 2003), ('new', 2004)):
-                (Path(t) / f'{name}s.bbl').write_text(f'\\begin{{thebibliography}}{{9}}\n\\bibitem{{a}} Anna Abel. A paper, {year}.\n\\end{{thebibliography}}\n')
+                (Path(t) / f'{name}s.bbl').write_text(f'\\begin{{thebibliography}}{{9}}\n\\bibitem{{a}} Anna Abel. A paper, {year}.\n\\end{{thebibliography}}\n', encoding='utf-8')
             r = marked(Path(t), text % 'olds', text % 'news')
         self.assertEqual((r.errors, r.faults, [(e.gone, e.come) for e in r.marks]), ([], [], [('2003', ''), ('', '2004')]))
 
@@ -751,12 +751,12 @@ class Build(unittest.TestCase):
             d = Path(t).resolve()
             for version, a, b in (('old', pixel, pixel), ('new', base64.b64decode(OTHER), dated)):
                 (d / version / 'fig').mkdir(parents=True)
-                (d / version / 'main.tex').write_text(text)
+                (d / version / 'main.tex').write_text(text, encoding='utf-8')
                 (d / version / 'fig/a.png').write_bytes(a)
                 (d / version / 'fig/b.png').write_bytes(b)
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
-            changes = (d / 'work/changes.md').read_text()
-            shown = (d / 'work/marked.tex').read_text().count('\\TCbeside{')
+            changes = (d / 'work/changes.md').read_text(encoding='utf-8')
+            shown = (d / 'work/marked.tex').read_text(encoding='utf-8').count('\\TCbeside{')
         self.assertEqual((r.errors, shown, changes), ([], 1, '# Changes\n\n- p. 1, Section 1: a picture changed, both are shown at the end\n'))
 
     def test_an_old_table_keeps_a_picture_that_the_new_version_does_not_have(self) -> None:
@@ -765,10 +765,10 @@ class Build(unittest.TestCase):
             for version, cell in (('old', ' & \\includegraphics[width=1cm]{fig/gone}'), ('new', '')):
                 (d / version / 'fig').mkdir(parents=True)
                 (d / version / 'main.tex').write_text('\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nWords that stay.\n\n\\begin{tabular}{lll}\n'
-                                                      + ''.join(f'{x} & 1{cell} \\\\\n' for x in ('alpha', 'beta', 'gamma')) + '\\end{tabular}\n\\end{document}\n')
+                                                      + ''.join(f'{x} & 1{cell} \\\\\n' for x in ('alpha', 'beta', 'gamma')) + '\\end{tabular}\n\\end{document}\n', encoding='utf-8')
             (d / 'old/fig/gone.png').write_bytes(base64.b64decode(PIXEL))
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
-            read = {x.name for x in Path(d / 'work').rglob('*.png')} if 'TCgone/fig/gone.png' in (d / 'work/marked.fls').read_text() else set()
+            read = {x.name for x in Path(d / 'work').rglob('*.png')} if 'TCgone/fig/gone.png' in (d / 'work/marked.fls').read_text(encoding='utf-8') else set()
         self.assertEqual((r.errors, [e.level for e in r.marks if e.level], read), ([], [], {'gone.png'}))
 
     def test_a_document_that_reads_what_its_last_run_wrote(self) -> None:
@@ -780,8 +780,8 @@ class Build(unittest.TestCase):
             d = Path(t).resolve()
             for version, word in (('old', 'works'), ('new', 'fails')):
                 (d / version).mkdir()
-                (d / version / 'main.tex').write_text(text)
-                (d / version / 'one.tex').write_text(f'The first part {word}.\n')
+                (d / version / 'main.tex').write_text(text, encoding='utf-8')
+                (d / version / 'one.tex').write_text(f'The first part {word}.\n', encoding='utf-8')
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
         self.assertEqual((len(r.marks), r.faults), (2, []))
 
@@ -790,16 +790,16 @@ class Build(unittest.TestCase):
             d = Path(t).resolve()
             for version, word in (('old', 'works'), ('new', 'fails')):
                 (d / version).mkdir()
-                (d / version / 'main.tex').write_text(f'\\documentclass{{article}}\n\\begin{{document}}\nIt {word}.\n\n\\input{{one}}\n\\end{{document}}\n')
-            (d / 'new/one.tex').write_text('The first part stays.\n')
+                (d / version / 'main.tex').write_text(f'\\documentclass{{article}}\n\\begin{{document}}\nIt {word}.\n\n\\input{{one}}\n\\end{{document}}\n', encoding='utf-8')
+            (d / 'new/one.tex').write_text('The first part stays.\n', encoding='utf-8')
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
             self.assertEqual((len(r.marks), r.faults), (2, ['one.tex: not found beside the old version, and taken from the new one']))
             # A revision in git does not have a style that git does not follow, and TeX stops without it.
             for version in ('old', 'new'):
                 main = d / version / 'main.tex'
-                main.write_text(main.read_text().replace('\n', '\n\\usepackage{ours}\n', 1))
-            (d / 'old/one.tex').write_text('The first part stays.\n')
-            (d / 'new/ours.sty').write_text('\\newcommand\\ours{Ours}\n')
+                main.write_text(main.read_text(encoding='utf-8').replace('\n', '\n\\usepackage{ours}\n', 1), encoding='utf-8')
+            (d / 'old/one.tex').write_text('The first part stays.\n', encoding='utf-8')
+            (d / 'new/ours.sty').write_text('\\newcommand\\ours{Ours}\n', encoding='utf-8')
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work2')
             self.assertEqual((len(r.marks), r.faults), (2, ['ours.sty: not found beside the old version, and taken from the new one']))
 
@@ -810,11 +810,11 @@ class Build(unittest.TestCase):
             d = Path(t).resolve()
             for version, word, how in (('old', 'works', '\\input{a}\n\\input{b}'), ('new', 'fails', loop)):
                 (d / version).mkdir()
-                (d / version / 'main.tex').write_text(f'\\documentclass{{article}}\n\\begin{{document}}\n{how}\n\\end{{document}}\n')
-                (d / version / 'a.tex').write_text('The first part stays.\n')
-                (d / version / 'b.tex').write_text(f'The second part {word}.\n')
+                (d / version / 'main.tex').write_text(f'\\documentclass{{article}}\n\\begin{{document}}\n{how}\n\\end{{document}}\n', encoding='utf-8')
+                (d / version / 'a.tex').write_text('The first part stays.\n', encoding='utf-8')
+                (d / version / 'b.tex').write_text(f'The second part {word}.\n', encoding='utf-8')
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
-            self.assertNotIn('part stays', (d / 'work/changes.md').read_text())
+            self.assertNotIn('part stays', (d / 'work/changes.md').read_text(encoding='utf-8'))
         self.assertEqual((r.errors, r.faults[0]), ([], 'b.tex: changed, and not compared, since the document reads it in a way that amentex does not follow'))
 
     def test_a_table_that_changed_as_a_whole_is_one_entry_of_the_list(self) -> None:
@@ -824,7 +824,7 @@ class Build(unittest.TestCase):
         first = table('t:a', 'Name & Two & One \\\\\nalpha & 7.5 & 1.5 \\\\\nbeta & 8.5 & 2.5 \\\\\n')
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), begin + first + end, begin + first.replace(' & One', '').replace(' & 1.5', '').replace(' & 2.5', '') + '\nBetween the two.\n\n' + table('t:b', 'Case & Size \\\\\nx & 9 \\\\\n') + end)
-            listed = (r.tex.d / 'changes.md').read_text()
+            listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
         self.assertEqual((r.errors, r.pages, r.faults), ([], [], []))
         self.assertIn('- p. 1: Table 1 changed in many places; its old form follows it\n', listed)
         self.assertRegex(listed, r'- p. 1: .*Table 2 is new')
@@ -832,7 +832,7 @@ class Build(unittest.TestCase):
         first = table('t:a', ''.join(f'r{n} & {n}.5 \\\\\n' for n in range(9)))
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), begin + first + end, begin + first.replace('.5', '.7') + end)
-            self.assertEqual((r.errors, r.pages, r.faults, (r.tex.d / 'changes.md').read_text()), ([], [], [], '# Changes\n\n- p. 1: Table 1 changed in 9 cells\n'))
+            self.assertEqual((r.errors, r.pages, r.faults, (r.tex.d / 'changes.md').read_text(encoding='utf-8')), ([], [], [], '# Changes\n\n- p. 1: Table 1 changed in 9 cells\n'))
 
     def test_old_cells_leave_the_numbers_and_the_mathematics_of_the_new_table(self) -> None:
         # A column in mathematics printed "<0.001" as an exclamation mark upside down, and a deleted \\footnotemark or
@@ -866,7 +866,7 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, new)
             self.assertEqual((r.errors, r.faults, [e.shown for e in r.marks if e.kind == 'del'].count(False)), ([], [], 0))
-            log = (Path(t) / 'work/marked.log').read_text(errors='replace')
+            log = (Path(t) / 'work/marked.log').read_text(errors='replace', encoding='utf-8')
             self.assertEqual([x for x in re.findall(r'Overfull .hbox \(([\d.]+)pt', log) if float(x) > 5], [])
 
     def test_the_pages_are_counted_on_after_a_deleted_table_that_goes_over_pages(self) -> None:
@@ -903,7 +903,7 @@ class Build(unittest.TestCase):
         new = old.replace('older words.', 'words on \\sys{}, by \\cref{a} and \\cite{x}.').replace('One.\\end', 'Two.\\end')
         for deletions in (True, False):
             with self.subTest(deletions=deletions), tempfile.TemporaryDirectory() as t:
-                (Path(t) / 'new.bbl').write_text('\\begin{thebibliography}{9}\\bibitem{y} Of another day.\\end{thebibliography}\n')
+                (Path(t) / 'new.bbl').write_text('\\begin{thebibliography}{9}\\bibitem{y} Of another day.\\end{thebibliography}\n', encoding='utf-8')
                 r = marked(Path(t), old, new, deletions=deletions)
                 self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
 
@@ -911,7 +911,7 @@ class Build(unittest.TestCase):
         source = '\\documentclass{article}\n\\usepackage{listings}\n\\begin{document}\nText.\n\\begin{lstlisting}\nfor x in all:\n    keep(x)\n%s    last(x)\n\\end{lstlisting}\n%s\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), source % ('    use(x_1)  # "50%"\n', ''), source % ('    use(x_2)\n    more(x)\n', '\\begin{lstlisting}\nnew\n\\end{lstlisting}\n'), source_changes=True)
-            listed = [x for x in (r.tex.d / 'changes.md').read_text().partition('LaTeX source\n')[2].splitlines() if x.strip(' `dif')]
+            listed = [x for x in (r.tex.d / 'changes.md').read_text(encoding='utf-8').partition('LaTeX source\n')[2].splitlines() if x.strip(' `dif')]
             shown = ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[-1].glyphs).replace(' ', '')
         self.assertEqual(r.errors, [])
         self.assertEqual(listed, ['- p. 1, lstlisting:', '  -     use(x_1)  # "50%"', '  +     use(x_2)', '  +     more(x)', '- p. 1, lstlisting:', '  + \\begin{lstlisting} new \\end{lstlisting}'])
@@ -922,10 +922,10 @@ class Build(unittest.TestCase):
         for word, asked, shown, listed in (('new', False, True, False), ('new', True, True, True), ('old', False, False, False), ('old', True, True, True)):
             with self.subTest(word=word, asked=asked), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), source % ('old', 'itemize', 'itemize'), source % (word, 'enumerate', 'enumerate'), source_changes=asked)
-                end = (r.tex.d / 'marked.tex').read_text().partition('One.')[2]
+                end = (r.tex.d / 'marked.tex').read_text(encoding='utf-8').partition('One.')[2]
                 self.assertEqual((r.errors, r.faults + r.pages), ([], []))
                 self.assertEqual((LIST_HEAD in end, 'Other changes' in end), (shown, listed))
-                self.assertIn('+ \\begin{enumerate}', (r.tex.d / 'changes.md').read_text())
+                self.assertIn('+ \\begin{enumerate}', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_a_heading_before_a_deletion_is_not_printed_as_deleted(self) -> None:
         # amsart prints the heading of a subsection when the text after it begins, and that was inside the mark.
@@ -961,9 +961,9 @@ class Build(unittest.TestCase):
         # Without it every citation is a question mark in the PDF, and the marked file compiles all the same.
         old = '\\documentclass{article}\n\\begin{document}\nAn old text on balls \\cite{abel}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
-            (Path(t) / 'refs.bib').write_text('@misc{abel, author = {N. Abel}, title = {On balls}, year = 2001}\n')
+            (Path(t) / 'refs.bib').write_text('@misc{abel, author = {N. Abel}, title = {On balls}, year = 2001}\n', encoding='utf-8')
             r = marked(Path(t), old, old.replace('old', 'new'))
-            self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace'))
+            self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace', encoding='utf-8'))
 
     @unittest.skipUnless(shutil.which('gs'), 'needs Ghostscript')
     def test_eps_pictures_are_converted_in_the_work_folder(self) -> None:
@@ -979,7 +979,7 @@ class Build(unittest.TestCase):
             with self.subTest(name, package=package), tempfile.TemporaryDirectory() as t:
                 for folder, size in (('a', '30'), ('b', '60')):
                     (Path(t) / folder).mkdir()
-                    (Path(t) / folder / 'line.eps').write_text(eps.replace('{0}', size))
+                    (Path(t) / folder / 'line.eps').write_text(eps.replace('{0}', size), encoding='utf-8')
                 r = marked(Path(t), old, old.replace('old', 'new'), engine=name)
                 self.assertEqual(r.errors, [])
                 self.assertEqual(sorted(str(p.relative_to(t)) for p in Path(t).rglob('*') if 'work' not in p.parts), ['a', 'a/line.eps', 'b', 'b/line.eps', 'new.tex', 'old.tex'])
@@ -1014,18 +1014,18 @@ class Build(unittest.TestCase):
         style = ('ENTRY{title}{}{} FUNCTION{misc}{"\\bibitem{" cite$ * "} " * title * write$ newline$} READ\n'
                  'FUNCTION{all}{"\\begin{thebibliography}{9}" write$ newline$} EXECUTE{all} ITERATE{call.type$}\n'
                  'FUNCTION{end}{"\\end{thebibliography}" write$ newline$} EXECUTE{end}\n')
-        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as x, mock.patch.dict(os.environ, TEXINPUTS=f'{x}:', BIBINPUTS=f'{x}:', BSTINPUTS=f'{x}:'):
+        with tempfile.TemporaryDirectory() as t, tempfile.TemporaryDirectory() as x, mock.patch.dict(os.environ, TEXINPUTS=x + os.pathsep, BIBINPUTS=x + os.pathsep, BSTINPUTS=x + os.pathsep):
             for kind, text in (('sty', ''), ('bst', style), ('bib', '@misc{abel, title = {On balls}}\n')):
-                (Path(x) / f'elsewhere.{kind}').write_text(text)
+                (Path(x) / f'elsewhere.{kind}').write_text(text, encoding='utf-8')
             r = marked(Path(t), old, old.replace('old', 'new'))
-            self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace'))
+            self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace', encoding='utf-8'))
 
     def test_a_changed_overlay_of_an_item_is_listed(self) -> None:
         # No mark shows it, and the list left it out, while the command counted it (made-up slides, 2026-12-27).
         old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{description}\n\\item<2-> A point.\n\\item<2->[Name] A point.\n\\end{description}\n\\end{frame}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('<2->', '<4->'))
-            listed = (r.tex.d / 'changes.md').read_text().splitlines()
+            listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8').splitlines()
             self.assertIn('  + \\item<4->', listed)
             self.assertIn('  + \\item<4->[', listed)
 
@@ -1045,8 +1045,8 @@ class Build(unittest.TestCase):
         source = '\\documentclass{article}\n\\begin{document}\n' + ''.join(f'Paragraph {n} has old words.\n\n' for n in range(200)) + '\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
-            (d / 'old.tex').write_text(source)
-            (d / 'new.tex').write_text(source.replace('old', 'new'))
+            (d / 'old.tex').write_text(source, encoding='utf-8')
+            (d / 'new.tex').write_text(source.replace('old', 'new'), encoding='utf-8')
             r = pipeline.prepare(d / 'old.tex', d / 'new.tex', d / 'work')
             victim = r.marks[120]
             victim.pieces[0] = engine.Piece(victim.at, tuple('\\long\\def\\TCx##1\\TCy{}\\TCx ' .replace('##', '#') + x for x in victim.pieces[0].levels))
@@ -1086,7 +1086,7 @@ class Build(unittest.TestCase):
             self.assertTrue((r.tex.d / 'marked.pdf').exists())
             self.assertFalse([e for e in r.marks if e.shown])
             self.assertTrue(source_kept(r.new, r.marks, r.extra))
-            listed = (r.tex.d / 'changes.md').read_text().partition('## Other changes, shown as LaTeX source')[2]
+            listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8').partition('## Other changes, shown as LaTeX source')[2]
             self.assertGreaterEqual(sum(x.startswith(('  - ', '  + ')) for x in listed.splitlines()), len(r.marks))
 
     def test_a_count_of_the_pages_is_not_a_wrong_number(self) -> None:
@@ -1097,7 +1097,7 @@ class Build(unittest.TestCase):
             pages = [labels(r.tex.d / f'{x}.aux')['TotPages'] for x in ('TCclean', 'marked')]
             self.assertNotEqual(*pages)
             self.assertEqual((r.errors, r.rounds, [e for e in r.marks if not e.shown]), ([], 1, []))
-            self.assertIn('Changes', (r.tex.d / 'marked.tex').read_text().partition('The end.')[2])
+            self.assertIn('Changes', (r.tex.d / 'marked.tex').read_text(encoding='utf-8').partition('The end.')[2])
 
     def test_only_a_plain_count_of_the_pages_is_not_held(self) -> None:
         # A blank page before the chapter would take up one page in front. Text follows \\begin{document} without a blank.
@@ -1106,7 +1106,7 @@ class Build(unittest.TestCase):
                   '\\begin{equation}\\label{e} x=1 \\end{equation}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
             for name, word in (('old.tex', 'old'), ('new.tex', 'new')):
-                (Path(t) / name).write_text(source.replace('old', word))
+                (Path(t) / name).write_text(source.replace('old', word), encoding='utf-8')
             r = pipeline.prepare(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
             self.assertEqual(labels(r.tex.d / 'TCclean.aux'), {'e': '3.1', 'TotPages': '3'})
             self.assertEqual(r.numbers.wrong({'e': '3.1', 'TotPages': '4'}), [])
@@ -1151,7 +1151,7 @@ class Build(unittest.TestCase):
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), old, new, engine=name)
                 self.assertEqual(r.errors, [])
-                objects = subprocess.run(['mutool', 'show', '-g', str(r.tex.d / 'marked.pdf'), 'grep'], capture_output=True, text=True, check=True).stdout
+                objects = subprocess.run(['mutool', 'show', '-g', str(r.tex.d / 'marked.pdf'), 'grep'], capture_output=True, text=True, check=True, encoding='utf-8').stdout
                 links = [m[1] for x in objects.splitlines() if '/Subtype/Link' in x and (m := re.search(r'/D\(([^)]*)\)', x))]
                 self.assertEqual(sorted(links), ['equation.1'] * 3 + ['lemma.1'] * 2)
                 self.assertRegex(''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs).replace(' ', ''), r'X1,Y2,eq\.\(2\),Theorem1,')
@@ -1167,7 +1167,7 @@ class Build(unittest.TestCase):
             ('xelatex', ('xeCJKfntef.sty', FONT), f'\\documentclass{{article}}\n\\usepackage{{xeCJK}}\n\\setCJKmainfont{{{FONT}}}', '', ''),
             ('lualatex', ('ltjsarticle.cls', 'lua-ul.sty', FONT), '\\documentclass{ltjsarticle}', '', ''),
         ):
-            found = subprocess.run(['kpsewhich', *needs], capture_output=True, text=True, check=False).stdout.splitlines()
+            found = subprocess.run(['kpsewhich', *needs], capture_output=True, text=True, check=False, encoding='utf-8').stdout.splitlines()
             if not shutil.which(name) or len(found) < len(needs):
                 continue
             old = f'{preamble}\n\\begin{{document}}\n{begin}{text}。\n{end}\\end{{document}}\n'
@@ -1189,14 +1189,14 @@ class Build(unittest.TestCase):
         new = old.replace('the old value', 'the new value').replace('An author', 'Another author')
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, new)
-            listed = (r.tex.d / 'changes.md').read_text().splitlines()
+            listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8').splitlines()
         self.assertEqual(r.errors, [])
         self.assertEqual(listed[2:4], ['- title: "An" changed to "Another"', '- p. 2: "the old value of this cell" changed to "the new value of this cell"'])
         old = ('\\documentclass{article}\n\\usepackage{algorithm}\n\\begin{document}\n\\listofalgorithms\n\\clearpage\n'
                + '\\addcontentsline{loa}{algorithm}{A step}\n' * 60 + 'The old end.\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('old', 'new'))
-            self.assertIn('- p. 3: "old" changed to "new"', (r.tex.d / 'changes.md').read_text())
+            self.assertIn('- p. 3: "old" changed to "new"', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_an_algorithm_is_marked_in_its_lines(self) -> None:
         # Its lines came and went as one block in colour (14 of the 71 papers). A deleted line has no number, so the others
@@ -1214,7 +1214,7 @@ class Build(unittest.TestCase):
             page = f'\\documentclass{{article}}\n\\usepackage{{{package}{extra}}}\n\\begin{{document}}\nThe text before it.\n\\begin{{algorithm}}\n%s\n\\end{{algorithm}}\nIn line~\\ref{{end}} it ends.\n\\end{{document}}\n'
             with self.subTest(package), tempfile.TemporaryDirectory() as t:
                 r = marked(Path(t), page % a, page % b)
-                listed = (r.tex.d / 'changes.md').read_text()
+                listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
                 self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
                 self.assertIn(plain % ('' if extra == '' else 'else"; added "'), listed)
                 self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('TCclean', 'marked')))
@@ -1222,7 +1222,7 @@ class Build(unittest.TestCase):
                 shutil.rmtree(r.tex.d)
                 r = marked(Path(t), page % b, page % a)
                 self.assertEqual((r.errors, r.unmarked, r.faults + r.pages, [e.level for e in r.marks if e.level]), ([], 0, [], []))
-                self.assertIn('- p. 1: Algorithm 1 changed in many places; its old form follows it', (r.tex.d / 'changes.md').read_text())
+                self.assertIn('- p. 1: Algorithm 1 changed in many places; its old form follows it', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
                 self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('TCclean', 'marked')))
 
     def test_the_lines_behind_a_deleted_one_print_their_numbers(self) -> None:
@@ -1243,7 +1243,7 @@ class Build(unittest.TestCase):
         old = '\\documentclass{article}\n\\usepackage{xspace}\n\\newcommand{\\ours}{Foo\\xspace}\n\\begin{document}\nWe use \\ours here, and \\ours works well for us.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('\\ours here', '\\ours with care here').replace('\\ours works', '\\ours, too, works'))
-            words = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', '-o', '-', str(r.tex.d / 'marked.pdf'), '1'], capture_output=True, text=True, check=True).stdout
+            words = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', '-o', '-', str(r.tex.d / 'marked.pdf'), '1'], capture_output=True, text=True, check=True, encoding='utf-8').stdout
         self.assertIn('Foo with care here', ' '.join(words.split()))
         self.assertIn('Foo, too,', ' '.join(words.split()))
 

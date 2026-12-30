@@ -12,7 +12,7 @@ def git(*command: str, at: Path, index: Path | None = None) -> str:
     """What a git command prints. index: the index file to use in place of the one of the repository."""
     env = dict(os.environ, **({'GIT_INDEX_FILE': str(index)} if index else {}))
     try:
-        run = subprocess.run(['git', *command], cwd=at, env=env, capture_output=True, text=True, errors='replace', check=False)
+        run = subprocess.run(['git', *command], cwd=at, env=env, capture_output=True, text=True, errors='replace', check=False, encoding='utf-8')
     except FileNotFoundError:
         raise Failure('git was not found') from None
     if run.returncode:
@@ -37,7 +37,7 @@ def fetch(version: str, to: Path) -> Path:
     except Failure:
         raise Failure(f'{version}: no such file, and git has no revision {revision} here') from None
     # A link is not followed here: in the revision it can point to another file than it does now.
-    main = os.path.relpath(os.path.abspath(here.resolve() / path), top.resolve())
+    main = Path(os.path.relpath(os.path.abspath(here.resolve() / path), top.resolve())).as_posix()
     if main not in git('ls-tree', '-r', '-z', '--name-only', '--full-tree', commit, at=here).split('\0'):
         raise Failure(f'{version}: the revision has no file {main}')
     to.mkdir(parents=True)

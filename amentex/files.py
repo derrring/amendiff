@@ -74,7 +74,7 @@ class Flat(NamedTuple):
 
 
 def source(file: Path) -> str:
-    return file.read_text(errors='surrogateescape').removeprefix('\ufeff')
+    return file.read_text(errors='surrogateescape', encoding='utf-8').removeprefix('\ufeff')
 
 
 def guess(file: Path, folders: Sequence[Path], above: frozenset[Path] = frozenset()) -> tuple[list[Read], set[Path]]:

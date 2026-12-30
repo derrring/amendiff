@@ -17,7 +17,7 @@ from test_laws import damaged, survives
 
 
 def one(folder: str) -> tuple[str, int, list[str]]:
-    new = (Path(folder) / 'TCnew.tex').read_text(errors='surrogateescape')
+    new = (Path(folder) / 'TCnew.tex').read_text(errors='surrogateescape', encoding='utf-8')
     pairs, failures = 0, []
     for k, broken in enumerate(damaged(new, random.Random(1))):
         for old, now in ((new, broken), (broken, new)):

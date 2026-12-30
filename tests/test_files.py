@@ -25,16 +25,16 @@ class Joined(unittest.TestCase):
             d.mkdir()
             for name, x in {**files, 'main.tex': f'{BEGIN}{head}\\begin{{document}}\n{text}\n\\end{{document}}\n'}.items():
                 (home / name).parent.mkdir(parents=True, exist_ok=True)
-                (home / name).write_text(x)
+                (home / name).write_text(x, encoding='utf-8')
             tex = Tex(d, home)
-            (d / 'job.tex').write_text(WATCH + (home / 'main.tex').read_text())
+            (d / 'job.tex').write_text(WATCH + (home / 'main.tex').read_text(encoding='utf-8'), encoding='utf-8')
             tex.run('job')
-            flat = flatten(home / 'main.tex', reads((d / 'job.log').read_text()), tex.inputs('job') - {home / 'main.tex'}, own=own)
+            flat = flatten(home / 'main.tex', reads((d / 'job.log').read_text(encoding='utf-8')), tex.inputs('job') - {home / 'main.tex'}, own=own)
             # Every line that was taken whole from a file is the line of that file that place() names.
             at = 0
             for line in flat.text.splitlines(keepends=True):
                 name, _, number = flat.place(at).rpartition(':')
-                there = (home / name).read_text().splitlines()
+                there = (home / name).read_text(encoding='utf-8').splitlines()
                 if any(line.strip() and line.strip() == x.strip() for x in there):
                     self.assertEqual(there[int(number) - 1].strip(), line.strip())
                 at += len(line)

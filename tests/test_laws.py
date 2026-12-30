@@ -4,6 +4,7 @@ Run with: python3 -m unittest discover -s tests
 """
 from __future__ import annotations
 
+import ast
 import random
 import re
 import sys
@@ -13,6 +14,7 @@ from collections import Counter
 from collections.abc import Iterator
 from itertools import combinations
 from pathlib import Path
+from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
@@ -28,7 +30,7 @@ from amentex.check import (
     words,
 )
 from amentex.reader import begin_document, read
-from amentex.tex import steady
+from amentex.tex import Tex, steady
 
 SEEDS = range(1, 13)
 DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
@@ -156,9 +158,9 @@ class Laws(unittest.TestCase):
             log = Path(t) / 'marked.log'
             for line, name in (("LaTeX Warning: Reference `eq:a' on page 1 undefined on input line 7.", 'eq:a'), ("LaTeX Warning: Reference `TCold:lem:Young's' on page 1 of 9 undefined on input line 7.", "lem:Young's"),
                                ("Package natbib Warning: Citation `abel' on page 3 undefined on input line 7.", 'abel'), ("LaTeX Warning: cref reference format for label type `assumption' undefined on input line 7.", 'assumption')):
-                log.write_text(f'Some words.\n{line}\n\nLaTeX Warning: There were undefined references.\n')
+                log.write_text(f'Some words.\n{line}\n\nLaTeX Warning: There were undefined references.\n', encoding='utf-8')
                 self.assertEqual([x.rpartition(': ')[2] if name != 'eq:a' else x[-4:] for x in report.without_number(log)], [name], line)
-            log.write_text('Output written.\n')
+            log.write_text('Output written.\n', encoding='utf-8')
             self.assertEqual(report.without_number(log), [])
 
     def test_words_are_counted_as_they_are_printed(self) -> None:
@@ -245,10 +247,27 @@ class Laws(unittest.TestCase):
         # All of them go into one marked file. Five names were taken twice at once, and one of them broke every mark of a formula
         # (2026-12-30).
         defined = re.compile(r'\\(?:[egx]?def|newcommand|new(?:count|dimen|skip|savebox|box))\s*\{?\\(TC[A-Za-z@]*)')
-        where = {f.name: set(defined.findall(f.read_text())) for f in Path(engine.__file__).parent.glob('*.py')}
+        where = {f.name: set(defined.findall(f.read_text(encoding='utf-8'))) for f in Path(engine.__file__).parent.glob('*.py')}
         self.assertGreater(len(where['marks.py']), 40)
         for one, other in combinations(where, 2):
             self.assertEqual(where[one] & where[other], set(), (one, other))
+
+    def test_every_file_is_read_and_written_as_utf_8(self) -> None:
+        # Windows takes another encoding for a file when none is named (2026-12-30).
+        for f in Path(engine.__file__).parent.glob('*.py'):
+            for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ('read_text', 'write_text', 'open'):
+                    self.assertIn('encoding', [k.arg for k in n.keywords], (f.name, n.lineno))
+
+    def test_an_error_of_tex_is_read_from_the_log(self) -> None:
+        # On Windows a path has a colon behind its drive, and no error was seen there: a marked file with errors passed
+        # (2026-12-30).
+        for path in ('/tmp/w/a.tex', './a.tex', 'C:/Users/me/w/a.tex', 'C:\\Users\\me\\w\\a.tex', 'C:/my files/a.tex'):
+            with tempfile.TemporaryDirectory() as t:
+                log = f'(./a.tex\n{path}:12: Undefined control sequence.\nl.12 ...of \\nosuch\n                  \nOutput written on a.pdf (1 page).\n'
+                (Path(t) / 'a.log').write_text(log, encoding='utf-8')
+                with mock.patch('amentex.tex.subprocess.run'):
+                    self.assertEqual(Tex(Path(t), Path(t)).run('a'), [(path, 12, 'Undefined control sequence.', 'of \\nosuch')])
 
     def test_each_list_of_references_keeps_its_own_order(self) -> None:
         # The order was taken from the last list, and unchanged entries of the first came as deleted and added; a label that

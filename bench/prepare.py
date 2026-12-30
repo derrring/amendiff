@@ -40,7 +40,7 @@ def main_file(folder: Path) -> Path:
     """The main file of an unpacked source. Of several candidates it is the longest with its inputs in place."""
     best: tuple[int, Path] | None = None
     for t in sorted(folder.rglob('*.tex')):
-        text = without_comments(t.read_text(errors='replace'))
+        text = without_comments(t.read_text(errors='replace', encoding='utf-8'))
         if re.search(r'\\documentclass', text) and re.search(r'\\begin\s*\{document\}', text):
             try:
                 size = len(rough(t))

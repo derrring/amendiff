@@ -47,8 +47,8 @@ AFTER = r'It is bounded, as \textcite{beck} show. We follow \cite{hill} and \cit
 
 def compared(d: Path, name: str, old: str = PAGE, new: str = PAGE, deletions: bool = True) -> tuple[pipeline.Result, str, str, str]:
     """The result for a style, and what the pages print as deleted, as added, and in no colour of ours, without the blanks."""
-    (d / 'old.tex').write_text(old % (name, OLD, BEFORE))
-    (d / 'new.tex').write_text(new % (name, NEW, AFTER))
+    (d / 'old.tex').write_text(old % (name, OLD, BEFORE), encoding='utf-8')
+    (d / 'new.tex').write_text(new % (name, NEW, AFTER), encoding='utf-8')
     r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False, deletions=deletions)
     printed = {'gone': '', 'come': '', 'stays': ''}
     for g in (g for p in pdf.read(d / 'work' / 'marked.pdf') for g in p.glyphs):

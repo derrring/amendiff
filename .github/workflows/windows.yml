@@ -5,7 +5,7 @@ name: windows
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/windows.yml']
+    paths: ['.github/workflows/windows.yml', '.github/texlive.profile']
 
 permissions:
   contents: read
@@ -23,40 +23,36 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - name: The tests that need no TeX
-        run: python --version && python -m unittest tests.test_cli tests.test_files tests.test_git tests.test_laws tests.test_reader tests.test_table
+      - name: TeX Live of an earlier run
+        id: texlive
+        uses: actions/cache/restore@v6
+        with:
+          path: C:/texlive
+          key: texlive-2026-${{ hashFiles('.github/texlive.profile') }}
       - name: TeX Live
-        if: always()
+        if: steps.texlive.outputs.cache-hit != 'true'
         run: |
+          grep -v '^#' .github/texlive.profile | tr -d '\r' > "$RUNNER_TEMP/texlive.profile"
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 5 -o install-tl.zip https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip
           7z x -bd install-tl.zip > /dev/null
-          {
-            echo 'selected_scheme scheme-custom'
-            echo 'TEXDIR C:/texlive'
-            echo 'TEXMFLOCAL C:/texlive/texmf-local'
-            echo 'TEXMFSYSCONFIG C:/texlive/texmf-config'
-            echo 'TEXMFSYSVAR C:/texlive/texmf-var'
-            echo 'tlpdbopt_install_docfiles 0'
-            echo 'tlpdbopt_install_srcfiles 0'
-            echo 'tlpdbopt_desktop_integration 0'
-            echo 'tlpdbopt_file_assocs 0'
-            for x in basic latex latexrecommended latexextra fontsrecommended mathscience pictures plaingeneric bibtexextra publishers luatex xetex langcjk langchinese langjapanese wintools; do
-              echo "collection-$x 1"
-            done
-          } > texlive.profile
           cd install-tl-*/
           cmd //c "install-tl-windows.bat -no-gui -profile ..\\texlive.profile"
-          echo 'C:\texlive\bin\windows' >> "$GITHUB_PATH"
+      - name: Keep it for the next run, also when a test fails
+        if: steps.texlive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: C:/texlive
+          key: ${{ steps.texlive.outputs.cache-primary-key }}
       - name: The programs that the tests need
-        if: always()
         run: |
+          export PATH="/c/texlive/bin/windows:$PATH"
+          echo 'C:\texlive\bin\windows' >> "$GITHUB_PATH"
           choco install mupdf -y --no-progress > choco.txt || cat choco.txt
           for x in pdflatex xelatex lualatex bibtex biber kpsewhich git mutool; do command -v $x; done
-          pdflatex --version | head -1
-      - name: The tests of biblatex
-        if: always()
-        run: python -m unittest tests.test_biblatex
+          python --version && pdflatex --version | head -1
+      - name: Every file of tests but the build tests
+        run: python -m unittest $(ls tests/test_*.py | grep -v test_build | sed 's#/#.#; s#[.]py$##')
       - name: The build tests, four at a time
         if: always()
         run: grep -o 'def test_[A-Za-z0-9_]*' tests/test_build.py | cut -c5- | xargs -P 4 -I{} python -m unittest tests.test_build.Build.{}

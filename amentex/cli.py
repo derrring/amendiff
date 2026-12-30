@@ -14,6 +14,7 @@ Exit status: 0 when the marked file compiled, 1 when an error is left in it (wha
 from __future__ import annotations
 
 import argparse
+import io
 import re
 import sys
 import tempfile
@@ -52,6 +53,8 @@ def main() -> int:
     end.add_argument('--no-list', action='store_true', help='end the PDF with the last page of the document; the list of changes is in changes.md only')
     end.add_argument('--source-changes', action='store_true', help='end the PDF with the other changes too, as LaTeX source: those that the text does not mark, and the lines that changed in code or pictures')
     a = parser.parse_args()
+    if isinstance(sys.stdout, io.TextIOWrapper):  # a pipe or a file on Windows takes few letters, and a message can quote any
+        sys.stdout.reconfigure(errors='backslashreplace')
     started = time.monotonic()
 
     def tell(what: str) -> None:
