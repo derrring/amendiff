@@ -51,18 +51,6 @@ jobs:
           choco install mupdf -y --no-progress > choco.txt || cat choco.txt
           for x in pdflatex xelatex lualatex bibtex biber kpsewhich git mutool; do command -v $x; done
           python --version && pdflatex --version | head -1
-      - name: The first start of biber, by two at once and by one alone
-        run: |
-          mkdir "$RUNNER_TEMP/biber" && cd "$RUNNER_TEMP/biber"
-          printf '%s\n' '\documentclass{article}\usepackage[backend=biber]{biblatex}\addbibresource{own.bib}' '\begin{document}\cite{hill}\printbibliography\end{document}' > a.tex
-          printf '%s\n' '@book{hill, author={Hill, Max}, title={Walks}, date={2005}}' > own.bib
-          pdflatex -interaction=batchmode a.tex > /dev/null || true
-          start() { biber --output-directory "$1" a > "$1/said" 2>&1; echo "$1: status $?, $(ls "$1" | tr '\n' ' ')"; tail -5 "$1/said"; }
-          for round in 1 2 3; do
-            mkdir "t$round" "one$round" "two$round" "alone$round" "s$round"
-            (export TEMP="$(cygpath -w "$PWD/t$round")" TMP="$(cygpath -w "$PWD/t$round")"; start "one$round" & start "two$round" & wait; ls "t$round")
-            (export TEMP="$(cygpath -w "$PWD/s$round")" TMP="$(cygpath -w "$PWD/s$round")"; start "alone$round")
-          done
       - name: Every file of tests but the build tests
         run: python -m unittest $(ls tests/test_*.py | grep -v test_build | sed 's#/#.#; s#[.]py$##')
       - name: The build tests, four at a time
