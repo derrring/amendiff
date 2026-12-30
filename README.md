@@ -115,7 +115,7 @@ Wrong without a message, or with one under *to check by eye*:
 - **Text runs off the page**, as a deleted address, or a line that cannot be broken there.
 - **The bibliography of `biblatex` is not marked** when each chapter has one of its own (`refsection`), or with the option
   `defernumbers`: a message names the entries that are new, gone or changed. A deleted citation of an entry that is gone prints
-  its key there.
+  its key there, and with `defernumbers` it turns every number into [0].
 - **A change in the preamble** other than the title, the authors and the date has no mark. Its lines are in `changes.md`, and a
   message gives the words that print differently for it, but not the symbols.
 - **What the document reads that is no text**, as a package of your own or a file of data, is not compared: a message names the
@@ -142,9 +142,12 @@ Shown less well than one would like:
 - The old and the new text of a slide that was rewritten can be more than the slide holds. A message names the pages.
 - A change in the paragraph at which a page breaks can be listed under the page before.
 - With `\DocumentMetadata{tagging=on}` a marked passage that holds a formula or a citation has its colour and no line.
-- In the references of `biblatex` a changed DOI or address shows only its new form, one that is gone is in the list only, and the
-  "and" before an author who went has no mark. The list tells a change also when the style does not print that field, or
-  prints it in a way of its own, as the year in `phys`. A deleted `\footcites{b}{c}` prints its second key as text.
+- In the references of `biblatex` a changed DOI or address shows only its new form, and the "and" before an author who went has no
+  mark. In the list only are an address that is gone, a changed language, and a field that went when the entry got another type.
+  The list tells a change also when the style does not print that field, or prints it in a way of its own, as the year in `phys`.
+  It does not tell an "and others" that came or went, nor a changed abstract, annotation or file, which only the style `reading`
+  prints. In a citation with several keys in braces of their own, as `\textcites{b}{c}`, a change behind the first one prints
+  the keys as text.
 
 Tried little or not at all:
 

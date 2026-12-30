@@ -24,10 +24,11 @@ from .reader import COMMENT, begin_document, end_document, group_end, without_co
 LIST = re.compile(r'(?s)(\\datalist\[entry\]\{([^{}]*)\}\n)(.*?)(?=[ \t]*\\enddatalist)')
 ENTRY = re.compile(r'(?s)[ \t]*\\entry\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\n(.*?)\\endentry\n')
 FIELD = re.compile(r'(?m)^[ \t]*\\(field|verb|list|name)\{([^{}]*)\}(?=\{|\n)')
-# What biber counts or writes for itself, and what no style prints.
-INTERNAL = re.compile(r'(?:sort|label|extra|lang|crossref|xref|related|entry|execute|origlang).*|.*(?:hash|hashraw|raw|source|era|julian|uncertain|unspecified|approximate|unknown|pagination)|abstract|annotation|file|gender|options')
+# What biber counts or writes for itself, and what no style prints but `reading`. A change in any other field is told.
+INTERNAL = re.compile(r'(?:sort|label|extra|langid|crossref|xref|execute).*|.*(?:hash|hashraw|raw|source|era|julian|uncertain|unspecified|approximate|unknown)|related|abstract|annotation|file|gender|options')
 WORDS = re.compile(r'(?:main|book|journal|issue|event)?(?:sub)?title(?:addon)?|series|volumes?|number|issue|pages|chapter|part|note|addendum|howpublished|venue|version|eid|pagetotal')
 DATE = re.compile(r'(url|orig|event|)(end)?(year|yeardivision|month|day|hour|minute|second|timezone)')
+PART = re.compile(r'(\w+)=(\{|\w+)')  # of a name
 LABEL = re.compile(r'\\field\{(labelalpha|extra\w+)\}\{([^{}]*)\}')
 BIBLIOGRAPHY = re.compile(r'\\printbibliography(?![A-Za-z@])')
 OLD, BOTH = 'TCold:', 'TCboth:'  # the keys of the old entry, and of one that has the old and the new names
@@ -153,7 +154,11 @@ def names(value: str) -> list[Name]:
     out = []
     for one in groups(value):
         head, body = groups(one)
-        out.append({'': head} | {m[1]: m[2] if m[2] is not None else m[3] for m in re.finditer(r'(\w+)=(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\w+))', body)})
+        name, at = {'': head}, 0
+        while m := PART.search(body, at):
+            at = group_end(body, m.start(2)) if m[2] == '{' else m.end()
+            name[m[1]] = body[m.end():at - 1] if m[2] == '{' else m[2]
+        out.append(name)
     return out
 
 
@@ -249,10 +254,13 @@ def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
     for name in dict.fromkeys([*second, *first]):
         a, b = first.get(name, NONE), second.get(name, NONE)
         how = b.how or a.how
-        if a.value == b.value:
+        if (a.how, a.value) == (b.how, b.value):  # the end of an open date is there, and empty
             continue
         if date := DATE.fullmatch(name):
             dates.add(date[1])
+        elif name in ('language', 'origlanguage') or not b.how and x.kind != y.kind:
+            # The style has words of its own for a language, and one for another type of entry may do without a field that is there.
+            steps.append((', '.join(groups(a.value)) if how == 'list' else a.value, ', '.join(groups(b.value))))
         elif how in ('name', 'list'):
             text, more, found = (both_names if how == 'name' else both_lists)(a.value, b.value, deletions)
             count = len(groups(b.value)) + more
@@ -269,7 +277,7 @@ def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
             if b.value:
                 again(name, f'\\printfield{{{name}}}', how == 'field' and bool(a.value))
     for which in sorted(dates):
-        a_date, b_date = ('-'.join(z[n].value.zfill(2) for end in ('', 'end') for part in ('year', 'yeardivision', 'month', 'day') if (n := f'{which}{end}{part}') in z) for z in (first, second))
+        a_date, b_date = ('-'.join(z[n].value and z[n].value.zfill(2) for end in ('', 'end') for part in ('year', 'yeardivision', 'month', 'day') if (n := f'{which}{end}{part}') in z) for z in (first, second))
         steps.append((a_date, b_date))
         if b_date:
             for name in (f'{which}date', *(['labeldate'] if not which else [])):

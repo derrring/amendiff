@@ -61,7 +61,7 @@ is tested without TeX.
 The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as
 pictures and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means
 what it means when the author compiles it, and writes to the work folder only (`-output-directory`). TeX looks there first,
-so every file of ours begins with `TC`: with a picture named `clean` a document read our own page. The results get their plain
+so the name of each of our runs begins with `TC`: with a picture named `clean` a document read our own page. The results get their plain
 names when all is done. A run of the marked file is given three times the seconds that the new version took by itself, and 90 at
 least.
 
@@ -140,7 +140,8 @@ alone, a gone entry was taken for its neighbour from the same journal.
 **The bibliography of `biblatex`** has no text that could be compared: biber writes fields, and the style makes the text of them
 while TeX runs. So `biblatex.py` compares the fields of the two `.bbl` files, and puts the marks into them where the list is
 printed, by `\AtEveryBibitem`; the style sets them with the rest. Authors are paired by their names, so that a new one is marked
-alone. The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it needs under other
+alone. A field that biber counts for itself is left out (`INTERNAL`), and a change in any other one is in the list, with a mark or
+without. The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it needs under other
 keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted citation cites it, whatever its
 command, so no label is written out. The new entries are not touched, and keep their numbers. A date or an edition is computed
 by the style, which prints it twice, first with the old entry. A mark that does not compile costs its entry only, since the log
@@ -364,7 +365,7 @@ and not its contents, set an empty table of contents, and counted every later pa
 when all papers were prepared again from their archives: 10 of the 11 papers with a table of contents had other final
 files, and a second run in the same folders gave the earlier ones back. The evaluation and the command line had each
 put the steps together by themselves. Now both call `pipeline.py`, the evaluation has no such mode, and every run of
-a job starts from the auxiliary files of the clean version (`tex.Tex.start()`; `CARRIED` names their kinds).
+a job starts from the auxiliary files of the clean version (`tex.Tex.start()`; `NOT_CARRIED` names the kinds that stay).
 
 **A search path does not reach a path that begins with `./`.** The first form of the work folder was an empty folder
 with the folders of the two main files on TeX's search path. `\includegraphics{./pics/a.pdf}` is looked up from the

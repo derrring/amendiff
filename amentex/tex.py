@@ -100,6 +100,7 @@ class Tex:
         how += ['-no-pdf' if self.engine == 'xelatex' else '-draftmode'] * draft + ['-halt-on-error'] * halt + ['-synctex=1'] * synctex
         command = [self.engine, *how, str(self.d / f'{job}.tex')]
         self.runs += 1
+        left = self.carried(job)
         started = time.monotonic()
         try:
             subprocess.run(command, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.limit, check=False)
@@ -111,6 +112,7 @@ class Tex:
         log = (self.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')
         if (m := re.search(r"I can't write on file `\"?(.+)/[^/]*'", log)) and '..' not in m[1] and not (self.d / m[1]).exists():
             (self.d / m[1]).mkdir(parents=True)  # TeX makes no folder, and \\include writes beside the name of its file
+            self.give(job, left)  # this run emptied the contents before it stopped
             return self.run(job, draft, halt, synctex)
         lines = log.split('\n')
         found: list[Error] = []

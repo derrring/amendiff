@@ -586,6 +586,19 @@ class Build(unittest.TestCase):
         self.assertEqual((r.errors, r.pages, r.faults), ([], [], []))
         self.assertEqual(listed, '# Changes\n\n' + ''.join(f'- p. 1, Section 2, {x}.tex:1: "works" changed to "fails"\n' for x in ('two/more', 'a', 'b')))
 
+    def test_chapters_in_a_folder_are_compared_when_the_author_ran_them(self) -> None:
+        # The first run stops, since the work folder has no such folder yet, and had emptied the contents (review of 2026-12-31).
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t).resolve()
+            for version, word in (('old', 'works'), ('new', 'fails')):
+                (d / version / 'chapters').mkdir(parents=True)
+                for name, text in (('main', '\\documentclass{book}\n\\begin{document}\n\\tableofcontents\n\\include{chapters/one}\n\\end{document}\n'), ('chapters/one', f'\\chapter{{One}}\nIt {word} here.\n')):
+                    (d / version / f'{name}.tex').write_text(text, encoding='utf-8')
+                for _ in range(2):
+                    subprocess.run(['pdflatex', '-interaction=batchmode', 'main'], cwd=d / version, stdout=subprocess.DEVNULL, check=True)
+            r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
+        self.assertEqual((r.errors, r.faults, [(e.gone, e.come) for e in r.marks]), ([], [], [('works', ''), ('', 'fails')]))
+
     def test_each_version_has_its_own_files(self) -> None:
         # Both ran in one folder and looked into that of the other version: a new chapter that both main files name was in both,
         # and the new version printed the text that filecontents had written for the old one. TeX stopped in the third old

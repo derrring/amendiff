@@ -127,6 +127,32 @@ class Fields(unittest.TestCase):
                 for x in there:
                     self.assertIn(x, written)
 
+    def test_a_name_can_have_braces_in_its_braces(self) -> None:
+        # It was printed as nothing, and its change was not told (review of 2026-12-31).
+        def team(x: str) -> str:
+            return f'{{{{hash=1}}{{%\n family={{{{The {{{x}}} Team}}}},\n familyi={{T\\bibinitperiod}}}}}}'
+        written, _, steps = biblatex.both_names(team('ATLAS'), team('LHCb'), True)
+        self.assertEqual(steps, [('{The {ATLAS} Team}', '{The {LHCb} Team}')])
+        self.assertIn('family={\\TCdel{{The {ATLAS} Team}} \\TCadd{{The {LHCb} Team}}}', written)
+
+    def test_a_change_that_the_style_prints_in_its_own_words_is_told(self) -> None:
+        # When another entry had a mark, nothing told these (review of 2026-12-31).
+        def entry(kind: str, *fields: str) -> biblatex.Item:
+            return biblatex.Item('beck', kind, '', ''.join(f'      \\{x}\n' for x in ('field{title}{Walks}', *fields)))
+        german, russian = (f'list{{language}}{{1}}{{%\n        {{{x}}}%\n      }}' for x in ('german', 'russian'))
+        year, end, proceedings = 'field{year}{2001}', 'field{endyear}{}', 'field{booktitle}{Meeting}'
+        for old, new, steps, marked in (
+            (entry('book', german), entry('book', russian), [('german', 'russian')], ''),
+            (entry('book', year), entry('book', year, end), [('2001', '2001-')], '\\TCtwice{date}'),
+            (entry('book'), entry('book', 'field{pagination}{section}'), [('', 'section')], '\\TConce{pagination}'),
+            (entry('inbook', proceedings), entry('inbook'), [('Meeting', '')], '\\TCfield{booktitle}{\\TCdel'),
+            (entry('inbook', proceedings), entry('article'), [('Meeting', '')], ''),  # with it mla left the title out
+        ):
+            with self.subTest(steps):
+                marks, _ = biblatex.changed(old, new, True)
+                self.assertEqual(marks.steps, steps)
+                self.assertTrue(marks.full.startswith(marked) and bool(marks.full) == bool(marked), marks.full)
+
     def test_the_first_word_that_stays_keeps_its_capital(self) -> None:
         for marked, there in (('\\TCdel{The Simple} \\TCadd{A} Walk', '\\TCdel{\\empty The Simple} \\TCadd{\\NoCaseChange{A}} Walk'),
                               ('{\\TCadd{Modern City}} \\TCadd{Life} of {Rome}', '\\NoCaseChange{\\TCadd{Modern City}} \\TCadd{\\empty Life} of {Rome}'),

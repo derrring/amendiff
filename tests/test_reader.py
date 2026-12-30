@@ -204,6 +204,11 @@ class Reading(unittest.TestCase):
                     self.assertEqual(new.count('\\begin{frame}', 0, at), new.count('\\end{frame}', 0, at))
                 whole = ' '.join(text for _, text in told)
                 self.assertEqual(sorted(words, key=whole.index), words)
+        # The slides on both sides of it became one.
+        old, new = (page % ''.join(f'\\begin{{frame}}{{{x}}}\n{text}\n\\end{{frame}}\n\n' for x, text in slides) for slides in (
+            (('Rivers', 'Water runs.'), ('Lakes', 'A lake keeps the rain.'), ('Hills', 'Paths climb.')), (('Rivers', 'Water runs.\n\nPaths climb.'),)))
+        marks, _, _ = engine.compare(old, new)
+        self.assertEqual([e.at > new.index('\\end{frame}') for e in marks if 'keeps' in e.gone], [True])
 
     def test_a_changed_command_around_text_that_stayed_is_listed(self) -> None:
         # The command said that there are no changes (reviews of 2026-12-27 and 2026-12-28).
