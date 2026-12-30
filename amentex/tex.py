@@ -6,6 +6,7 @@ import gzip
 import os
 import re
 import subprocess
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Executor, Future
@@ -28,6 +29,7 @@ GROUP = r'\{(?:[^{}]|\{[^{}]*\})*\}'
 LABEL_PAGE = re.compile(rf'(?m)^(\\newlabel\{{[^}}]*\}}\{{{GROUP}){GROUP}(.*?)(?:(\{{[\w*]+)\.[^{{}}]*\}}\{{\}}\}})?$')  # and the count in the name of the place
 ENTRY_PAGE = re.compile(r'\{[ivxlcdmIVXLCDM\d]+\}(?=(?:\{[^{}]*\})?%?\s*$)', re.MULTILINE)
 CONTROL = 'TCnosuchcommand'  # a name that no document defines shows that the test works: without it in the answer, the answer is not used
+ALONE = threading.Lock()  # held while biber runs, which unpacks itself when it starts for the first time
 LIMIT = 90  # seconds for one run, unless the document is known to need more
 # The programs that TeX may call, among those that TeX Live allows by default: to convert an .eps picture, to colour the
 # code of minted, and to find a file or a setting. The packages that call the first two are led to the work folder.
@@ -150,7 +152,8 @@ class Tex:
         else:
             return False
         try:
-            subprocess.run(command, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.limit, check=False)
+            with ALONE:
+                subprocess.run(command, cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.limit, check=False)
         except (subprocess.TimeoutExpired, FileNotFoundError):
             return False
         return bbl.exists()

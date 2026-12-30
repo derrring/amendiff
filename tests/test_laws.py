@@ -9,9 +9,11 @@ import random
 import re
 import sys
 import tempfile
+import time
 import unittest
 from collections import Counter
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 from pathlib import Path
 from unittest import mock
@@ -258,6 +260,22 @@ class Laws(unittest.TestCase):
             for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ('read_text', 'write_text', 'open'):
                     self.assertIn('encoding', [k.arg for k in n.keywords], (f.name, n.lineno))
+
+    def test_one_bibliography_is_made_at_a_time(self) -> None:
+        # On Windows the first use of biber, for both versions at once, left the references without marks (2026-12-31).
+        now, most = [0], [0]
+
+        def slow(*a: object, **k: object) -> None:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+            time.sleep(.05)
+            now[0] -= 1
+
+        with tempfile.TemporaryDirectory() as t, mock.patch('amentex.tex.subprocess.run', side_effect=slow) as run, ThreadPoolExecutor(3) as pool:
+            for job in 'abc':
+                (Path(t) / f'{job}.bcf').touch()
+            list(pool.map(Tex(Path(t), Path(t)).bibliography, 'abc'))
+        self.assertEqual((run.call_count, most[0]), (3, 1))
 
     def test_an_error_of_tex_is_read_from_the_log(self) -> None:
         # On Windows a path has a colon behind its drive, and no error was seen there: a marked file with errors passed
