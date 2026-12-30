@@ -148,7 +148,8 @@ Shown less well than one would like:
 
 Tried little or not at all:
 
-- It was developed on macOS with TeX Live 2026. All tests also run on Linux at each push. Windows was not tried.
+- It was developed on macOS with TeX Live 2026. All tests also run on Linux at each push. On Windows they ran on 2026-12-31, all but
+  the one with an `.eps` picture, which needs Ghostscript. No document of ours was compared there.
 - The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. LuaLaTeX was tried on three documents of our
   own: a manuscript, lecture notes in eight files, and slides in `beamer`. XeLaTeX, and documents in Chinese or Japanese, were tried
   on made-up examples only. Documents that go through `dvips` or upLaTeX are not supported.

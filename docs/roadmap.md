@@ -6,10 +6,9 @@ are in the README. What was done, or given up, is in the history of this file.
 Two rules keep it short. A fault is taken up when it is met in use, or when it has a wide effect. A new item says how often its
 case occurs, counted on documents, before it is built.
 
-## Before CTAN
+## Next
 
-1. **All tests on Windows**, once.
-2. **CTAN**, with what it asks for and no more.
+**CTAN**, with what it asks for and no more.
 
 What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
 the old form.
