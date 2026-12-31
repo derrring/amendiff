@@ -127,6 +127,20 @@ class Pages(unittest.TestCase):
         self.assertEqual((r.errors, r.faults), ([], []))
         self.assertIn('Regularity', printed)
 
+    def test_what_the_document_clears_is_not_printed(self) -> None:
+        # The marks came after the \clearfield of the document, and brought the series and the number back (met in a manuscript).
+        page = PAGE.replace('\\begin{filecontents}', '\\AtEveryBibitem{\\clearfield{series}\\clearfield{number}\\clearlist{location}}\n\\begin{filecontents}', 1)
+        entry = '@book{%s, author={Da Silva, Eva}, title={%s}, series={Classics}, number={77}, publisher={Press}, location={%s}, date={2001}}\n'
+        with tempfile.TemporaryDirectory() as t:
+            for name, x in (('old', entry % ('hill', 'Old Walks', 'Leeds') + entry % ('gone', 'Idle Steps', 'Bath')), ('new', entry % ('hill', 'New Walks', 'York') + entry % ('fresh', 'The {D}irichlet Walk', 'Oslo'))):
+                (Path(t) / f'{name}.tex').write_text(page % ('numeric', '\n' + x, '\\nocite{*}'), encoding='utf-8')
+            r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work', with_list=False)
+            text = ''.join(g.text for q in pdf.read(Path(t) / 'work' / 'marked.pdf') for g in q.glyphs)
+            listed = (Path(t) / 'work' / 'changes.md').read_text(encoding='utf-8')
+        self.assertEqual((r.errors, r.faults), ([], []))
+        self.assertEqual([x for x in ('Classics', '77', 'Leeds', 'York', 'Bath', 'Oslo') if x in text], [])
+        self.assertIn('added "Da Silva, The Dirichlet Walk, 2001"', listed)
+
     def test_the_halves_of_a_broken_word_of_the_references_are_not_named(self) -> None:
         # The old page breaks functionals, and the marked one has it in one piece.
         pages: dict[str, list[tuple[str, bool]]] = {'old': [('Function', True), ('als', False)], 'new': [('Equations', False)], 'marked': [('Functionals', False), ('Equations', False)]}

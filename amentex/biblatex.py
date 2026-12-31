@@ -40,7 +40,7 @@ MARKS = r'''\makeatletter
 \def\TC@nobibitem{\immediate\write\m@ne{TCENTRY}}
 \def\TC@numcheck{\let\TCdel\@gobble\let\TCdelbox\@gobble\let\TCadd\@firstofone\let\TCaddbox\@firstofone}
 \def\TC@colorfootnote#1#2{\ifx\current@color\TC@went\TC@footnote{#1}{\color{tcdel}#2}\else\ifx\current@color\TC@came\TC@footnote{#1}{\color{tcadd}#2}\else\TC@footnote{#1}{#2}\fi\fi}
-\AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\AtEveryBibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
+\AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\gpreto\blx@hook@bibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
 \protected\long\def\TCfield#1#2{\def\TC@value{#2}\restorefield{#1}{\TC@value}}
 \protected\def\TCwhole#1{\color{tc#1}\let\color\TC@nocolor\TC@names{#1}}
 \def\TC@names#1{\letcs\TC@name{TC#1}\@for\TC@x:=family,given,prefix,suffix\do{\edef\TC@now{\noexpand\TC@inname{\TC@x}}\TC@now}}
@@ -168,9 +168,15 @@ def full_name(name: Name) -> str:
     return ' '.join(name[x] for x in ('given', 'prefix', 'family', 'suffix') if x in name)
 
 
+def as_read(text: str) -> str:
+    """For the list: without the blanks that biber writes as commands, and without braces that only keep a capital."""
+    text = re.sub(r'\\bibnamedelim[a-di]\s*', ' ', text)
+    return text if '\\' in text else re.sub('[{}]', '', text)
+
+
 def authors(fields: dict[str, Field]) -> str:
     """The family names of the first list of names."""
-    found = [n.get('family', '') for n in names(next((v.value for v in fields.values() if v.how == 'name'), ''))]
+    found = [as_read(n.get('family', '')) for n in names(next((v.value for v in fields.values() if v.how == 'name'), ''))]
     return ', '.join(found) if len(found) < 4 else f'{found[0]} et al.'
 
 
@@ -239,7 +245,7 @@ def whole(x: Item, sign: str) -> Marks:
     fields = x.fields()
     marked = ''.join(as_field(name, text) for name, v in fields.items() if v.how == 'field' and WORDS.fullmatch(name)
                      and (text := in_words(*((v.value, '') if sign == 'del' else ('', v.value)), True)[0]))  # with no text, \TCgone colours it as it is
-    said = ', '.join(filter(None, [authors(fields), *(fields[n].value for n in ('title', 'year') if n in fields)]))
+    said = ', '.join(filter(None, [authors(fields), *(as_read(fields[n].value) for n in ('title', 'year') if n in fields)]))
     simple = '\\TCgone' if sign == 'del' else '\\TCwhole{add}'
     return Marks(simple + marked, simple, [(said, '') if sign == 'del' else ('', said)])
 
