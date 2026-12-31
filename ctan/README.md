@@ -15,4 +15,4 @@ It is a program in Python and needs Python 3.12 or later, which TeX Live does no
 
 Errors can be reported at <https://github.com/derrring/amentex/issues>, where the source with its tests is.
 
-Author: Jeremy Wang. Licence: MIT, see `LICENSE`.
+Author: Jeremy Jiongyi Wang. Licence: MIT, see `LICENSE`.

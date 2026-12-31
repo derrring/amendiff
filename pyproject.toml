@@ -8,7 +8,7 @@ description = "Compare two versions of a LaTeX document and mark the changes in 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Jeremy Wang" }]
+authors = [{ name = "Jeremy Jiongyi Wang" }]
 requires-python = ">=3.12"
 dynamic = ["version"]
 
