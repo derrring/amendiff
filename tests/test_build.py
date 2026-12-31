@@ -88,10 +88,12 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
             listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
-            self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 0, []))
-            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1'})
+            self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 2, []))  # the line with the columns of the table, old and new
+            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1', 'grid': '1', 'values': '1', 'count': '1'})
             self.assertIn('[formula (1)]: added "$= 1 + 4 + \\dots + n^2$"', listed)
             self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
+            for x in ('"31" changed to "30"', '[formula]: "$k$" changed to "$k^2$"', 'Figure 1 changed, both are shown at the end', '"1989" changed to "1994"'):
+                self.assertIn(x, listed)
 
     def test_every_engine_gives_the_same_marks(self) -> None:
         levels = {}
