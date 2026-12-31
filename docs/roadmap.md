@@ -8,13 +8,8 @@ case occurs, counted on documents, before it is built.
 
 ## Next
 
-**Version 0.3.0**, which marks the references of `biblatex`, waits on the branch `next` (decided 2026-12-31). Four reviews in a
-row found a fault in it, and the last three found theirs in the repair of the one before. Nearly all of that was on made-up
-entries: four of the 71 papers of the evaluation load `biblatex`, and none of them tries it (two do not compile here, one kept
-its references, one gave `biblatex` up), and a manuscript of our own had two new entries only. It is released when it has been
-used on real revisions in which entries came, went and changed, and when somebody else has read what the last repair changed.
-
-**CTAN**, with what it asks for and no more. The manual and the archive are in `ctan/`, with the number 0.3.0 in them.
+**CTAN**, with what it asks for and no more. Version 0.3.0 goes there: `ctan/make.py` makes the archive, and
+the upload is by hand.
 
 What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
 the old form.

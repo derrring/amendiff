@@ -8,7 +8,7 @@ changes stands at its end.
 
 ![A marked document of three pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, formulas, an algorithm, a table and the references marked where they changed, and a picture that changed in its old and its new form](examples/marked.png)
 
-This is version 0.2. It does much and has been used by few: read [Known limits](#known-limits) before you
+This is version 0.3. It does much and has been used by few: read [Known limits](#known-limits) before you
 send a marked PDF to somebody.
 
 ## Install
@@ -158,6 +158,8 @@ Tried little or not at all:
 - The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. LuaLaTeX was tried on three documents of our
   own: a manuscript, lecture notes in eight files, and slides in `beamer`. XeLaTeX, and documents in Chinese or Japanese, were tried
   on made-up examples only. Documents that go through `dvips` or upLaTeX are not supported.
+- The marks in the references of `biblatex` were tried on versions of a manuscript of our own in which entries came and went. An
+  entry that changed was tried on made-up examples only.
 - From git, only tracked files come with a revision: a new version given in this way does not compile when its pictures
   are not tracked. A file that it reads through an absolute link is taken as it is today.
 
