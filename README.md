@@ -41,24 +41,26 @@ amentex HEAD~3:paper.tex paper.tex -o out
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
 - **Tables and algorithms.** They are marked cell by cell and line by line. Where the new one has no place for what is
   gone, as after a column or an `\If` was deleted, the old one stands below it, crossed out.
+- **References.** The entries of the bibliography are marked as text is. With `biblatex` they are marked author by author and
+  field by field, and an entry that went keeps its old number, and a deleted citation leads to it.
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number. Its link leads to where the new version has that label, and there is none when the label is gone.
   In `beamer` it leads nowhere.
 - **What TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
   behind `\end{document}`. In the preamble only a comment is left out.
-- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page and the line of each change in
-  the marked PDF, and a click opens the page. For this the lines of each page are numbered in the margin, in two columns
-  at the left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move
-  nothing in the text. A document that numbers its lines itself, as with `lineno`, gets no others, and the list gives
-  the section there. `changes.md` gives the page in the new version, as for a letter to a referee, and the number of the
-  section, if it has one. For a document in several files it gives the file and the line of the source too. An entry
-  quotes only what was added and what was deleted: `...` stands for the text between two changes, and `[formula (2)]`
-  for the formula that a change is in. What the text does not mark, or marks only as a whole, as a listing of code, is
-  in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes`
-  the PDF has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
+- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page and the line of each change in the
+  marked PDF, and a click opens the page. For this the lines of each page are numbered in the margin, in two columns at the
+  left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move nothing in the
+  text. A document that numbers its lines itself, as with `lineno`, gets no others, and the list gives the section there.
+  `changes.md` gives the page in the new version, as for a letter to a referee, and the number of the section, if it has one.
+  For a document in several files it gives the file and the line of the source too. An entry quotes only what was added and
+  what was deleted: `...` stands for the text between two changes, `[formula (2)]` for the formula that a change is in, as
+  `[reference 3]` for an entry of `biblatex`. What the text does not mark, or marks only as a whole, as a listing of code, is
+  in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes` the PDF
+  has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
 - **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
-  after a change of a macro, which references changed or are not defined, on which pages of the marked PDF text runs off the page, and which
-  words are missing there because of a mark. It reports this and does not repair it.
+  after a change of a macro, which references changed without a mark or are not defined, on which pages of the marked PDF text
+  runs off the page, and which words are missing there because of a mark. It reports this and does not repair it.
 - **`--only-new`** marks what is new and leaves out what was deleted.
 - **`--no-list`** ends the PDF with the last page of the document, without the list and the old pictures. `changes.md` has the
   list. With `--only-new` it gives the new version with its additions marked, and nothing else.
@@ -104,9 +106,6 @@ worked on.
                     ▼
       marked.pdf   marked.tex   changes.md
 ```
-
-Eight papers took 14 to 36 runs of TeX each. Up to four of them go at the same time: in a paper with 14 runs, 7 waited for
-each other, and it took 19 seconds (2026-12-30).
 
 ## Known limits
 
@@ -164,26 +163,22 @@ What is planned is in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## How well it does
 
-It was developed on 71 papers from arXiv with two versions each, 52 in mathematics and 19 from ten other fields (2026-12-29):
+It was developed on papers from arXiv with two versions each, most of them in mathematics and some from ten other fields.
 
-- The marked file of all 71 compiles, with every labelled number right. This is by design: a mark that does not compile is
-  taken out, and the change is listed. For comparison, on 33 of them the output of latexdiff 1.4.0 compiled for 14 as it
-  comes, and for 28 when marks were taken out of it in the same way.
-- 70 show at least nine tenths of the change. The other one shows 73%.
-- **55 have pages without a reported fault as well.** In most of the others a few words are missing, or the name of a command is
-  printed; in 3 some text runs off the page. amentex says which words, and on which pages. It does not see text that runs over the other column
-  of a page.
+- **The marked file compiles, with every labelled number right.** This is by design: a mark that does not compile, or that
+  shifts a number, is taken out, and the change is listed.
+- **The pages can still be wrong.** A few words can be missing, the name of a command printed, or text run off the page.
+  amentex says which words, and on which pages. It does not see text that runs over the other column of a page.
 
-The last 19 of these papers were first run when nobody had looked at them: all 19 compiled, and 17 showed nine tenths of
-the change. The pages were not checked then.
-
-[`docs/evaluation.md`](docs/evaluation.md) has the rules, the results paper by paper, and what differs between the two.
+[`docs/evaluation.md`](docs/evaluation.md) is the record of these runs: the rules, the results with their dates, and a comparison
+with latexdiff.
 
 ## What is here
 
 - `amentex/`: the tool. [`docs/architecture.md`](docs/architecture.md) says how it works and how a change to it is
   checked.
-- `tests/`: `python3 -m unittest discover -s tests`. They make papers up, and need `mutool` to read the PDFs back.
+- `tests/`: `python3 -m unittest discover -s tests`. They make papers up, and need `mutool` to read the PDFs back, and biber
+  for the references of `biblatex`.
 - `bench/`: the evaluation on arXiv papers, whose sources are not here since they belong to their authors.
   [`docs/evaluation.md`](docs/evaluation.md) has its rules and results.
 

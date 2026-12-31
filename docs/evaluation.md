@@ -1,9 +1,11 @@
 # Evaluation
 
-The state of 2026-12-29: **55 of 71 papers pass**. The marked file of all 71 compiles with every labelled number right, and
-70 show at least nine tenths of the change. On the pages of 16 papers a fault is reported. Until 2026-12-28 a pass did not include the
-pages, and the count was 69; it was 35 when the pages were first looked at. It was 56 before algorithms were marked in their lines: in
-2603.03498 a long table now runs over one more page, and the check takes its repeated head for words that were added.
+All papers were last run on 2026-12-29, shortly before version 0.2.0: **55 of 71 pass**. The marked file of all 71 compiles
+with every labelled number right, and 70 show at least nine tenths of the change. On the pages of 16 papers a fault is
+reported. Until 2026-12-28 a pass did not include the pages, and the count was 69; it was 35 when the pages were first looked
+at. It was 56 the day before, as in the table below and in the files of `bench/`, when algorithms were not yet marked in their
+lines: in 2603.03498 a long table now runs over one more page, and the check takes its repeated head for words that were
+added.
 
 All three sets are development data: the tool was improved on them.
 

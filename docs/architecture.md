@@ -39,7 +39,8 @@ seconds in 5 such rounds, after 104 in 8 (2026-12-29). Five things keep them few
 - The first run of a version begins with what the last run of its author left beside the main file, such as the `.aux` and
   the `.toc` file. One run is enough then. They are copied, and left out when TeX finds an error with them.
 - What does not wait for each other runs at the same time: the two versions and the question to the new preamble, and then
-  the repair, the run that numbers the pages, and the last run of an old version whose contents were not whole yet.
+  the repair, the run that numbers the pages, and the last run of an old version whose contents were not whole yet. Only biber
+  waits for another biber (`tex.ALONE`): on Windows, of two that started for the first time together one failed (2026-12-31).
 - The last run of a repair that found no fault writes the PDF and is the one that is measured for the numbers of the lines.
   When it was the only one, the run with the list tells whether a mark stands at another height (`stayed()`), as behind a
   number of a page that became longer, and only then it is measured again.
@@ -58,12 +59,12 @@ of that revision. It uses an index file of its own, so the repository stays as i
 Only `tex.py` and `git.py` start processes. The comparison is a function of two strings and of what TeX answered, so it
 is tested without TeX.
 
-The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as
-pictures and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means
-what it means when the author compiles it, and writes to the work folder only (`-output-directory`). TeX looks there first,
-so the names of our runs begin with `TC`, but for the two that draw the pictures at the end: with a picture named `clean` a document read our own page. The results get their plain
-names when all is done. A run of the marked file is given three times the seconds that the new version took by itself, and 90 at
-least.
+The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as pictures
+and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means what it means
+when the author compiles it, and writes to the work folder only (`-output-directory`). TeX looks there first, so the names of
+our runs begin with `TC`, but for the two that draw the pictures at the end: with a picture named `clean` a document read our
+own page. The results get their plain names when all is done. A run of the marked file is given three times the seconds that
+the new version took by itself, and 90 at least.
 
 TeX writes down which files it read (`Tex.inputs()`). One that both versions read under the same name, with another content, and
 that is not in its place in the source, is named in a message, whatever it is and whichever package reads it.
@@ -321,7 +322,7 @@ which is not tracked.
 ## Checking a change
 
 ```bash
-python3 -m unittest discover -s tests        # the build tests need pdflatex, mutool
+python3 -m unittest discover -s tests        # the build tests need pdflatex, mutool, biber
 python3 tests/made.py 40                     # forty made-up papers through the whole tool
 uvx ruff check . && uvx mypy                 # settings in pyproject.toml; both are to end without a finding
 ```
