@@ -40,7 +40,7 @@ MARKS = r'''\makeatletter
 \def\TC@nobibitem{\immediate\write\m@ne{TCENTRY}}
 \def\TC@numcheck{\let\TCdel\@gobble\let\TCdelbox\@gobble\let\TCadd\@firstofone\let\TCaddbox\@firstofone}
 \def\TC@colorfootnote#1#2{\ifx\current@color\TC@went\TC@footnote{#1}{\color{tcdel}#2}\else\ifx\current@color\TC@came\TC@footnote{#1}{\color{tcadd}#2}\else\TC@footnote{#1}{#2}\fi\fi}
-\AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\gpreto\blx@hook@bibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
+\AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\csletcs{TC@hook}{blx@hook@bibitem}\gpreto\blx@hook@bibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
 \protected\long\def\TCfield#1#2{\def\TC@value{#2}\restorefield{#1}{\TC@value}}
 \protected\def\TCwhole#1{\color{tc#1}\let\color\TC@nocolor\TC@names{#1}}
 \def\TC@names#1{\letcs\TC@name{TC#1}\@for\TC@x:=family,given,prefix,suffix\do{\edef\TC@now{\noexpand\TC@inname{\TC@x}}\TC@now}}
@@ -50,7 +50,7 @@ MARKS = r'''\makeatletter
 \def\TC@format#1#2{\csedef{TC@type@#1}{\thefield{entrytype}}\iffieldformatundef[\csuse{TC@type@#1}]{#1}{\csdef{TC@type@#1}{*}\iffieldformatundef{#1}{\DeclareFieldFormat{#1}{##1}}{}}{}%
 \savefieldformat[\csuse{TC@type@#1}]{#1}\edef\TC@now{\noexpand\DeclareFieldFormat[\csuse{TC@type@#1}]{#1}}\TC@now{{\restorefieldformat[\csuse{TC@type@#1}]{#1}#2}}}
 \def\TC@inbox#1{\hbox{#1\xdef\TC@spacing{\the\spacefactor}}\spacefactor\TC@spacing\relax}
-\protected\def\TCtwice#1#2#3{\TC@format{#1}{\TCdel{\TC@inbox{\entrydata*{#2}{#3}}} \TCadd{\TC@inbox{\printtext[#1]{##1}}}}}
+\protected\def\TCtwice#1#2#3{\TC@format{#1}{\TCdel{\TC@inbox{\entrydata*{#2}{\csuse{TC@hook}#3}}} \TCadd{\TC@inbox{\printtext[#1]{##1}}}}}
 \def\TC@label#1{\iffieldformatundef{#1}{}{\savefieldformat{#1}\DeclareFieldFormat{#1}{{\ifcsname TCsign@\thefield{entrykey}\endcsname\color{tc\csname TCsign@\thefield{entrykey}\endcsname}\fi\restorefieldformat{#1}\printtext[#1]{##1}}}}}
 \protected\def\TConce#1{\TC@format{#1}{\color{tcadd}\let\color\TC@nocolor\printtext[#1]{##1}}}
 \protected\def\TCbothname{\TC@both\savename\restorename\c@maxnames}
@@ -125,6 +125,15 @@ def in_words(old: str, new: str, deletions: bool) -> tuple[str, Steps]:
     return text[text.index(around[0]) + len(around[0]):text.rindex(around[1])].strip(), steps
 
 
+def in_mark(text: str) -> str:
+    """The words of a mark for such a style: braces that keep a capital do so only outside of a command."""
+    out, at = '', 0
+    while '$' not in text and (start := text.find('{', at)) >= 0 and (end := group_end(text, start)) > 0:
+        out += text[at:start] + '\\NoCaseChange' * (not re.search(r'\\(?:[A-Za-z]+|.)$', text[:start])) + text[start:end]
+        at = end
+    return out + text[at:]
+
+
 def in_title(marked: str) -> str:
     """The marks of a title for a style that prints it in lower case. It leaves a word in braces as it is, unless a command stands
     before it or in it; and the first word that stays keeps its capital, although deleted ones stand before it."""
@@ -133,6 +142,7 @@ def in_title(marked: str) -> str:
     while (start := marked.find('{', at)) >= 0 and (end := group_end(marked, start)) > 0:
         out, inside = out + marked[at:start], marked[start + 1:end - 1]
         if m := re.search(r'\\(\w+)$', out):
+            inside = in_mark(inside) if m[1] in ('TCadd', 'TCdel') else inside
             out += f'{{\\empty{" " if inside[0] != " " else "{}"}{inside}}}' if m[1] in ('TCadd', 'TCdel') and re.match(r' ?\w', inside) else f'{{{inside}}}'
         else:
             out += '\\NoCaseChange' * ('\\TC' in inside) + f'{{{inside}}}'
@@ -165,13 +175,13 @@ def names(value: str) -> list[Name]:
 
 
 def full_name(name: Name) -> str:
-    return ' '.join(name[x] for x in ('given', 'prefix', 'family', 'suffix') if x in name)
+    return as_read(' '.join(name[x] for x in ('given', 'prefix', 'family', 'suffix') if x in name))
 
 
 def as_read(text: str) -> str:
     """For the list: without the blanks that biber writes as commands, and without braces that only keep a capital."""
     text = re.sub(r'\\bibnamedelim[a-di]\s*', ' ', text)
-    return text if '\\' in text else re.sub('[{}]', '', text)
+    return text if re.search(r'[\\$]', text) else re.sub('[{}]', '', text)
 
 
 def authors(fields: dict[str, Field]) -> str:
@@ -243,8 +253,17 @@ class Marks(NamedTuple):
 def whole(x: Item, sign: str) -> Marks:
     """An entry that came or went."""
     fields = x.fields()
+
+    def in_mark_of(value: str) -> str:
+        text = in_words('', value, True)[0]
+        if sign == 'add':
+            return text
+        if set(re.findall(r'\\TC[A-Za-z]+', text)) <= {'\\TCadd', '\\TCaddbox'}:  # what is quoted as deleted loses its braces, and with them a capital
+            return text.replace('\\TCadd', '\\TCdel')
+        return in_words(value, '', True)[0]
+
     marked = ''.join(as_field(name, text) for name, v in fields.items() if v.how == 'field' and WORDS.fullmatch(name)
-                     and (text := in_words(*((v.value, '') if sign == 'del' else ('', v.value)), True)[0]))  # with no text, \TCgone colours it as it is
+                     and (text := in_mark_of(v.value)))  # with no text, \TCgone colours it as it is
     said = ', '.join(filter(None, [authors(fields), *(as_read(fields[n].value) for n in ('title', 'year') if n in fields)]))
     simple = '\\TCgone' if sign == 'del' else '\\TCwhole{add}'
     return Marks(simple + marked, simple, [(said, '') if sign == 'del' else ('', said)])

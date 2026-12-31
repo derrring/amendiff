@@ -39,7 +39,8 @@ MARKS = r'''\makeatletter
 \definecolor{tcadd}{RGB}{38,96,164}\definecolor{tcdel}{RGB}{176,58,72}\colorlet{TCADD}{tcadd}\colorlet{TCDEL}{tcdel}
 \ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\ifdefined\pdfliteral\def\TC@pdf#1{\pdfliteral{#1}}\else\def\TC@pdf#1{\special{pdf:content #1}}\fi\fi
 \newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
-\newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple{2.4\p@}}\ULon}
+\newcommand{\TC@low}{2.4\p@}
+\newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple\TC@low}\ULon}
 \newcommand{\TC@struck}{\bgroup\ULdepth=-.55ex \ULset}
 \newcommand{\TC@fit}{\ifdim\wd\z@>\linewidth\setbox\z@\hbox{\resizebox{\linewidth}{!}{\box\z@}}\fi}
 \ifdefined\pdfsavepos\else\let\pdfsavepos\savepos\let\pdflastxpos\lastxpos\let\pdflastypos\lastypos\fi
@@ -55,7 +56,7 @@ MARKS = r'''\makeatletter
 \def\TC@later#1#{\TC@keep{#1}}
 \newcommand{\TC@keep}[2]{\ifx\TC@notes\@empty\else\@latex@error{A mark holds two notes}\@ehc\fi\g@addto@macro\TC@notes{\insert#1{#2}}}
 \newcommand{\TC@boxed}[3]{{\color{#1}\setbox\z@\vbox{\hsize\maxdimen\everypar{}\leftskip\z@skip\rightskip\z@skip\parfillskip\z@ plus1fil\relax\hbadness\@M\let\insert\TC@later\noindent\kern\z@{#3}\ifhmode\kern\z@\fi\endgraf
-\setbox\z@\lastbox\ifnum\lastnodetype=\m@ne\else\@latex@error{A mark holds more than a line}\@ehc\fi\global\setbox\TC@held\hbox{\unhbox\z@\unskip\unskip\unpenalty}}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}
+\setbox\z@\lastbox\ifnum\lastnodetype=\m@ne\else\@latex@error{A mark holds more than a line}\@ehc\fi\global\setbox\TC@held\hbox{\unhbox\z@\unskip\unskip\unpenalty}}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else\ifdim\dp\TC@held>3\p@\edef\TC@low{\the\dimexpr\dp\TC@held+1.2\p@}\fi#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}
 \@ifpackageloaded{xeCJK}{\RequirePackage{xeCJKfntef}}{}\@ifpackageloaded{CJK}{\RequirePackage{CJKulem}}{}
 \@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[3]{{\color{#1}#2{#3}}}}{}
 \def\TC@plainlink{\begingroup\let\Hy@endcolorlink\endgroup}

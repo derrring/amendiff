@@ -127,19 +127,29 @@ class Pages(unittest.TestCase):
         self.assertEqual((r.errors, r.faults), ([], []))
         self.assertIn('Regularity', printed)
 
+    def test_a_capital_in_braces_stays_in_an_entry_that_came_or_went(self) -> None:
+        # Such a style prints titles in lower case. In a mark the braces did not count, and a deleted "PDE" was "pde" with no message.
+        entry = '@article{%s, author={Hill, Max}, title={The {D}irichlet Problem and {PDE}s of {Euler}}, journaltitle={Annals}, date={2001}}\n'
+        with tempfile.TemporaryDirectory() as t:
+            for name in ('old', 'new'):
+                (Path(t) / f'{name}.tex').write_text(PAGE % ('apa', '\n' + entry % name, '\\nocite{*}'), encoding='utf-8')
+            r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work', with_list=False)
+            text = ''.join(g.text for q in pdf.read(Path(t) / 'work' / 'marked.pdf') for g in q.glyphs)
+        self.assertEqual((r.errors, r.faults, text.count('DirichletproblemandPDEsofEuler')), ([], [], 2))
+
     def test_what_the_document_clears_is_not_printed(self) -> None:
         # The marks came after the \clearfield of the document, and brought the series and the number back (met in a manuscript).
-        page = PAGE.replace('\\begin{filecontents}', '\\AtEveryBibitem{\\clearfield{series}\\clearfield{number}\\clearlist{location}}\n\\begin{filecontents}', 1)
-        entry = '@book{%s, author={Da Silva, Eva}, title={%s}, series={Classics}, number={77}, publisher={Press}, location={%s}, date={2001}}\n'
+        page = PAGE.replace('\\begin{filecontents}', '\\AtEveryBibitem{\\clearfield{series}\\clearfield{number}\\clearlist{location}\\clearfield{month}}\n\\begin{filecontents}', 1)
+        entry = '@book{%s, author={Da Silva, Eva}, title={%s}, series={Classics}, number={77}, publisher={Press}, location={%s}, date={%s}}\n'
         with tempfile.TemporaryDirectory() as t:
-            for name, x in (('old', entry % ('hill', 'Old Walks', 'Leeds') + entry % ('gone', 'Idle Steps', 'Bath')), ('new', entry % ('hill', 'New Walks', 'York') + entry % ('fresh', 'The {D}irichlet Walk', 'Oslo'))):
+            for name, x in (('old', entry % ('hill', 'Old Walks', 'Leeds', '2001-03') + entry % ('gone', 'Idle Steps', 'Bath', '2001')), ('new', entry % ('hill', 'New Walks', 'York', '2004-05') + entry % ('fresh', 'The {D}irichlet Walk', 'Oslo', '2001'))):
                 (Path(t) / f'{name}.tex').write_text(page % ('numeric', '\n' + x, '\\nocite{*}'), encoding='utf-8')
             r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work', with_list=False)
             text = ''.join(g.text for q in pdf.read(Path(t) / 'work' / 'marked.pdf') for g in q.glyphs)
             listed = (Path(t) / 'work' / 'changes.md').read_text(encoding='utf-8')
         self.assertEqual((r.errors, r.faults), ([], []))
-        self.assertEqual([x for x in ('Classics', '77', 'Leeds', 'York', 'Bath', 'Oslo') if x in text], [])
-        self.assertIn('added "Da Silva, The Dirichlet Walk, 2001"', listed)
+        self.assertEqual([x for x in ('Classics', '77', 'Leeds', 'York', 'Bath', 'Oslo', 'Mar', 'May') if x in text], [])
+        self.assertRegex(listed, r'(?m)^- References: \[reference \d\]: added "Da Silva, The Dirichlet Walk, 2001"$')  # and no page, which is not known
 
     def test_the_halves_of_a_broken_word_of_the_references_are_not_named(self) -> None:
         # The old page breaks functionals, and the marked one has it in one piece.
@@ -182,7 +192,7 @@ class Fields(unittest.TestCase):
         def team(x: str) -> str:
             return f'{{{{hash=1}}{{%\n family={{{{The {{{x}}} Team}}}},\n familyi={{T\\bibinitperiod}}}}}}'
         written, _, steps = biblatex.both_names(team('ATLAS'), team('LHCb'), True)
-        self.assertEqual(steps, [('{The {ATLAS} Team}', '{The {LHCb} Team}')])
+        self.assertEqual(steps, [('The ATLAS Team', 'The LHCb Team')])
         self.assertIn('family={\\TCdel{{The {ATLAS} Team}} \\TCadd{{The {LHCb} Team}}}', written)
 
     def test_a_change_in_any_field_is_told(self) -> None:
@@ -205,6 +215,10 @@ class Fields(unittest.TestCase):
                             self.assertEqual((marks.full, body), ('', ''))
         closed, still = (biblatex.Item('beck', 'book', '', '      \\field{year}{2001}\n' + x) for x in ('', '      \\field{endyear}{}\n'))
         self.assertEqual(biblatex.changed(closed, still, True)[0].steps, [('2001', '2001-')])
+
+    def test_the_list_keeps_a_formula_in_a_title(self) -> None:
+        self.assertEqual([biblatex.as_read(x) for x in ('{D}irichlet and {PDE}s', 'On $W^{1,p}$ and $L^{10}$', r'Da\bibnamedelima Silva')],
+                         ['Dirichlet and PDEs', 'On $W^{1,p}$ and $L^{10}$', 'Da Silva'])
 
     def test_the_label_of_an_entry_has_no_braces(self) -> None:
         # One brace was left, and the list lost its formulas for it (review of 2026-12-31).

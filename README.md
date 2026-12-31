@@ -53,6 +53,7 @@ amentex HEAD~3:paper.tex paper.tex -o out
   left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move nothing in the
   text. A document that numbers its lines itself, as with `lineno`, gets no others, and the list gives the section there.
   `changes.md` gives the page in the new version, as for a letter to a referee, and the number of the section, if it has one.
+  An entry of the references that `biblatex` prints has its own number there, and no page.
   For a document in several files it gives the file and the line of the source too. An entry quotes only what was added and
   what was deleted: `...` stands for the text between two changes, `[formula (2)]` for the formula that a change is in, as
   `[reference 3]` for an entry of `biblatex`. What the text does not mark, or marks only as a whole, as a listing of code, is
@@ -147,7 +148,8 @@ Shown less well than one would like:
   it in a way of its own, as the year in `phys`. It does not have an "and others" that came or went, a date that became
   "circa" or uncertain, key words, nor what few styles print, as an annotation or an abstract: where such a change prints
   other words, a message names them, but no number and no word of one or two letters, as in "et al." In a citation with
-  several keys in braces of their own, as `\textcites{b}{c}`, a change behind the first one prints the keys as text.
+  several keys in braces of their own, as `\textcites{b}{c}`, a change behind the first one prints the keys as text. A document
+  that looks into a field with `\AtEveryBibitem`, or gives it another format there, meets the marks in it.
 
 Tried little or not at all:
 

@@ -159,10 +159,10 @@ class Quotes:
         said = self.text(kind, ' '.join(out))
         return said if re.search(r'[^\W\d_]', FORMULA.sub('', said)) else ''
 
-    def called(self, kind: str, raw: str) -> str:
-        """What stands for a formula, with its number when it has one."""
-        found = [n for k in re.findall(r'\\label\{([^}]*)\}', raw) if (n := self.number(kind, k)) != '?']
-        return f'[formula ({found[0]})]' if found else '[formula]'
+    def called(self, kind: str, raw: str, every: bool = False) -> str:
+        """What stands for a formula, with its number when it has one, and with every number when that is asked for."""
+        found = [f'({n})' for k in re.findall(r'\\label\{([^}]*)\}', raw) if (n := self.number(kind, k)) != '?']
+        return f'[formula {", ".join(found if every else found[:1])}]' if found else '[formula]'
 
     def formula(self, kind: str, raw: str) -> str:
         """A whole formula in an extract: one in a line as it is, a displayed one by its number, or by how it begins."""
@@ -270,6 +270,17 @@ TO_PAGE = (r'\def\TCtopage#1{\mbox{\ifdefined\pdfextension\pdfextension startlin
            r'\else\ifdefined\pdfstartlink\pdfstartlink attr{/Border[0 0 0]} goto page #1 {/XYZ null 99999 null}\relax p. #1\pdfendlink'
            r'\else\special{pdf:bann << /Type /Annot /Subtype /Link /Border [0 0 0] /Dest [@page#1 /XYZ null 99999 null] >>}p. #1\special{pdf:eann}\fi\fi}}')
 LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the list begins here
+
+
+def rows_of(formula: str) -> list[tuple[int, int]]:
+    """Where the rows of a displayed formula begin and end. Those of a matrix or a \\cases in it are not its own."""
+    out, depth, start = [], 0, 0
+    for m in re.finditer(r'\\(begin|end)(?![A-Za-z])|\\\\', formula):
+        depth += {'begin': 1, 'end': -1}.get(m[1], 0)
+        if m[1] is None and depth == 1:
+            out.append((start, m.start()))
+            start = m.end()
+    return [*out, (start, len(formula))]
 
 
 def code(s: str) -> str:
@@ -414,7 +425,9 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                 items.append(('', ''))  # two cells or lines, or a row that went and another one that came
             if e.kind == 'change':
                 a = single[bisect_right(places, e.at) - 1]
-                items.append(('formula', quotes.called('add', without_comments(new_text[a.start:a.end]))))
+                formula = new_text[a.start:a.end]
+                changed_rows = ''.join(formula[i:j] for i, j in rows_of(formula) if any(p.levels[0] and i <= p.at - a.start <= j for p in e.pieces))
+                items.append(('formula', quotes.called('add', without_comments(changed_rows), every=True)))
                 for k, step in enumerate(dict.fromkeys(e.steps)):
                     items += [DOTS] * (k > 0) + [(kind, f'\ue002${" ".join(without_comments(s).split())}$\ue003' if len(s) <= 40 else '[a part]') for kind, s in zip(('del', 'add'), step) if s]
             elif e.kind == 'cell' and (both := [(kind, q) for kind, s in (('del', e.gone), ('add', e.come)) if (q := quotes.text(kind, s))]):
@@ -438,6 +451,8 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
             if where.marked and (seen := next((rows[n] for e in group if (n := number_of[id(e)]) in rows), None)):
                 here = min(seen, key=lambda n: abs(n - int(where.marked)))  # a title is in the contents and in the head of a page too
                 where = where._replace(marked=str(here), row=seen[here])
+            if group[0].entry:  # biblatex prints all entries from one line of the source, which has only one page
+                where = where._replace(page='')
             out.append(Entry(where, items))
             order_of.append(at)
     for x in missing:

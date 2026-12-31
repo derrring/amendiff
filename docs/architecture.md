@@ -140,7 +140,8 @@ alone, a gone entry was taken for its neighbour from the same journal.
 
 **The bibliography of `biblatex`** has no text that could be compared: biber writes fields, and the style makes the text of them
 while TeX runs. So `biblatex.py` compares the fields of the two `.bbl` files, and puts the marks into them where the list is
-printed, by `\AtEveryBibitem`; the style sets them with the rest. Authors are paired by their names, so that a new one is marked
+printed, before the document does what it asks for with `\AtEveryBibitem`, so that a field that it clears stays away; the style
+sets them with the rest. Authors are paired by their names, so that a new one is marked
 alone. A change in any field is in the list, with a mark or without, but for those that biber counts for itself and a few that
 hardly a style prints (`INTERNAL`). What of these is printed is found on the pages, as any other word that nothing tells
 (`check.silent()`). The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it
