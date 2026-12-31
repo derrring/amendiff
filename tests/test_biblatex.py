@@ -13,8 +13,9 @@ from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
 
-from amentex import biblatex, pdf, pipeline
+from amentex import biblatex, pdf, pipeline, report
 from amentex.check import in_colour
+from amentex.engine import Edit, Piece
 from amentex.marks import ADDED, DELETED
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'biber'))
@@ -135,23 +136,31 @@ class Fields(unittest.TestCase):
         self.assertEqual(steps, [('{The {ATLAS} Team}', '{The {LHCb} Team}')])
         self.assertIn('family={\\TCdel{{The {ATLAS} Team}} \\TCadd{{The {LHCb} Team}}}', written)
 
-    def test_a_change_that_the_style_prints_in_its_own_words_is_told(self) -> None:
-        # When another entry had a mark, nothing told these (review of 2026-12-31).
-        def entry(kind: str, *fields: str) -> biblatex.Item:
-            return biblatex.Item('beck', kind, '', ''.join(f'      \\{x}\n' for x in ('field{title}{Walks}', *fields)))
-        german, russian = (f'list{{language}}{{1}}{{%\n        {{{x}}}%\n      }}' for x in ('german', 'russian'))
-        year, end, proceedings = 'field{year}{2001}', 'field{endyear}{}', 'field{booktitle}{Meeting}'
-        for old, new, steps, marked in (
-            (entry('book', german), entry('book', russian), [('german', 'russian')], ''),
-            (entry('book', year), entry('book', year, end), [('2001', '2001-')], '\\TCtwice{date}'),
-            (entry('book'), entry('book', 'field{pagination}{section}'), [('', 'section')], '\\TConce{pagination}'),
-            (entry('inbook', proceedings), entry('inbook'), [('Meeting', '')], '\\TCfield{booktitle}{\\TCdel'),
-            (entry('inbook', proceedings), entry('article'), [('Meeting', '')], ''),  # with it mla left the title out
-        ):
-            with self.subTest(steps):
-                marks, _ = biblatex.changed(old, new, True)
-                self.assertEqual(marks.steps, steps)
-                self.assertTrue(marks.full.startswith(marked) and bool(marks.full) == bool(marked), marks.full)
+    def test_a_change_in_any_field_is_told(self) -> None:
+        # When another entry had a mark, nothing told that of a language, a label or the like; and an editor who went when the
+        # entry got another type was told as biber writes the name (reviews of 2026-12-31).
+        def entry(kind: str, name: str, value: str | None) -> biblatex.Item:
+            how, field = name.split()
+            body = {'field': f'{{{value}}}', 'verb': f'\n      \\verb {value}\n      \\endverb', 'list': f'{{1}}{{%\n        {{{value}}}%\n      }}',
+                    'name': f'{{1}}{{}}{{%\n        {{{{hash=1}}{{%\n           family={{{value}}},\n           familyi={{X}}}}}}%\n      }}'}[how]
+            return biblatex.Item('beck', kind, '', '      \\field{title}{Walks}\n' + f'      \\{how}{{{field}}}{body}\n' * (value is not None))
+        for name, one, two in (('name editor', 'Beck', 'Moore'), ('list publisher', 'North', 'East'), ('list language', 'german', 'russian'), ('verb url', 'example.org/a_b%20c', 'example.org/d_e%20f'),
+                               ('field volume', '7', '8'), ('field label', 'Beck', 'Moore'), ('field usera', 'North', 'East'), ('field annotation', 'Old', 'New'),
+                               ('field pagination', 'page', 'section'), ('field year', '2001', '2002'), ('field endyear', '2001', '')):
+            for old, new in ((one, two), (None, two), (one, None)):
+                for kind in ('book', 'article'):
+                    with self.subTest(name, old=old, new=new, kind=kind):
+                        marks, body = biblatex.changed(entry('book', name, old), entry(kind, name, new), True)
+                        self.assertEqual(marks.steps, [tuple(f'\\url{{{x}}}' if x and 'url' in name else x or '' for x in (old, new))])
+                        if new is None and kind == 'article' and 'year' not in name:  # with a mark for it, mla left the title out
+                            self.assertEqual((marks.full, body), ('', ''))
+        closed, still = (biblatex.Item('beck', 'book', '', '      \\field{year}{2001}\n' + x) for x in ('', '      \\field{endyear}{}\n'))
+        self.assertEqual(biblatex.changed(closed, still, True)[0].steps, [('2001', '2001-')])
+
+    def test_the_label_of_an_entry_has_no_braces(self) -> None:
+        # One brace was left, and the list lost its formulas for it (review of 2026-12-31).
+        quotes = mock.Mock(known={'add': {'b:x': '{The {ATLAS} Team} 2012', 'b:y': "{\\'E}mile 2012"}})
+        self.assertEqual([report.referred(quotes, Edit('entry', [Piece(0, ('',))], 0, entry=x)) for x in 'xy'], [[('formula', '[reference The ATLAS Team 2012]')], [('formula', "[reference {\\'E}mile 2012]")]])
 
     def test_the_first_word_that_stays_keeps_its_capital(self) -> None:
         for marked, there in (('\\TCdel{The Simple} \\TCadd{A} Walk', '\\TCdel{\\empty The Simple} \\TCadd{\\NoCaseChange{A}} Walk'),

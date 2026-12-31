@@ -61,7 +61,7 @@ is tested without TeX.
 The work folder holds the two versions, each as one file, and what TeX writes. The other files of a document, such as
 pictures and classes, stay where they are. TeX runs in the folder of the main file, so that a path in the source means
 what it means when the author compiles it, and writes to the work folder only (`-output-directory`). TeX looks there first,
-so the name of each of our runs begins with `TC`: with a picture named `clean` a document read our own page. The results get their plain
+so the names of our runs begin with `TC`, but for the two that draw the pictures at the end: with a picture named `clean` a document read our own page. The results get their plain
 names when all is done. A run of the marked file is given three times the seconds that the new version took by itself, and 90 at
 least.
 
@@ -140,14 +140,14 @@ alone, a gone entry was taken for its neighbour from the same journal.
 **The bibliography of `biblatex`** has no text that could be compared: biber writes fields, and the style makes the text of them
 while TeX runs. So `biblatex.py` compares the fields of the two `.bbl` files, and puts the marks into them where the list is
 printed, by `\AtEveryBibitem`; the style sets them with the rest. Authors are paired by their names, so that a new one is marked
-alone. A field that biber counts for itself is left out (`INTERNAL`), and a change in any other one is in the list, with a mark or
-without. The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it needs under other
-keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted citation cites it, whatever its
-command, so no label is written out. The new entries are not touched, and keep their numbers. A date or an edition is computed
-by the style, which prints it twice, first with the old entry. A mark that does not compile costs its entry only, since the log
-says which one was printed last, and when nothing helps the file of the new version is taken. Eight styles were looked at on the
-pages, and about 80 of the example entries that come with `biblatex` were compared in each, with some 50 of them changed, new or
-gone at random: all marks compiled (2026-12-30).
+alone. A change in any field is in the list, with a mark or without, but for those that biber counts for itself and a few that
+hardly a style prints (`INTERNAL`). The marked document gets a `.bbl` file of its own, that of the new version with the old
+entries that it needs under other keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted
+citation cites it, whatever its command, so no label is written out. The new entries are not touched, and keep their numbers. A
+date or an edition is computed by the style, which prints it twice, first with the old entry. A mark that does not compile costs
+its entry only, since the log says which one was printed last, and when nothing helps the file of the new version is taken.
+Eight styles were looked at on the pages, and about 80 of the example entries that come with `biblatex` were compared in each,
+with some 50 of them changed, new or gone at random: all marks compiled (2026-12-30).
 
 **A picture** that both versions read under one name is compared by what its file holds, without the dates and the programs that it
 names (`pdf.picture()`), so that one that was drawn again from the same data is the same.

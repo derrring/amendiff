@@ -24,9 +24,9 @@ from .reader import COMMENT, begin_document, end_document, group_end, without_co
 LIST = re.compile(r'(?s)(\\datalist\[entry\]\{([^{}]*)\}\n)(.*?)(?=[ \t]*\\enddatalist)')
 ENTRY = re.compile(r'(?s)[ \t]*\\entry\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\n(.*?)\\endentry\n')
 FIELD = re.compile(r'(?m)^[ \t]*\\(field|verb|list|name)\{([^{}]*)\}(?=\{|\n)')
-# What biber counts or writes for itself, and what no style prints but `reading`. A change in any other field is told.
-INTERNAL = re.compile(r'(?:sort|label|extra|langid|crossref|xref|execute).*|.*(?:hash|hashraw|raw|source|era|julian|uncertain|unspecified|approximate|unknown)|related|abstract|annotation|file|gender|options')
-WORDS = re.compile(r'(?:main|book|journal|issue|event)?(?:sub)?title(?:addon)?|series|volumes?|number|issue|pages|chapter|part|note|addendum|howpublished|venue|version|eid|pagetotal')
+# What biber counts or writes for itself, and what few styles print. A change in any other field is told.
+INTERNAL = re.compile(r'(?:sort|extra|langid|crossref|xref|execute).*|label.+|.*(?:hash|hashraw|raw|source|dateera|julian|uncertain|unspecified|approximate|unknown)|related|abstract|file|gender|options')
+WORDS = re.compile(r'(?:main|book|journal|issue|event)?(?:sub)?title(?:addon)?|series|volumes?|number|issue|pages|chapter|part|note|annotation|addendum|howpublished|venue|version|eid|pagetotal')
 DATE = re.compile(r'(url|orig|event|)(end)?(year|yeardivision|month|day|hour|minute|second|timezone)')
 PART = re.compile(r'(\w+)=(\{|\w+)')  # of a name
 LABEL = re.compile(r'\\field\{(labelalpha|extra\w+)\}\{([^{}]*)\}')
@@ -253,14 +253,13 @@ def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
 
     for name in dict.fromkeys([*second, *first]):
         a, b = first.get(name, NONE), second.get(name, NONE)
-        how = b.how or a.how
+        how, marks = b.how or a.how, (full, simple, body)
         if (a.how, a.value) == (b.how, b.value):  # the end of an open date is there, and empty
             continue
         if date := DATE.fullmatch(name):
             dates.add(date[1])
-        elif name in ('language', 'origlanguage') or not b.how and x.kind != y.kind:
-            # The style has words of its own for a language, and one for another type of entry may do without a field that is there.
-            steps.append((', '.join(groups(a.value)) if how == 'list' else a.value, ', '.join(groups(b.value))))
+        elif name in ('language', 'origlanguage'):  # the style has words of its own for it
+            steps.append((', '.join(groups(a.value)), ', '.join(groups(b.value))))
         elif how in ('name', 'list'):
             text, more, found = (both_names if how == 'name' else both_lists)(a.value, b.value, deletions)
             count = len(groups(b.value)) + more
@@ -276,6 +275,8 @@ def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
             steps.append((a.value, b.value) if how == 'field' else (f'\\url{{{a.value}}}' * bool(a.value), f'\\url{{{b.value}}}' * bool(b.value)))
             if b.value:
                 again(name, f'\\printfield{{{name}}}', how == 'field' and bool(a.value))
+        if not b.how and x.kind != y.kind:  # for another type of entry the style may do without a field that is there
+            full, simple, body = marks
     for which in sorted(dates):
         a_date, b_date = ('-'.join(z[n].value and z[n].value.zfill(2) for end in ('', 'end') for part in ('year', 'yeardivision', 'month', 'day') if (n := f'{which}{end}{part}') in z) for z in (first, second))
         steps.append((a_date, b_date))

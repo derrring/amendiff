@@ -471,7 +471,8 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
 def referred(quotes: Quotes, e: Edit) -> list[Item]:
     """What came, went or changed in the references of biblatex: the number of the entry, and each change."""
     key = e.entry.removeprefix('TCold:')
-    label = quotes.known['add' if key == e.entry else 'del'].get(f'b:{key}', key).strip('{}')
+    label = quotes.known['add' if key == e.entry else 'del'].get(f'b:{key}', key)
+    label = label if '\\' in label else re.sub('[{}]', '', label)
     out = [('formula', f'[reference {label}]')]
     for k, step in enumerate(e.steps):
         out += [DOTS] * (k > 0) + [(kind, q) for kind, s in zip(('del', 'add'), step) if s and (q := quotes.text(kind, s))]
