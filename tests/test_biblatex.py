@@ -129,13 +129,14 @@ class Pages(unittest.TestCase):
 
     def test_a_capital_in_braces_stays_in_an_entry_that_came_or_went(self) -> None:
         # Such a style prints titles in lower case. In a mark the braces did not count, and a deleted "PDE" was "pde" with no message.
-        entry = '@article{%s, author={Hill, Max}, title={The {D}irichlet Problem and {PDE}s of {Euler}}, journaltitle={Annals}, date={2001}}\n'
+        entry = '@article{%s, author={Hill, Max}, title={%s}, journaltitle={Annals}, date={2001}}\n'
+        titles = 'The {D}irichlet Problem and {PDE}s of {Euler}', '{B}ayesian {MCMC} at Large'  # the second was "BAyesian"
         with tempfile.TemporaryDirectory() as t:
             for name in ('old', 'new'):
-                (Path(t) / f'{name}.tex').write_text(PAGE % ('apa', '\n' + entry % name, '\\nocite{*}'), encoding='utf-8')
+                (Path(t) / f'{name}.tex').write_text(PAGE % ('apa', '\n' + ''.join(entry % (f'{name}{k}', x) for k, x in enumerate(titles)), '\\nocite{*}'), encoding='utf-8')
             r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work', with_list=False)
             text = ''.join(g.text for q in pdf.read(Path(t) / 'work' / 'marked.pdf') for g in q.glyphs)
-        self.assertEqual((r.errors, r.faults, text.count('DirichletproblemandPDEsofEuler')), ([], [], 2))
+        self.assertEqual((r.errors, r.faults, text.count('DirichletproblemandPDEsofEuler'), text.count('BayesianMCMCatlarge')), ([], [], 2, 2))
 
     def test_what_the_document_clears_is_not_printed(self) -> None:
         # The marks came after the \clearfield of the document, and brought the series and the number back (met in a manuscript).
@@ -194,6 +195,13 @@ class Fields(unittest.TestCase):
         written, _, steps = biblatex.both_names(team('ATLAS'), team('LHCb'), True)
         self.assertEqual(steps, [('The ATLAS Team', 'The LHCb Team')])
         self.assertIn('family={\\TCdel{{The {ATLAS} Team}} \\TCadd{{The {LHCb} Team}}}', written)
+
+    def test_an_organisation_that_gets_its_braces_is_marked(self) -> None:
+        # The style prints "W. H. Organization" for the first and the whole name for the second.
+        one, two = '{{hash=1}{family={Organization}, given={World Health}}}', '{{hash=2}{family={{World Health Organization}}}}'
+        written, _, steps = biblatex.both_names(one, two, True)
+        self.assertEqual(steps, [('World Health Organization', ''), ('', 'World Health Organization')])
+        self.assertIn('\\TCadd{{World Health Organization}}', written)
 
     def test_a_change_in_any_field_is_told(self) -> None:
         # When another entry had a mark, nothing told that of a language, a label or the like; and an editor who went when the

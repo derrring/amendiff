@@ -273,11 +273,12 @@ LIST_HEAD = '\\noindent{\\large\\bfseries Changes}'  # in the marked file, the l
 
 
 def rows_of(formula: str) -> list[tuple[int, int]]:
-    """Where the rows of a displayed formula begin and end. Those of a matrix or a \\cases in it are not its own."""
+    """Where the rows of a displayed formula begin and end that has several labels: with one label it is one row. The rows of
+    a matrix, a \\cases or a \\substack in it are not its own."""
     out, depth, start = [], 0, 0
-    for m in re.finditer(r'\\(begin|end)(?![A-Za-z])|\\\\', formula):
-        depth += {'begin': 1, 'end': -1}.get(m[1], 0)
-        if m[1] is None and depth == 1:
+    for m in re.finditer(r'%.*|\\(?:begin|end)(?![A-Za-z])|\\.|[{}]', formula) if formula.count('\\label') > 1 else ():
+        depth += {'\\begin': 1, '{': 1, '\\end': -1, '}': -1}.get(m[0], 0)
+        if m[0] == '\\\\' and depth == 1:
             out.append((start, m.start()))
             start = m.end()
     return [*out, (start, len(formula))]

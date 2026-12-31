@@ -60,6 +60,19 @@ def survives(old: str, new: str) -> bool:
 
 
 class Laws(unittest.TestCase):
+    def test_a_change_in_a_formula_is_told_with_the_number_of_its_row(self) -> None:
+        for text, rows in (  # each row that has the change has a @
+            (r'\begin{align} a \label{1} \\ @b \label{2} \\[2pt] c \label{3} \end{align}', ['2']),
+            (r'\begin{align} @a \label{1} \\ b \label{2} \\ @c \label{3} \end{align}', ['1', '3']),
+            (r'\begin{align} \label{1} \sum_{\substack{i \\ j}} \begin{cases} 1 \\ 2 \end{cases} @a \\ b \label{2} \end{align}', ['1']),
+            ('\\begin{align} a \\label{1} \\\\ b % was \\\\ here, 5\\%\n @c \\label{2} \\end{align}', ['2']),
+            (r'\begin{multline} \label{1} a \\ @b \end{multline}', ['1']),
+            (r'\begin{equation} \label{1} \sum_{\substack{i \\ j}} @a \end{equation}', ['1']),
+            (r'\begin{align} a \notag \\ b \label{1} \\ @c \nonumber \end{align}', ['1']),
+        ):
+            with self.subTest(text):
+                self.assertEqual(re.findall(r'\\label\{(\d)\}', ''.join(row for i, j in report.rows_of(text) if '@' in (row := text[i:j]))), rows)
+
     def test_with_every_mark_out_the_file_is_the_new_source(self) -> None:
         for seed in SEEDS:
             old, new = versions(seed)

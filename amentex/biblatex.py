@@ -19,7 +19,14 @@ from typing import NamedTuple
 
 from . import engine
 from .engine import Edit, Piece
-from .reader import COMMENT, begin_document, end_document, group_end, without_comments
+from .reader import (
+    COMMENT,
+    begin_document,
+    end_document,
+    group_end,
+    past,
+    without_comments,
+)
 
 LIST = re.compile(r'(?s)(\\datalist\[entry\]\{([^{}]*)\}\n)(.*?)(?=[ \t]*\\enddatalist)')
 ENTRY = re.compile(r'(?s)[ \t]*\\entry\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\n(.*?)\\endentry\n')
@@ -50,7 +57,7 @@ MARKS = r'''\makeatletter
 \def\TC@format#1#2{\csedef{TC@type@#1}{\thefield{entrytype}}\iffieldformatundef[\csuse{TC@type@#1}]{#1}{\csdef{TC@type@#1}{*}\iffieldformatundef{#1}{\DeclareFieldFormat{#1}{##1}}{}}{}%
 \savefieldformat[\csuse{TC@type@#1}]{#1}\edef\TC@now{\noexpand\DeclareFieldFormat[\csuse{TC@type@#1}]{#1}}\TC@now{{\restorefieldformat[\csuse{TC@type@#1}]{#1}#2}}}
 \def\TC@inbox#1{\hbox{#1\xdef\TC@spacing{\the\spacefactor}}\spacefactor\TC@spacing\relax}
-\protected\def\TCtwice#1#2#3{\TC@format{#1}{\TCdel{\TC@inbox{\entrydata*{#2}{\csuse{TC@hook}#3}}} \TCadd{\TC@inbox{\printtext[#1]{##1}}}}}
+\protected\def\TCtwice#1#2#3{\TC@format{#1}{\TCdel{\TC@inbox{\entrydata*{#2}{\TC@hold\csuse{TC@hook}\TC@counts#3}}} \TCadd{\TC@inbox{\printtext[#1]{##1}}}}}
 \def\TC@label#1{\iffieldformatundef{#1}{}{\savefieldformat{#1}\DeclareFieldFormat{#1}{{\ifcsname TCsign@\thefield{entrykey}\endcsname\color{tc\csname TCsign@\thefield{entrykey}\endcsname}\fi\restorefieldformat{#1}\printtext[#1]{##1}}}}}
 \protected\def\TConce#1{\TC@format{#1}{\color{tcadd}\let\color\TC@nocolor\printtext[#1]{##1}}}
 \protected\def\TCbothname{\TC@both\savename\restorename\c@maxnames}
@@ -126,10 +133,15 @@ def in_words(old: str, new: str, deletions: bool) -> tuple[str, Steps]:
 
 
 def in_mark(text: str) -> str:
-    """The words of a mark for such a style: braces that keep a capital do so only outside of a command."""
+    """The words of a mark for such a style: braces that keep a capital do so only outside of a command. Of the first word the
+    whole is kept, since the style makes the first letter that it finds behind them a capital."""
     out, at = '', 0
     while '$' not in text and (start := text.find('{', at)) >= 0 and (end := group_end(text, start)) > 0:
-        out += text[at:start] + '\\NoCaseChange' * (not re.search(r'\\(?:[A-Za-z]+|.)$', text[:start])) + text[start:end]
+        if start == 0:
+            end = past(r'\w*', text, end)
+            out = f'\\NoCaseChange{{{text[:end]}}}'
+        else:
+            out += text[at:start] + '\\NoCaseChange' * (not re.search(r'\\(?:[A-Za-z]+|.)$', text[:start])) + text[start:end]
         at = end
     return out + text[at:]
 
@@ -175,7 +187,7 @@ def names(value: str) -> list[Name]:
 
 
 def full_name(name: Name) -> str:
-    return as_read(' '.join(name[x] for x in ('given', 'prefix', 'family', 'suffix') if x in name))
+    return ' '.join(name[x] for x in ('given', 'prefix', 'family', 'suffix') if x in name)
 
 
 def as_read(text: str) -> str:
@@ -211,7 +223,7 @@ def both_names(old: str, new: str, deletions: bool) -> tuple[str, int, Steps]:
             elif marked := ' '.join([f'\\TCdel{{{s}}}' for s in [a.get(x)] if s and deletions] + [f'\\TCadd{{{s}}}' for s in [b.get(x)] if s]):
                 name[x] = marked
         out.append(name)
-        steps.append((full_name(a), full_name(b)))
+        steps.append((as_read(full_name(a)), as_read(full_name(b))))
 
     for how, i, j, p, q in SequenceMatcher(None, [full_name(x) for x in first], [full_name(x) for x in second], autojunk=False).get_opcodes():
         if how == 'equal':
