@@ -14,7 +14,7 @@ entries: four of the 71 papers of the evaluation load `biblatex`, and none of th
 its references, one gave `biblatex` up), and a manuscript of our own had two new entries only. It is released when it has been
 used on real revisions in which entries came, went and changed, and when somebody else has read what the last repair changed.
 
-**CTAN**, with what it asks for and no more. The manual and the archive can be prepared meanwhile.
+**CTAN**, with what it asks for and no more. The manual and the archive are in `ctan/`, with the number 0.3.0 in them.
 
 What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
 the old form.
@@ -28,11 +28,11 @@ Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/hel
 |---|---|
 | a free licence, stated in the README | met: MIT |
 | as few modules beyond the language's own as possible | met: the standard library only |
-| `--help` and `--version` that do something reasonable, and a man page | the options are there, the man page is to write |
-| one archive with every file in a directory named after the package, and no file that can be generated from another | to do at a release |
-| documentation beyond the README as a PDF, with its source | to write: a short manual in LaTeX, with the example that is in `examples/` |
-| the script itself, with `#!/usr/bin/env` in its first line and no step such as `setup.py`, which finds its own files from `texmf-dist/scripts/amentex/` behind a link in `bin/` | to do: a script `amentex` |
-| auxiliary files with the name of the package as a prefix | open: modules with the prefix as `scripts/pythontex/` has them, or a wheel beside the script as in `scripts/minted/` |
+| `--help` and `--version` that do something reasonable, and a man page | met: `ctan/amentex.1` |
+| one archive with every file in a directory named after the package, and no file that can be generated from another | `ctan/make.py` makes it |
+| documentation beyond the README as a PDF, with its source | met: `ctan/amentex-doc.tex`, with the example that is in `examples/` |
+| the script itself, with `#!/usr/bin/env` in its first line and no step such as `setup.py`, which finds its own files from `texmf-dist/scripts/amentex/` behind a link in `bin/` | met on macOS: `ctan/amentex.py`. TeX Live on Windows starts it in another way, which was not tried |
+| auxiliary files with the name of the package as a prefix | met: the modules are in a wheel beside the script, as in `scripts/minted/` |
 
 TeX Live brings no Python, so on Windows amentex needs one that the user installed. TeX Live 2026 has no package named
 `amentex`; CTAN's own catalogue was not asked.

@@ -1,5 +1,8 @@
 \documentclass{article}
 \usepackage{amsmath,amsthm}
+\usepackage{booktabs}
+\usepackage{algorithm,algpseudocode}
+\usepackage{tikz}
 \newtheorem{theorem}{Theorem}
 \title{A note on counting squares}
 \author{A. Nobody}
@@ -9,22 +12,67 @@
 
 \section{The sum}
 
-We count the squares of all sizes in a square grid of side $n$. There are $k^2$ positions for a square of side $n-k+1$, so that the
-number of all squares is
+We count the squares of all sizes in a square grid of side $n$, as in Figure~\ref{grid}. There are $k^2$ positions
+for a square of side $n-k+1$, so that the number of all squares is
 \begin{equation}\label{sum}
   S(n) = \sum_{k=1}^{n} k^2 = 1 + 4 + \dots + n^2 .
 \end{equation}
 
 \begin{theorem}\label{main}
-For every $n \ge 0$ the number in \eqref{sum} is $n(n+1)(2n+1)/6$.
+For every $n \geq 0$ the number in \eqref{sum} is $n(n+1)(2n+1)/6$.
 \end{theorem}
 
 \begin{proof}
 Both sides vanish for $n = 0$. If the formula holds for $n - 1$, then adding $n^2$ gives
-\[
+\begin{equation*}
   \frac{(n-1)n(2n-1)}{6} + n^2 = \frac{n(n+1)(2n+1)}{6} . \qedhere
-\]
+\end{equation*}
 \end{proof}
 
-A chessboard has 204 squares by Theorem~\ref{main}.
+\section{Small cases}
+
+Table~\ref{values} has the first values, which Algorithm~\ref{count} finds without the theorem. A chessboard has
+204 squares by Theorem~\ref{main}. The sum is treated in~\cite{concrete}.
+
+\begin{figure}[b]
+\centering
+\begin{tikzpicture}[scale=.45]
+  \fill[orange!40] (1,0) rectangle (3,2);
+  \draw (0,0) grid (3,3);
+\end{tikzpicture}
+\caption{One of the squares in a grid of side 3.}
+\label{grid}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{The number of squares and of rectangles.}
+\label{values}
+\smallskip
+\begin{tabular}{ccc}
+\toprule
+$n$ & squares & rectangles \\
+\midrule
+2 & 5 & 9 \\
+3 & 14 & 36 \\
+4 & 30 & 100 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{algorithm}[h]
+\caption{Count the squares}
+\label{count}
+\begin{algorithmic}[1]
+\State $s \gets 0$
+\For{$k = 1, \dots, n$}
+  \State $s \gets s + k^2$
+\EndFor
+\State \Return $s$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{thebibliography}{9}
+\bibitem{concrete} R. L. Graham, D. E. Knuth, and O. Patashnik. \emph{Concrete Mathematics}. Second edition, Addison-Wesley, 1994.
+\end{thebibliography}
 \end{document}

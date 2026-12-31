@@ -1,0 +1,210 @@
+% The manual of amentex. Run pdflatex on it twice, with amentex-example.pdf beside it, which this command makes:
+%   amentex amentex-example-old.tex amentex-example-new.tex -o out     (then out/marked.pdf)
+\documentclass[a4paper]{ltxdoc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\DisableLigatures[-]{encoding=T1, family=tt*}  % the two hyphens of an option
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hologo}
+\usepackage[colorlinks, allcolors=blue!50!black]{hyperref}
+\usepackage{cleveref}
+\newcommand*{\amentexversion}{0.3.0}
+\newcommand*{\amentexdate}{2026-12-31}
+
+% The options stand in the margin, as the macros of a package do.
+\NewDocElement[macrolike=false, idxtype=option, idxgroup=options, printtype=]{Option}{option}
+\newcommand*{\opt}[1]{\texttt{#1}}
+\newcommand*{\file}[1]{\texttt{#1}}
+\newcommand*{\pkg}[1]{\textsf{#1}}
+\newcommand*{\amentex}{\pkg{amentex}}
+\DisableCrossrefs
+
+\title{The \amentex{} program\thanks{This is version \amentexversion, \url{https://github.com/derrring/amentex}.}\\[1ex]
+  \large Two versions of a \LaTeX{} document, and the changes marked in a PDF}
+\author{Jeremy Wang}
+\date{\amentexdate}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+\amentex{} compares two versions of a \LaTeX{} document. It writes a PDF of the new version in which added and deleted text is
+marked, with a list of the changes at its end. The marked document compiles, and its equations, theorems and references keep the
+numbers of the new version. A mark that would break one of the two is made simpler or taken out, and the change is in the list.
+\end{abstract}
+
+\section{A first run}
+
+The command
+\begin{verbatim}
+    amentex old.tex new.tex -o out
+\end{verbatim}
+writes three files into the folder \file{out}:
+\begin{description}
+\item[\file{marked.pdf}] the new version with the changes marked, and the list of them at its end;
+\item[\file{marked.tex}] the \LaTeX{} source of that PDF;
+\item[\file{changes.md}] the same list as text, with the pages of the new version, as a letter to a referee needs them.
+\end{description}
+\Cref{fig:example} shows what comes from the example beside this manual, which is in the files
+\file{amentex-example-old.tex} and \file{amentex-example-new.tex}. Your own files are not changed.
+
+The file \file{marked.tex} reads others that are written beside it: \file{pictures-old.pdf} and \file{pictures-new.pdf} when a
+picture changed, and \file{marked.bbl} with \pkg{biblatex}.
+
+A version can also be a file of a revision in git. It is written as the revision, a colon, and the path of the file from the
+current folder:
+\begin{verbatim}
+    amentex HEAD~3:paper.tex paper.tex -o out
+\end{verbatim}
+Pictures and other files that the document reads are taken from the same revision, and have to be tracked there.
+
+\begin{figure}[!t]
+\setlength{\fboxsep}{0pt}
+\makebox[\textwidth][r]{%  the two columns go into the wide margin at the left
+  \fbox{\includegraphics[height=11cm, page=1, trim=112 110 112 115, clip]{amentex-example}}\hspace{2mm}%
+  \begin{minipage}[b][\dimexpr11cm+2\fboxrule][s]{75mm}
+    \fbox{\includegraphics[width=\dimexpr\linewidth-2\fboxrule, page=2, trim=112 408 112 115, clip]{amentex-example}}
+    \vfill
+    \fbox{\includegraphics[width=\dimexpr\linewidth-2\fboxrule, page=3, trim=112 390 112 115, clip]{amentex-example}}
+  \end{minipage}}
+\caption{A marked document, made smaller. At the left is its first page, at the right the second one, and the list of changes with the two
+  versions of the picture.}
+\label{fig:example}
+\end{figure}
+
+\section{What it needs}
+
+\amentex{} is written in Python and needs version 3.12 or later, which \TeX{} Live does not bring. It needs no further Python
+packages. The new version has to compile without errors by itself. An old one with
+errors is compared all the same, and when it gives no PDF, a message says that the pages were not compared.
+
+It runs pdf\LaTeX, \hologo{XeLaTeX} or \hologo{LuaLaTeX}. It takes the one that a line \verb|% !TEX program = ...| names, or
+that wrote the \file{.log} file beside the document, or that the packages of the document need. Documents that go through
+\file{dvips} are not supported.
+
+A \file{.bbl} file beside a version is used, and without one \hologo{BibTeX} or \file{biber} is run. The \file{.aux} file and the
+others that your last run left there are used as well, and save runs of \TeX.
+
+\section{Options}
+
+\begingroup
+\setlength{\parindent}{0pt}\setlength{\parskip}{\medskipamount}
+\DescribeOption{-o}\DescribeOption{--output}
+The folder to write to, which is made when it is not there. Without this option it is the current one.
+
+\DescribeOption{--only-new}
+Marks what is new and leaves out what was deleted.
+
+\DescribeOption{--no-list}
+Ends the PDF with the last page of the document, without the list and without the old pictures. The list is in \file{changes.md}
+only. With \opt{--only-new} the PDF is the new version with its additions marked, and nothing else.
+
+\DescribeOption{--source-changes}
+Ends the PDF with the changes that the text does not mark as well, as lines of \LaTeX{} source with \texttt{-} and \texttt{+}.
+Without this option they are in \file{changes.md} only. It cannot be given together with \opt{--no-list}.
+
+\DescribeOption{--colors}
+The two colours of the marks in hexadecimal, separated by a comma. The first is for what is new and the second for what was
+deleted. The usual ones are \texttt{2660A4,B03A48}.
+
+\DescribeOption{--shade}
+Puts displayed formulas that changed on a pale background.
+
+\DescribeOption{--engine}
+The \TeX{} to run: \opt{pdflatex}, \opt{xelatex} or \opt{lualatex}.
+
+\DescribeOption{--bbl}
+The \file{.bbl} file of the new version, when it is not beside the document, as with a folder for the build.
+
+\DescribeOption{--help}
+Prints the options.
+
+\DescribeOption{--version}
+Prints the version.
+
+\endgroup
+\bigskip\noindent
+The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when \amentex{} could not work on what it
+was given.
+
+\section{How changes are shown}
+
+\subsection{In the text}
+
+\begin{description}
+\item[Text] What was added has a wavy line under it, and what was deleted is struck out. A word that both versions have is not
+  marked.
+\item[Formulas] Only the part that changed is marked. A displayed formula that was deleted is crossed by one line, and one that was
+  added has a bar at its left.
+\item[Tables and algorithms] They are marked cell by cell and line by line. Where the new table has no place for what is gone, as
+  after a column was deleted, the old one stands below it.
+\item[Pictures] A picture that changed has a bar in the margin. The old and the new one stand side by side at the end of the PDF.
+  Nothing is marked inside a picture, since it has colours of its own.
+\item[References] The entries of the bibliography are marked as text is. With \pkg{biblatex} they are marked author by author and
+  field by field.
+\item[Numbers] Deleted text keeps the numbers that it had. A deleted reference to an equation prints the number of the old version.
+\end{description}
+What \TeX{} does not read is no change: a comment, text behind \verb|\iffalse|, and what stands behind \verb|\end{document}|.
+
+\subsection{In the list}
+
+Each change has the page and the line on which it stands. For this the lines of every page are numbered in the margin. These numbers
+move nothing in the text, and a page has none where something else stands in the margin. A document that numbers its lines itself, as
+with \pkg{lineno}, keeps its own.
+
+An entry quotes only what was added and what was deleted. Three dots stand for the text between two changes, and
+\texttt{[formula (2)]} for the formula that a change is in. In the PDF a click on the page number leads to the change.
+
+What the text does not mark is in \file{changes.md} under \emph{Other changes, shown as LaTeX source}. This is so for the lines of
+the preamble, for code, and for a mark that did not compile.
+
+\subsection{To check by eye}
+
+When the PDF is written, \amentex{} reads the pages back and compares their words with those of the two versions. It says
+\begin{itemize}
+\item which words differ although nothing marks them, as after a change of a macro,
+\item which words are missing because of a mark,
+\item which references are not defined, and
+\item on which pages text runs off the paper.
+\end{itemize}
+It reports these and does not repair them. Look at them before you send the PDF to somebody.
+
+\section{How it works}
+
+Both versions are compiled first. Then the two sources are compared, and the marks are put into the new one. The result is compiled,
+and its numbers are compared with those of the new version. When it does not compile, or a number differs, the mark at fault is
+replaced by a simpler one, and by none in the end. So the marks can be fewer than one would like, but the document around them is
+always the new version as you wrote it.
+
+\section{Known limits}
+
+\begin{itemize}
+\item Text that moved is deleted in one place and added in another.
+\item A change in the preamble has no mark, except in the title, the authors and the date. The words that print differently because
+  of it are reported.
+\item A file that the document reads as data, or a package of your own, is not compared. A message names those that changed.
+\item A listing that changed is coloured as a whole. In an environment for code that \amentex{} does not know, the marks are printed
+  as if they were code. It knows those of \pkg{listings}, \pkg{minted}, \pkg{fancyvrb}, \pkg{alltt}, \pkg{tcolorbox} and
+  \pkg{showexpl}.
+\item A table whose rows a macro makes has no marks inside.
+\item With \pkg{biblatex}, the entries are not marked when each chapter has a bibliography of its own, or with the option
+  \opt{defernumbers}. A message names those that changed.
+\item In a document that is set from right to left, the line numbers are not where they should be.
+\end{itemize}
+The page of the project has the full list, and the place to report an error.
+
+\section{Safety}
+
+\TeX{} runs in the folder of the document and writes to a temporary one. It may call three programs only: \file{repstopdf} for
+pictures in \file{.eps}, \file{latexminted} for the package \pkg{minted}, and \file{kpsewhich}. A document that is written to do harm
+can still write files with Lua code or through \file{repstopdf}, as it can when you compile it yourself.
+
+\section{Licence}
+
+\amentex{} is under the MIT licence. It shares no code with \pkg{latexdiff}, which gave the idea.
+
+\end{document}

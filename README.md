@@ -6,7 +6,7 @@ amentex compares two versions of a LaTeX document and writes a PDF of the new on
 marked document compiles, its equations, theorems and references keep the numbers of the new version, and a list of the
 changes stands at its end.
 
-![A marked page: added text in blue with a wavy line, deleted text in red and struck out, and the numbers of the lines in the margin](examples/marked.png)
+![Two marked pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, a formula, a table and an algorithm marked where they changed, and a picture that changed in its old and its new form](examples/marked.png)
 
 This is version 0.2. It does much and has been used by few: read [Known limits](#known-limits) before you
 send a marked PDF to somebody.
@@ -179,6 +179,7 @@ with latexdiff.
   checked.
 - `tests/`: `python3 -m unittest discover -s tests`. They make papers up, and need `mutool` to read the PDFs back, and biber
   for the references of `biblatex`.
+- `ctan/`: the manual, the man page and the script for CTAN. `python3 ctan/make.py FOLDER` makes the archive.
 - `bench/`: the evaluation on arXiv papers, whose sources are not here since they belong to their authors.
   [`docs/evaluation.md`](docs/evaluation.md) has its rules and results.
 
