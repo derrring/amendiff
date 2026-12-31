@@ -471,7 +471,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
 def referred(quotes: Quotes, e: Edit) -> list[Item]:
     """What came, went or changed in the references of biblatex: the number of the entry, and each change."""
     key = e.entry.removeprefix('TCold:')
-    label = quotes.known['add' if key == e.entry else 'del'].get(f'b:{key}', key)
+    label = quotes.known['add' if key == e.entry else 'del'].get(f'b:{key}', f'{{{key}}}')[1:-1]
     label = label if '\\' in label else re.sub('[{}]', '', label)
     out = [('formula', f'[reference {label}]')]
     for k, step in enumerate(e.steps):
@@ -555,7 +555,9 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
     written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
     first, second = (references(s if here else b) for s, b, here in zip((old, new), bbl, written))
     out = []
-    if any(bbl) and not written[1] and first != second and not in_list:
+    if in_list:
+        bbl = []  # the marks and the list tell what changed there, and what they leave out is to be found on the pages
+    elif any(bbl) and not written[1] and first != second:
         kinds = (('new', [k for k in second if k not in first]), ('gone', [k for k in first if k not in second]), ('changed', [k for k in second if first.get(k, second[k]) != second[k]]))
         out.append('the references are not marked: ' + '; '.join(f'{len(keys)} {kind} ({", ".join(keys[:8])}{" ..." if len(keys) > 8 else ""})' for kind, keys in kinds if keys))
     if not (d / f'{BEFORE}.pdf').exists():

@@ -25,8 +25,8 @@ LIST = re.compile(r'(?s)(\\datalist\[entry\]\{([^{}]*)\}\n)(.*?)(?=[ \t]*\\endda
 ENTRY = re.compile(r'(?s)[ \t]*\\entry\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}\n(.*?)\\endentry\n')
 FIELD = re.compile(r'(?m)^[ \t]*\\(field|verb|list|name)\{([^{}]*)\}(?=\{|\n)')
 # What biber counts or writes for itself, and what few styles print. A change in any other field is told.
-INTERNAL = re.compile(r'(?:sort|extra|langid|crossref|xref|execute).*|label.+|.*(?:hash|hashraw|raw|source|dateera|julian|uncertain|unspecified|approximate|unknown)|related|abstract|file|gender|options')
-WORDS = re.compile(r'(?:main|book|journal|issue|event)?(?:sub)?title(?:addon)?|series|volumes?|number|issue|pages|chapter|part|note|annotation|addendum|howpublished|venue|version|eid|pagetotal')
+INTERNAL = re.compile(r'(?:sort|extra|langid|crossref|xref|execute).*|label.+|.*(?:hash|hashraw|raw|source|dateera|julian|uncertain|unspecified|approximate|unknown)|related|abstract|annotation|file|gender|options')
+WORDS = re.compile(r'(?:main|book|journal|issue|event)?(?:sub)?title(?:addon)?|series|volumes?|number|issue|pages|chapter|part|note|addendum|howpublished|venue|version|eid|pagetotal')
 DATE = re.compile(r'(url|orig|event|)(end)?(year|yeardivision|month|day|hour|minute|second|timezone)')
 PART = re.compile(r'(\w+)=(\{|\w+)')  # of a name
 LABEL = re.compile(r'\\field\{(labelalpha|extra\w+)\}\{([^{}]*)\}')
@@ -41,7 +41,7 @@ MARKS = r'''\makeatletter
 \def\TC@numcheck{\let\TCdel\@gobble\let\TCdelbox\@gobble\let\TCadd\@firstofone\let\TCaddbox\@firstofone}
 \def\TC@colorfootnote#1#2{\ifx\current@color\TC@went\TC@footnote{#1}{\color{tcdel}#2}\else\ifx\current@color\TC@came\TC@footnote{#1}{\color{tcadd}#2}\else\TC@footnote{#1}{#2}\fi\fi}
 \AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\AtEveryBibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
-\protected\def\TCfield#1#2{\def\TC@value{#2}\restorefield{#1}{\TC@value}}
+\protected\long\def\TCfield#1#2{\def\TC@value{#2}\restorefield{#1}{\TC@value}}
 \protected\def\TCwhole#1{\color{tc#1}\let\color\TC@nocolor\TC@names{#1}}
 \def\TC@names#1{\letcs\TC@name{TC#1}\@for\TC@x:=family,given,prefix,suffix\do{\edef\TC@now{\noexpand\TC@inname{\TC@x}}\TC@now}}
 \def\TC@inname#1{\csletcs{TC@name@#1}{mkbibname#1}\csdef{mkbibname#1}##1{\TC@name{\csuse{TC@name@#1}{##1}}}}
@@ -113,6 +113,8 @@ def in_words(old: str, new: str, deletions: bool) -> tuple[str, Steps]:
     around = [' '.join(f'{x}{k}' for k in range(n)) for x in ('before', 'behind')]
     one, two = (f'\\documentclass{{article}}\n\\begin{{document}}\n{around[0]} {x} {around[1]}\n\\end{{document}}\n' for x in (old, new))
     marks, _, _ = engine.compare(one, two, deletions=deletions)
+    if any(word in f'{e.gone} {e.come}' for e in marks for word in ('before0', 'behind0')):
+        return new, [(old, new)]  # as when a list of items came: it is told whole, and has no mark
     text = engine.render(two, marks)
     steps: Steps = []
     for e in marks:

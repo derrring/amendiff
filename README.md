@@ -142,12 +142,13 @@ Shown less well than one would like:
 - The old and the new text of a slide that was rewritten can be more than the slide holds. A message names the pages.
 - A change in the paragraph at which a page breaks can be listed under the page before.
 - With `\DocumentMetadata{tagging=on}` a marked passage that holds a formula or a citation has its colour and no line.
-- In the references of `biblatex` a changed DOI or address shows only its new form, and the "and" before an author who went has no
-  mark. In the list only are a changed language, an address, a date, an edition or the like that is gone, and any field that went
-  when the entry got another type. The list tells a change also when the style does not print that field, or prints it in a way of
-  its own, as the year in `phys`. It does not tell an "and others" that came or went, a date that became "circa" or got another
-  era, nor a changed abstract or file, which few styles print. In a citation with several keys in braces of their own, as `\textcites{b}{c}`, a change behind the first one prints
-  the keys as text.
+- In the references of `biblatex` a changed DOI or address shows only its new form, and the "and" before an author who went
+  has no mark. In the list only are a changed language, an address, a date, an edition or the like that is gone, and any field
+  that went when the entry got another type. The list tells a change also when the style does not print that field, or prints
+  it in a way of its own, as the year in `phys`. It does not have an "and others" that came or went, a date that became
+  "circa" or uncertain, key words, nor what few styles print, as an annotation or an abstract: where such a change prints
+  other words, a message names them. In a citation with several keys in braces of their own, as `\textcites{b}{c}`, a change
+  behind the first one prints the keys as text.
 
 Tried little or not at all:
 

@@ -141,13 +141,14 @@ alone, a gone entry was taken for its neighbour from the same journal.
 while TeX runs. So `biblatex.py` compares the fields of the two `.bbl` files, and puts the marks into them where the list is
 printed, by `\AtEveryBibitem`; the style sets them with the rest. Authors are paired by their names, so that a new one is marked
 alone. A change in any field is in the list, with a mark or without, but for those that biber counts for itself and a few that
-hardly a style prints (`INTERNAL`). The marked document gets a `.bbl` file of its own, that of the new version with the old
-entries that it needs under other keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted
-citation cites it, whatever its command, so no label is written out. The new entries are not touched, and keep their numbers. A
-date or an edition is computed by the style, which prints it twice, first with the old entry. A mark that does not compile costs
-its entry only, since the log says which one was printed last, and when nothing helps the file of the new version is taken.
-Eight styles were looked at on the pages, and about 80 of the example entries that come with `biblatex` were compared in each,
-with some 50 of them changed, new or gone at random: all marks compiled (2026-12-30).
+hardly a style prints (`INTERNAL`). What of these is printed is found on the pages, as any other word that nothing tells
+(`check.silent()`). The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it
+needs under other keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted citation cites
+it, whatever its command, so no label is written out. The new entries are not touched, and keep their numbers. A date or an
+edition is computed by the style, which prints it twice, first with the old entry. A mark that does not compile costs its entry
+only, since the log says which one was printed last, and when nothing helps the file of the new version is taken. Eight styles
+were looked at on the pages, and about 80 of the example entries that come with `biblatex` were compared in each, with some 50
+of them changed, new or gone at random: all marks compiled (2026-12-30).
 
 **A picture** that both versions read under one name is compared by what its file holds, without the dates and the programs that it
 names (`pdf.picture()`), so that one that was drawn again from the same data is the same.

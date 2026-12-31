@@ -69,7 +69,8 @@ class Pages(unittest.TestCase):
         ):
             with self.subTest(style), tempfile.TemporaryDirectory() as t:
                 r, *printed = compared(Path(t), style)
-                self.assertEqual((r.errors, r.faults, r.pages), ([], [], []))
+                # A citation that stays has no mark when its entry got another author: a message names what it prints now, or no longer.
+                self.assertEqual((r.errors, [x.rsplit(': ')[-1] for x in r.faults], r.pages), ([], {'alphabetic': ['BMN (2)'], 'apa': ['Moore']}.get(style, []), []))
                 self.assertEqual([e.level for e in r.marks if e.entry], [0] * 4)
                 for text, wanted in zip(printed, (gone, come, stays)):
                     for x in wanted:
@@ -101,6 +102,17 @@ class Pages(unittest.TestCase):
             r, _, _, stays = compared(Path(t), 'numeric')
         self.assertEqual(r.errors, [])
         self.assertIn('ASharpBoundforLongWalks', stays)
+
+    def test_what_is_printed_and_not_compared_is_in_a_message(self) -> None:
+        # The words of the .bbl file counted as told when any entry had a mark, so nothing said that an annotation changed. A note
+        # of two paragraphs did not compile, and five of them took the marks from all entries (reviews of 2026-12-31).
+        entry = '@book{%s, author={Beck, Anna}, title={%s Walks}, date={2001}, note={%s years.\\par Then rain.}, annotation={It was %s.}}\n'
+        with tempfile.TemporaryDirectory() as t:
+            for name, words in (('old', ('Simple', 'Two', 'quiet')), ('new', ('Sharp', 'Six', 'loud'))):
+                (Path(t) / f'{name}.tex').write_text(PAGE % ('reading', '\n' + ''.join(entry % (key, *words) for key in 'abcdef'), '\\nocite{*}'), encoding='utf-8')
+            r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
+        self.assertEqual((r.errors, [e.level for e in r.marks]), ([], [0] * 6))
+        self.assertEqual([x.rsplit(': ')[-1] for x in r.faults], ['quiet (6)', 'loud (6)'])
 
     def test_lists_for_each_chapter_are_not_marked_and_a_message_says_so(self) -> None:
         page = PAGE.replace('%s\n\n\\printbibliography', '\\begin{refsection}\n%s\n\\printbibliography\\end{refsection}\n\\begin{refsection}\nMore in \\cite{young}.\n\\printbibliography\\end{refsection}')
@@ -145,7 +157,7 @@ class Fields(unittest.TestCase):
                     'name': f'{{1}}{{}}{{%\n        {{{{hash=1}}{{%\n           family={{{value}}},\n           familyi={{X}}}}}}%\n      }}'}[how]
             return biblatex.Item('beck', kind, '', '      \\field{title}{Walks}\n' + f'      \\{how}{{{field}}}{body}\n' * (value is not None))
         for name, one, two in (('name editor', 'Beck', 'Moore'), ('list publisher', 'North', 'East'), ('list language', 'german', 'russian'), ('verb url', 'example.org/a_b%20c', 'example.org/d_e%20f'),
-                               ('field volume', '7', '8'), ('field label', 'Beck', 'Moore'), ('field usera', 'North', 'East'), ('field annotation', 'Old', 'New'),
+                               ('field volume', '7', '8'), ('field label', 'Beck', 'Moore'), ('field usera', 'North', 'East'), ('field note', 'Old words.', 'Old \\begin{quote}words\\end{quote}'),
                                ('field pagination', 'page', 'section'), ('field year', '2001', '2002'), ('field endyear', '2001', '')):
             for old, new in ((one, two), (None, two), (one, None)):
                 for kind in ('book', 'article'):
@@ -159,8 +171,9 @@ class Fields(unittest.TestCase):
 
     def test_the_label_of_an_entry_has_no_braces(self) -> None:
         # One brace was left, and the list lost its formulas for it (review of 2026-12-31).
-        quotes = mock.Mock(known={'add': {'b:x': '{The {ATLAS} Team} 2012', 'b:y': "{\\'E}mile 2012"}})
-        self.assertEqual([report.referred(quotes, Edit('entry', [Piece(0, ('',))], 0, entry=x)) for x in 'xy'], [[('formula', '[reference The ATLAS Team 2012]')], [('formula', "[reference {\\'E}mile 2012]")]])
+        quotes = mock.Mock(known={'add': {'b:x': '{{The {ATLAS} Team} 2012}', 'b:y': "{{\\'E}mile 2012}"}})
+        self.assertEqual([report.referred(quotes, Edit('entry', [Piece(0, ('',))], 0, entry=x)) for x in 'xyz'],
+                         [[('formula', f'[reference {x}]')] for x in ('The ATLAS Team 2012', "{\\'E}mile 2012", 'z')])
 
     def test_the_first_word_that_stays_keeps_its_capital(self) -> None:
         for marked, there in (('\\TCdel{The Simple} \\TCadd{A} Walk', '\\TCdel{\\empty The Simple} \\TCadd{\\NoCaseChange{A}} Walk'),
