@@ -47,7 +47,8 @@ writes three files into the folder \file{out}:
 \begin{description}
 \item[\file{marked.pdf}] the new version with the changes marked, and the list of them at its end;
 \item[\file{marked.tex}] the \LaTeX{} source of that PDF;
-\item[\file{changes.md}] the same list as text, with the pages of the new version, as a letter to a referee needs them.
+\item[\file{changes.md}] the same list as text, with the pages of the new version, as a letter to a referee needs them. An entry of the
+  references that \pkg{biblatex} prints has its number there, and no page.
 \end{description}
 \Cref{fig:example} shows what comes from the example beside this manual, which is in the files
 \file{amentex-example-old.tex} and \file{amentex-example-new.tex}. Your own files are not changed.
@@ -62,17 +63,12 @@ current folder:
 \end{verbatim}
 Pictures and other files that the document reads are taken from the same revision, and have to be tracked there.
 
-\begin{figure}[!t]
+\begin{figure}[!tp]
 \setlength{\fboxsep}{0pt}
-\makebox[\textwidth][r]{%  the two columns go into the wide margin at the left
-  \fbox{\includegraphics[height=11cm, page=1, trim=112 110 112 115, clip]{amentex-example}}\hspace{2mm}%
-  \begin{minipage}[b][\dimexpr11cm+2\fboxrule][s]{75mm}
-    \fbox{\includegraphics[width=\dimexpr\linewidth-2\fboxrule, page=2, trim=112 408 112 115, clip]{amentex-example}}
-    \vfill
-    \fbox{\includegraphics[width=\dimexpr\linewidth-2\fboxrule, page=3, trim=112 390 112 115, clip]{amentex-example}}
-  \end{minipage}}
-\caption{A marked document, made smaller. At the left is its first page, at the right the second one, and the list of changes with the two
-  versions of the picture.}
+\newcommand{\shown}[1]{\fbox{\includegraphics[width=66mm, page=#1]{amentex-example}}}
+\noindent\makebox[\textwidth][r]{\shown{1}\hspace{2mm}\shown{2}}\par\vspace{2mm}  % they go into the wide margin at the left
+\noindent\makebox[\textwidth][r]{\shown{3}\hspace{2mm}\shown{4}}
+\caption{A marked document, made smaller. Its last page has the list of changes, with the two versions of the picture.}
 \label{fig:example}
 \end{figure}
 

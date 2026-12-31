@@ -6,7 +6,7 @@ amentex compares two versions of a LaTeX document and writes a PDF of the new on
 marked document compiles, its equations, theorems and references keep the numbers of the new version, and a list of the
 changes stands at its end.
 
-![Two marked pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, a formula, a table and an algorithm marked where they changed, and a picture that changed in its old and its new form](examples/marked.png)
+![A marked document of three pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, formulas, an algorithm, a table and the references marked where they changed, and a picture that changed in its old and its new form](examples/marked.png)
 
 This is version 0.2. It does much and has been used by few: read [Known limits](#known-limits) before you
 send a marked PDF to somebody.

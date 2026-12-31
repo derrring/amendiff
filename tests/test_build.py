@@ -88,11 +88,11 @@ class Build(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work')
             listed = (r.tex.d / 'changes.md').read_text(encoding='utf-8')
-            self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 2, []))  # the line with the columns of the table, old and new
-            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'sum': '1', 'main': '1', 'grid': '1', 'values': '1', 'count': '1'})
-            self.assertIn('[formula (1)]: added "$= 1 + 4 + \\dots + n^2$"', listed)
-            self.assertIn('deleted "The bound (2) suggests', listed)  # the number that the deleted formula had
-            for x in ('"31" changed to "30"', '[formula]: "$k$" changed to "$k^2$"', 'Figure 1 changed, both are shown at the end', '"1989" changed to "1994"'):
+            self.assertEqual((r.errors, r.unmarked, r.faults + r.pages), ([], 4, []))  # the beginnings of a theorem and of its proof, and the line with the columns of the table, old and new
+            self.assertEqual(labels(r.tex.d / 'marked.aux'), {'law': '1', 'data': '2', 'jump': '1', 'speed': '3', 'lax': '4', 'solution': '2', 'fan': '5', 'plane': '1', 'scheme': '6', 'flux': '7', 'run': '1', 'errors': '1'})
+            self.assertIn('deleted "[formula (4)]"', listed)  # the number that the deleted formula had
+            self.assertIn('[formula (7)]: added "$\\max', listed)  # the second row of an align, which begins with (6)
+            for x in ('[formula (3)]: "$-$" changed to "$+$"', '"0.0014" changed to "0.0041"', 'Figure 1 changed, both are shown at the end', 'deleted "R. Courant', '"1999" changed to "2009"'):
                 self.assertIn(x, listed)
 
     def test_every_engine_gives_the_same_marks(self) -> None:
@@ -112,7 +112,7 @@ class Build(unittest.TestCase):
         examples = Path(__file__).resolve().parents[1] / 'examples'
         for name in filter(shutil.which, ENGINES):
             with self.subTest(name), tempfile.TemporaryDirectory() as t:
-                r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work', engine=name)
+                r = pipeline.mark(examples / 'old.tex', examples / 'new.tex', Path(t) / 'work', engine=name, with_list=False)  # at its end stand pictures, which pdf.read() leaves out
                 read = ''.join(g.text for page in pdf.read(r.tex.d / 'marked.pdf') for g in page.glyphs)
                 other = subprocess.run(['mutool', 'draw', '-q', '-F', 'txt', str(r.tex.d / 'marked.pdf')], capture_output=True, text=True, check=True, encoding='utf-8').stdout
                 for x, y in pdf.LIGATURES.items():

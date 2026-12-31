@@ -1,78 +1,151 @@
 \documentclass{article}
+\usepackage[margin=3cm]{geometry}
 \usepackage{amsmath,amsthm}
 \usepackage{booktabs}
 \usepackage{algorithm,algpseudocode}
 \usepackage{tikz}
 \newtheorem{theorem}{Theorem}
-\title{A note on counting squares}
+\newcommand{\dt}{\Delta t}
+\newcommand{\dx}{\Delta x}
+\title{The Riemann problem for Burgers' equation and Godunov's method}
 \author{A. Nobody}
 \date{}
 \begin{document}
 \maketitle
 
-\section{The sum}
+\begin{abstract}
+We solve the Riemann problem for Burgers' equation, select the entropy solution, and compute it with Godunov's method.
+The error is of first order at a shock, and larger in a rarefaction.
+\end{abstract}
 
-We count the squares of all sizes in a square grid of side $n$, as in Figure~\ref{grid}. There are $k^2$ positions
-for a square of side $n-k+1$, so that the number of all squares is
-\begin{equation}\label{sum}
-  S(n) = \sum_{k=1}^{n} k^2 = 1 + 4 + \dots + n^2 .
+\section{The Riemann problem}
+
+Burgers' equation~\cite{burgers} is the simplest nonlinear conservation law,
+\begin{equation}\label{law}
+  \partial_t u + \partial_x f(u) = 0 , \qquad f(u) = \tfrac12 u^2 .
 \end{equation}
+In the Riemann problem the data have one jump:
+\begin{equation}\label{data}
+  u(x,0) = \begin{cases} u_L & \text{for } x < 0 , \\ u_R & \text{for } x > 0 . \end{cases}
+\end{equation}
+Both are unchanged when $x$ and $t$ are multiplied by the same positive number. So we look for a solution that depends on
+$x/t$ only.
 
-\begin{theorem}\label{main}
-For every $n \geq 0$ the number in \eqref{sum} is $n(n+1)(2n+1)/6$.
+\begin{theorem}[Rankine--Hugoniot]\label{jump}
+A jump from $u_L$ to $u_R$ on the line $x = \sigma t$ is a weak solution of \eqref{law} and \eqref{data} if and only if
+\begin{equation}\label{speed}
+  \sigma = \frac{f(u_R) - f(u_L)}{u_R - u_L} = \frac{u_L + u_R}{2} .
+\end{equation}
 \end{theorem}
 
 \begin{proof}
-Both sides vanish for $n = 0$. If the formula holds for $n - 1$, then adding $n^2$ gives
-\begin{equation*}
-  \frac{(n-1)n(2n-1)}{6} + n^2 = \frac{n(n+1)(2n+1)}{6} . \qedhere
-\end{equation*}
+Integrate \eqref{law} over a small rectangle that the line crosses. What the jump gains in the time $\dt$ is
+$\sigma \dt (u_L - u_R)$, and what flows in is $\dt (f(u_L) - f(u_R))$.
 \end{proof}
 
-\section{Small cases}
+\section{The entropy condition}
 
-Table~\ref{values} has the first values, which Algorithm~\ref{count} finds without the theorem. A chessboard has
-204 squares by Theorem~\ref{main}. The sum is treated in~\cite{concrete}.
+Weak solutions are not unique. For $u_L < u_R$ the jump of Theorem~\ref{jump} is one, but the characteristics leave it on
+both sides. Lax~\cite{lax} admits a jump only if they run into it,
+\begin{equation}\label{lax}
+  f'(u_L) > \sigma > f'(u_R) .
+\end{equation}
 
-\begin{figure}[b]
+\begin{theorem}\label{solution}
+For $u_L > u_R$ the entropy solution is the shock with the speed \eqref{speed}. For $u_L < u_R$ it is the rarefaction
+\begin{equation}\label{fan}
+  u(x,t) = \begin{cases}
+    u_L & \text{for } x \leq u_L t , \\
+    x/t & \text{for } u_L t < x < u_R t , \\
+    u_R & \text{for } x \geq u_R t .
+  \end{cases}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+For the shock, \eqref{lax} says that $u_L > (u_L + u_R)/2 > u_R$. The function in \eqref{fan} is continuous for $t > 0$,
+and between its two edges it satisfies \eqref{law}, since $-x/t^2 + (x/t)(1/t) = 0$.
+\end{proof}
+
+\begin{figure}[t]
 \centering
-\begin{tikzpicture}[scale=.45]
-  \fill[orange!40] (1,0) rectangle (3,2);
-  \draw (0,0) grid (3,3);
+\begin{tikzpicture}
+  \begin{scope}
+    \clip (-2.6,0) rectangle (3.2,2.4);
+    \foreach \x in {-2.4,-2,...,-.4} \draw[gray] (\x,0) -- (\x,2.4);
+    \foreach \x in {.4,.8,...,3.2} \draw[gray] (\x,0) -- (\x+2.4,2.4);
+    \foreach \s in {.2,.4,.6,.8} \draw[orange] (0,0) -- (2.4*\s,2.4);
+  \end{scope}
+  \draw[thick] (0,0) -- (0,2.4) (0,0) -- (2.4,2.4);
+  \draw[->] (-2.7,0) -- (3.4,0) node[right] {$x$};
+  \draw[->] (-2.7,0) -- (-2.7,2.6) node[above] {$t$};
+  \node[below] at (-1.4,0) {$u = 0$};
+  \node[below] at (1.8,0) {$u = 1$};
 \end{tikzpicture}
-\caption{One of the squares in a grid of side 3.}
-\label{grid}
+\caption{The characteristics for $u_L = 0$ and $u_R = 1$. The rarefaction \eqref{fan} fills the wedge between them.}
+\label{plane}
 \end{figure}
+
+Figure~\ref{plane} shows the second case.
+
+\section{Godunov's method}
+
+Let $U_j^n$ be the mean value of $u$ in the cell $j$ at the time $t^n$. A conservative scheme has the form
+\begin{align}
+  U_j^{n+1} &= U_j^n - \frac{\dt}{\dx} \bigl( F_{j+1/2}^n - F_{j-1/2}^n \bigr) , \label{scheme} \\
+  F_{j+1/2}^n &= \max \bigl\{ f(\max(U_j^n, 0)), \, f(\min(U_{j+1}^n, 0)) \bigr\} . \label{flux}
+\end{align}
+The flux \eqref{flux} is the one of Godunov~\cite{godunov}: the value of $f$ at $x = 0$ in the solution of
+Theorem~\ref{solution}. Algorithm~\ref{run} uses it.
+\begin{itemize}
+\item The scheme is conservative. If its solutions converge, then to a weak solution~\cite{laxwendroff}.
+\item It is monotone for $\dt \max_j |U_j^n| \leq \dx$, and so the limit is the entropy solution~\cite{crandallmajda}.
+\item It is of first order. More on this is in the book of Toro~\cite{toro}.
+\end{itemize}
+
+\begin{algorithm}[h]
+\caption{Godunov's method up to the time $T$}
+\label{run}
+\begin{algorithmic}[1]
+\Require the mean values $U_j$ at the time 0
+\State $t \gets 0$
+\While{$t < T$}
+  \State $\dt \gets \min(0.9 \, \dx / \max_j |U_j|, \, T - t)$
+  \State compute $F_{j+1/2}$ for all $j$ by \eqref{flux}
+  \State $U_j \gets U_j - (\dt / \dx) (F_{j+1/2} - F_{j-1/2})$ for all $j$
+  \State $t \gets t + \dt$
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\section{A test}
+
+Table~\ref{errors} has the error in $L^1$ at $t = 1$ for a shock and for a rarefaction. At the shock it is
+about halved with $\dx$. In the rarefaction it falls more slowly, by a factor between 1.6 and 1.8.
 
 \begin{table}[h]
 \centering
-\caption{The number of squares and of rectangles.}
-\label{values}
+\caption{The error in $L^1$ at $t = 1$. The shock has $u_L = 1$ and $u_R = 0$, the rarefaction $u_L = 0$ and $u_R = 1$.}
+\label{errors}
 \smallskip
 \begin{tabular}{ccc}
 \toprule
-$n$ & squares & rectangles \\
+$\dx$ & shock & rarefaction \\
 \midrule
-2 & 5 & 9 \\
-3 & 14 & 36 \\
-4 & 30 & 100 \\
+1/20 & 0.0172 & 0.0383 \\
+1/40 & 0.0090 & 0.0235 \\
+1/80 & 0.0041 & 0.0140 \\
+1/160 & 0.0022 & 0.0081 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{algorithm}[h]
-\caption{Count the squares}
-\label{count}
-\begin{algorithmic}[1]
-\State $s \gets 0$
-\For{$k = 1, \dots, n$}
-  \State $s \gets s + k^2$
-\EndFor
-\State \Return $s$
-\end{algorithmic}
-\end{algorithm}
-
 \begin{thebibliography}{9}
-\bibitem{concrete} R. L. Graham, D. E. Knuth, and O. Patashnik. \emph{Concrete Mathematics}. Second edition, Addison-Wesley, 1994.
+\bibitem{burgers} J. M. Burgers. A mathematical model illustrating the theory of turbulence. \emph{Advances in Applied Mechanics} 1 (1948), 171--199.
+\bibitem{crandallmajda} M. G. Crandall and A. Majda. Monotone difference approximations for scalar conservation laws. \emph{Mathematics of Computation} 34 (1980), 1--21.
+\bibitem{godunov} S. K. Godunov. A difference method for numerical calculation of discontinuous solutions of the equations of hydrodynamics. \emph{Matematicheskii Sbornik} 47 (1959), 271--306. In Russian.
+\bibitem{lax} P. D. Lax. Hyperbolic systems of conservation laws II. \emph{Communications on Pure and Applied Mathematics} 10 (1957), 537--566.
+\bibitem{laxwendroff} P. D. Lax and B. Wendroff. Systems of conservation laws. \emph{Communications on Pure and Applied Mathematics} 13 (1960), 217--237.
+\bibitem{toro} E. F. Toro. \emph{Riemann Solvers and Numerical Methods for Fluid Dynamics}. Third edition, Springer, 2009.
 \end{thebibliography}
 \end{document}

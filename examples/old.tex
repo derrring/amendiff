@@ -1,80 +1,130 @@
 \documentclass{article}
+\usepackage[margin=3cm]{geometry}
 \usepackage{amsmath,amsthm}
 \usepackage{booktabs}
 \usepackage{algorithm,algpseudocode}
 \usepackage{tikz}
 \newtheorem{theorem}{Theorem}
-\title{A note on counting squares}
+\newcommand{\dt}{\Delta t}
+\newcommand{\dx}{\Delta x}
+\title{The Riemann problem for Burgers' equation}
 \author{A. Nobody}
 \date{}
 \begin{document}
 \maketitle
 
-\section{The sum}
+\begin{abstract}
+We solve the Riemann problem for Burgers' equation and compute the solution with the upwind scheme.
+The error is of first order.
+\end{abstract}
 
-We count the squares in a square of side $n$, as in Figure~\ref{grid}. There are $k^2$ positions for a square of
-side $n-k+1$, so that the number of all squares is
-\begin{equation}\label{sum}
-  S(n) = \sum_{k=1}^{n} k^2 .
-\end{equation}
-Comparing the sum with an integral gives the rough bound
-\begin{equation}\label{rough}
-  \int_0^{n} x^2 \, dx \leq S(n) .
-\end{equation}
+\section{The Riemann problem}
 
-\begin{theorem}\label{main}
-For every $n \geq 1$ the number in \eqref{sum} is $n(n+1)(2n+1)/6$.
+Burgers' equation~\cite{burgers} is the simplest nonlinear conservation law,
+\begin{equation}\label{law}
+  \partial_t u + u \, \partial_x u = 0 .
+\end{equation}
+In the Riemann problem the data have one jump:
+\begin{equation}\label{data}
+  u(x,0) = \begin{cases} u_L & \text{for } x < 0 , \\ u_R & \text{for } x > 0 . \end{cases}
+\end{equation}
+We look for a solution that depends on $x/t$ only. Its jumps are a model of the shock waves in a gas~\cite{courant}.
+
+\begin{theorem}[Rankine--Hugoniot]\label{jump}
+A jump from $u_L$ to $u_R$ on the line $x = \sigma t$ is a weak solution of \eqref{law} and \eqref{data} if and only if, with $f(u) = u^2/2$,
+\begin{equation}\label{speed}
+  \sigma = \frac{f(u_R) - f(u_L)}{u_R - u_L} = \frac{u_L - u_R}{2} .
+\end{equation}
 \end{theorem}
 
 \begin{proof}
-The bound \eqref{rough} suggests a polynomial of degree three. It is determined by four values, and the values at
-$n = 0, 1, 2, 3$ are $0$, $1$, $5$ and $14$.
+Integrate \eqref{law} over a small rectangle that the line crosses. What the jump gains in the time $\dt$ is
+$\sigma \dt (u_L - u_R)$, and what flows in is $\dt (f(u_L) - f(u_R))$.
 \end{proof}
 
-\section{Small cases}
+\section{The two cases}
 
-Table~\ref{values} has the first values, which Algorithm~\ref{count} finds without the theorem. A board of chess has
-204 squares. The sum is treated in~\cite{concrete}.
+For $u_L > u_R$ the characteristics run into the jump. For $u_L < u_R$ they leave it on both sides. We take the jump of
+Theorem~\ref{jump} as the solution in both cases. For $u_L = 0$ and $u_R = 1$ this is
+\begin{equation}\label{expansion}
+  u(x,t) = \begin{cases} 0 & \text{for } x < t/2 , \\ 1 & \text{for } x > t/2 . \end{cases}
+\end{equation}
 
-\begin{figure}[b]
+\begin{figure}[t]
 \centering
-\begin{tikzpicture}[scale=.45]
-  \fill[orange!40] (0,0) rectangle (1,1);
-  \draw (0,0) grid (3,3);
+\begin{tikzpicture}
+  \begin{scope}
+    \clip (-2.6,0) rectangle (3.2,2.4);
+    \foreach \x in {-2.4,-2,...,-.4} \draw[gray] (\x,0) -- (\x,2.4);
+    \foreach \x in {.4,.8,...,3.2} \draw[gray] (\x,0) -- (\x+2.4,2.4);
+    \foreach \t in {.4,.8,...,2} \draw[orange] (\t/2,\t) -- (\t/2,2.4) (\t/2,\t) -- (2.4-\t/2,2.4);
+  \end{scope}
+  \draw[very thick] (0,0) -- (1.2,2.4);
+  \draw[->] (-2.7,0) -- (3.4,0) node[right] {$x$};
+  \draw[->] (-2.7,0) -- (-2.7,2.6) node[above] {$t$};
+  \node[below] at (-1.4,0) {$u = 0$};
+  \node[below] at (1.8,0) {$u = 1$};
 \end{tikzpicture}
-\caption{One of the squares in a square of side 3.}
-\label{grid}
+\caption{The characteristics for $u_L = 0$ and $u_R = 1$. The jump \eqref{expansion} divides the wedge between them.}
+\label{plane}
 \end{figure}
+
+Figure~\ref{plane} shows the second case.
+
+\section{The upwind scheme}
+
+Let $U_j^n$ be the mean value of $u$ in the cell $j$ at the time $t^n$. A conservative scheme has the form
+\begin{align}
+  U_j^{n+1} &= U_j^n - \frac{\dt}{\dx} \bigl( F_{j+1/2}^n - F_{j-1/2}^n \bigr) , \label{scheme} \\
+  F_{j+1/2}^n &= f(U_j^n) . \label{flux}
+\end{align}
+The flux \eqref{flux} takes the value from the left, where the wind comes from. Algorithm~\ref{run} uses it.
+\begin{itemize}
+\item The scheme is conservative. If its solutions converge, then to a weak solution~\cite{laxwendroff}.
+\item It is stable for $\dt \max_j |U_j^n| \leq \dx$.
+\item It needs $u \geq 0$, since otherwise the wind comes from the right.
+\item It is of first order. More on this is in the book of Toro~\cite{toro}.
+\end{itemize}
+
+\begin{algorithm}[h]
+\caption{The upwind scheme up to the time $T$}
+\label{run}
+\begin{algorithmic}[1]
+\Require the mean values $U_j$ at the time 0
+\State $t \gets 0$
+\While{$t < T$}
+  \State $\dt \gets 0.9 \, \dx / \max_j |U_j|$
+  \State $U_j \gets U_j - (\dt / \dx) (f(U_j) - f(U_{j-1}))$ for all $j$
+  \State $t \gets t + \dt$
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\section{A test}
+
+Table~\ref{errors} has the error in $L^1$ at $t = 1$ for a shock. It is about
+halved with $\dx$.
 
 \begin{table}[h]
 \centering
-\caption{The number of squares.}
-\label{values}
+\caption{The error in $L^1$ at $t = 1$. The shock has $u_L = 1$ and $u_R = 0$.}
+\label{errors}
 \smallskip
 \begin{tabular}{cc}
 \toprule
-$n$ & squares \\
+$\dx$ & shock \\
 \midrule
-2 & 5 \\
-3 & 14 \\
-4 & 31 \\
+1/20 & 0.0172 \\
+1/40 & 0.0090 \\
+1/80 & 0.0014 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{algorithm}[h]
-\caption{Count the squares}
-\label{count}
-\begin{algorithmic}[1]
-\State $s \gets 0$
-\For{$k = 1, \dots, n$}
-  \State $s \gets s + k$
-\EndFor
-\State \Return $s$
-\end{algorithmic}
-\end{algorithm}
-
 \begin{thebibliography}{9}
-\bibitem{concrete} R. L. Graham, D. E. Knuth, and O. Patashnik. \emph{Concrete Mathematics}. Addison-Wesley, 1989.
+\bibitem{burgers} J. M. Burgers. A mathematical model illustrating the theory of turbulence. \emph{Advances in Applied Mechanics} 1 (1948), 171--199.
+\bibitem{courant} R. Courant and K. O. Friedrichs. \emph{Supersonic Flow and Shock Waves}. Interscience, 1948.
+\bibitem{laxwendroff} P. D. Lax and B. Wendroff. Systems of conservation laws. \emph{Communications on Pure and Applied Mathematics} 13 (1960), 217--237.
+\bibitem{toro} E. F. Toro. \emph{Riemann Solvers and Numerical Methods for Fluid Dynamics}. Second edition, Springer, 1999.
 \end{thebibliography}
 \end{document}
