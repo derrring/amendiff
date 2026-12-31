@@ -237,7 +237,8 @@ class Marks(NamedTuple):
 def whole(x: Item, sign: str) -> Marks:
     """An entry that came or went."""
     fields = x.fields()
-    marked = ''.join(as_field(name, in_words(*((v.value, '') if sign == 'del' else ('', v.value)), True)[0]) for name, v in fields.items() if v.how == 'field' and WORDS.fullmatch(name))
+    marked = ''.join(as_field(name, text) for name, v in fields.items() if v.how == 'field' and WORDS.fullmatch(name)
+                     and (text := in_words(*((v.value, '') if sign == 'del' else ('', v.value)), True)[0]))  # with no text, \TCgone colours it as it is
     said = ', '.join(filter(None, [authors(fields), *(fields[n].value for n in ('title', 'year') if n in fields)]))
     simple = '\\TCgone' if sign == 'del' else '\\TCwhole{add}'
     return Marks(simple + marked, simple, [(said, '') if sign == 'del' else ('', said)])

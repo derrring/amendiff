@@ -9,14 +9,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, cast
 from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
 
-from amentex import biblatex, pdf, pipeline, report
+from amentex import biblatex, check, pdf, pipeline, report
 from amentex.check import in_colour
 from amentex.engine import Edit, Piece
 from amentex.marks import ADDED, DELETED
+from amentex.tex import BEFORE as BEFORE_JOB
+from amentex.tex import CLEAN
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'biber'))
 OLD = r'''
@@ -113,6 +116,26 @@ class Pages(unittest.TestCase):
             r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
         self.assertEqual((r.errors, [e.level for e in r.marks]), ([], [0] * 6))
         self.assertEqual([x.rsplit(': ')[-1] for x in r.faults], ['quiet (6)', 'loud (6)'])
+
+    def test_a_deleted_entry_keeps_a_title_with_a_displayed_formula(self) -> None:
+        gone = '@book{gone, author={Cole, Edith}, title={Regularity of $$x^2$$ solutions}, date={1998}}\n'  # it was printed empty
+        with tempfile.TemporaryDirectory() as t:
+            for name, more in (('old', gone), ('new', '')):
+                (Path(t) / f'{name}.tex').write_text(PAGE % ('numeric', '\n@book{beck, author={Beck, Anna}, title={Walks}, date={2001}}\n' + more, '\\nocite{*}'), encoding='utf-8')
+            r = pipeline.mark(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work', with_list=False)
+            printed = ''.join(g.text for q in pdf.read(Path(t) / 'work' / 'marked.pdf') for g in q.glyphs if in_colour(g, DELETED))
+        self.assertEqual((r.errors, r.faults), ([], []))
+        self.assertIn('Regularity', printed)
+
+    def test_the_halves_of_a_broken_word_of_the_references_are_not_named(self) -> None:
+        # The old page breaks functionals, and the marked one has it in one piece.
+        pages: dict[str, list[tuple[str, bool]]] = {'old': [('Function', True), ('als', False)], 'new': [('Equations', False)], 'marked': [('Functionals', False), ('Equations', False)]}
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(pdf, 'read', return_value='old'), \
+             mock.patch.object(check, 'parts', side_effect=lambda of, skip: pages[of]):
+            for name, title in ((BEFORE_JOB, 'Functionals'), (CLEAN, 'Equations')):
+                (Path(t) / f'{name}.bbl').write_text(f'\\field{{title}}{{{title}}}\n', encoding='utf-8')
+            (Path(t) / f'{BEFORE_JOB}.pdf').touch()
+            self.assertEqual(report.unsaid(Path(t), cast(Any, 'new'), cast(Any, 'marked'), '', '', [], True, (ADDED, DELETED), in_list=True), [])
 
     def test_lists_for_each_chapter_are_not_marked_and_a_message_says_so(self) -> None:
         page = PAGE.replace('%s\n\n\\printbibliography', '\\begin{refsection}\n%s\n\\printbibliography\\end{refsection}\n\\begin{refsection}\nMore in \\cite{young}.\n\\printbibliography\\end{refsection}')

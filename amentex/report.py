@@ -555,16 +555,15 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
     written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
     first, second = (references(s if here else b) for s, b, here in zip((old, new), bbl, written))
     out = []
-    if in_list:
-        bbl = []  # the marks and the list tell what changed there, and what they leave out is to be found on the pages
-    elif any(bbl) and not written[1] and first != second:
+    if any(bbl) and not written[1] and first != second and not in_list:
         kinds = (('new', [k for k in second if k not in first]), ('gone', [k for k in first if k not in second]), ('changed', [k for k in second if first.get(k, second[k]) != second[k]]))
         out.append('the references are not marked: ' + '; '.join(f'{len(keys)} {kind} ({", ".join(keys[:8])}{" ..." if len(keys) > 8 else ""})' for kind, keys in kinds if keys))
     if not (d / f'{BEFORE}.pdf').exists():
         return [*out, 'the pages of the two versions are not compared, since the old one gave no PDF']
     # The list has \\begin{thm}, and the page has the title that both versions give to it.
     titles = set.intersection(*(set(re.findall(r'\\newtheorem\*?\s*\{[^{}]*\}\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}', s)) for s in (old, new)))
-    gone, come = silent(pdf.read(d / f'{BEFORE}.pdf'), clean, marked, [old, new, *bbl], [*listed, *bbl, *titles], colours)
+    told = [] if in_list else bbl  # what the marks and the list leave out is to be found on the pages
+    gone, come = silent(pdf.read(d / f'{BEFORE}.pdf'), clean, marked, [old, new, *bbl], [*listed, *told, *titles], colours)
     return out + [f'words that only the PDF of the {which} version prints, and that are neither marked nor listed: {said(words)}'
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 

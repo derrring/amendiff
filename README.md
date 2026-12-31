@@ -146,8 +146,8 @@ Shown less well than one would like:
   that went when the entry got another type. The list tells a change also when the style does not print that field, or prints
   it in a way of its own, as the year in `phys`. It does not have an "and others" that came or went, a date that became
   "circa" or uncertain, key words, nor what few styles print, as an annotation or an abstract: where such a change prints
-  other words, a message names them. In a citation with several keys in braces of their own, as `\textcites{b}{c}`, a change
-  behind the first one prints the keys as text.
+  other words, a message names them, but no number and no word of one or two letters, as in "et al." In a citation with
+  several keys in braces of their own, as `\textcites{b}{c}`, a change behind the first one prints the keys as text.
 
 Tried little or not at all:
 
