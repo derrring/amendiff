@@ -69,8 +69,8 @@ the new version took by itself, and 90 at least.
 TeX writes down which files it read (`Tex.inputs()`). One that both versions read under the same name, with another content, and
 that is not in its place in the source, is named in a message, whatever it is and whichever package reads it.
 
-`python3 -m amendiff` ends with status 0 when the marked file compiled, 1 when an error is left in it, and 2 when the
-input could not be worked on: a file that is missing or has no `\begin{document}`, a new version that does not compile
+`python3 -m amendiff` ends with status 0 when the marked file compiled, 1 when an error is left in it, 130 when it was
+stopped from the keyboard, and 2 when the input could not be worked on: a file that is missing or has no `\begin{document}`, a new version that does not compile
 by itself, a Python older than 3.12. Each of these is a `reader.Failure` with a sentence for the user.
 
 ## Atoms, edits and levels
@@ -240,9 +240,14 @@ one run of the new preamble tests every command that the old text uses and the n
 The question includes a name that no document defines. If that name does not come back as undefined, the run failed
 and its answer is not used.
 
-Deleted text keeps its commands when the new document defines them. A command that only the old preamble defined gets
-its definition back. One that neither preamble defines, such as a command of a package no longer loaded, is printed
-by its name, `\TCname{...}`. A reference to a label of the old version prints the number that the old `.aux` file had
+Deleted text keeps its commands when the new document defines them. A command that only the old version defined, in its
+source or in a style file of the author, gets its definition back, with those that it needs itself (`engine.meanings()`,
+`engine.needed()`). Each stands in the marked file for the case that the new version has no such command, and TeX decides
+there, since a macro can have moved into a style file. A command that the new version defines in another way prints in deleted
+text as it does now. Three kinds do not come back: one of a package no longer loaded, one whose definition needs such a
+command, and one of a style file with an inner command (`@`), which can need what that file sets. They are printed by their
+names, `\TCname{...}`. The old version did not print that, so the check of the pages takes the mark out, and the change is in
+the list. A reference to a label of the old version prints the number that the old `.aux` file had
 for it, under a key with the prefix `TCold:`. The link of the old number leads to where the new version has that label, and
 is left out when it has none: the place that the old `.aux` file names is that of another equation now.
 

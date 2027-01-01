@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 from bisect import bisect_left
 from collections import Counter
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import cached_property
-from itertools import count
+from itertools import count, pairwise
+from types import MappingProxyType
 from typing import NamedTuple
 
 from . import formula, table
@@ -124,15 +125,32 @@ def increasing(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return out[::-1]
 
 
+PAIRS = 1_500_000  # with more pairs of blocks than this, it is not each one that is weighed
+
+
+def alone(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom]) -> list[tuple[int, int]]:
+    """The blocks of both versions that have two words one after the other which no other block has."""
+    where: list[dict[tuple[str, str], int]] = []
+    for part, atoms in ((P, old), (Q, new)):
+        found: dict[tuple[str, str], int] = {}
+        for x, block in enumerate(part):
+            w = words_of(atoms, block)
+            for two in set(pairwise(w)):
+                found[two] = -1 if two in found else x
+        where.append(found)
+    votes = Counter((x, where[1][two]) for two, x in where[0].items() if x >= 0 and where[1].get(two, -1) >= 0)
+    best: dict[int, int] = {}
+    for x, y in sorted(votes, key=lambda pair: (-votes[pair], pair)):
+        best.setdefault(x, y)
+    return sorted(best.items())
+
+
 def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom]) -> list[tuple[Block, Block]]:
     """Pairs the blocks between two anchors so that they share as much as possible; an unpaired block goes with an empty one."""
     if not P or not Q:
         return [(p, []) for p in P] + [([], q) for q in Q]
     bags = [[Counter(words_of(atoms, b)) for b in part] for part, atoms in ((P, old), (Q, new))]
     size = [[sum(c.values()) for c in bag] for bag in bags]
-    if len(P) * len(Q) > 1_500_000:
-        return [(P[x] if x < len(P) else [], Q[x] if x < len(Q) else []) for x in range(max(len(P), len(Q)))]
-
     keys = [{atoms[b[0]].key for b in part if atoms[b[0]].key.startswith('\\bibitem{')} for part, atoms in ((P, old), (Q, new))]
 
     def share(x: int, y: int) -> float:
@@ -154,6 +172,13 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
         return both if 2 * both >= (.8 if key.startswith('\\bibitem') else .4) * (n + m) or ka == kb and ka in ('block', 'picture') else 0
 
     n, m = len(P), len(Q)
+    if n * m > PAIRS:
+        sure = increasing([(x, y) for x, y in alone(P, Q, old, new) if share(x, y)])
+        if not sure:  # they have next to nothing in common
+            return [(P[x] if x < n else [], Q[x] if x < m else []) for x in range(max(n, m))]
+        ends = [(-1, -1), *sure, (n, m)]
+        return [pair for (x, y), (u, v) in pairwise(ends)
+                for pair in [*([(P[x], Q[y])] if x >= 0 else []), *match_blocks(P[x + 1:u], Q[y + 1:v], old, new)]]
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
     gain = [[0.0] * m for _ in range(n)]
     for x in range(n - 1, -1, -1):
@@ -410,7 +435,47 @@ REFERENCED_ONLY = re.compile(r'(?m)^[^%\n]*(?:\{autonum\}|showonlyrefs)')
 CALL = re.compile(r'\\(?!h(?:yper)?ref(?![A-Za-z]))((eq|[cC]|auto)?ref|[A-Za-z]*(?:ref|cite[A-Za-z]*))(\*?\s*(?:\[[^\]]*\]\s*)*)\{([^{}]*)\}')
 
 
-DEFINITION = re.compile(r'(?m)^[^%\n]*?(\\(?:(?:re|provide)?newcommand|providecommand|def|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?(\\(?:[A-Za-z]+|[^A-Za-z\s]))\}?)')
+DEFINITION = re.compile(r'(?<!\\)(?:\\\\)*(\\(?:(?:re|provide)?newcommand|providecommand|def|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?(\\(?:[A-Za-z@]+|[^A-Za-z@\s]))\}?)')
+COMMAND = re.compile(r'\\(?:[A-Za-z@]+|[^A-Za-z@\s])')
+
+
+def defined(source: str) -> Iterator[tuple[str, str]]:
+    """The commands that a source defines, each with its definition. One inside of another definition is a part of that."""
+    source, at = without_comments(source), 0
+    while m := DEFINITION.search(source, at):
+        at = group_end(source, j) if (j := source.find('{', m.end())) >= 0 else -1
+        if at > 0:
+            yield m[2], source[m.start(1):at]
+        else:
+            at = m.end()
+
+
+def of_styles(sources: Iterable[str]) -> dict[str, str]:
+    """What style files define and what can stand alone: an inner command can need what the file sets."""
+    return {name: x for source in sources for name, x in defined(source) if '@' not in x}
+
+
+def meanings(text: str, styles: Mapping[str, str], undefined: Collection[str]) -> dict[str, str]:
+    """What the old version defines, by the commands. Of several definitions the last one of the preamble counts, and in the body the
+    first one. One that needs a command that neither version has for it is left out."""
+    begin = begin_document(text).start(1)
+    out = {**styles, **dict(defined(text[:begin]))}
+    for name, x in defined(text[begin:]):
+        out.setdefault(name, x)
+    while lost := [name for name, x in out.items() if any(y[1:] in undefined and y not in out for y in COMMAND.findall(x) if y != name)]:
+        for name in lost:
+            del out[name]
+    return out
+
+
+def needed(used: str, known: Mapping[str, str]) -> dict[str, str]:
+    """Those of the definitions that a text needs, with those that they need themselves."""
+    found, todo = set[str](), [used]
+    while todo:
+        new = {x for x in COMMAND.findall(todo.pop()) if x in known} - found
+        found |= new
+        todo += [known[x] for x in new]
+    return {name: x for name, x in known.items() if name in found}
 
 
 # A label has five entries where hyperref is loaded and since LaTeX of June 2023, and two before.
@@ -445,12 +510,11 @@ class Names:
     not use, such as \\cref without its package, is replaced: by the number alone, or by \\cite. One that the document defines is
     replaced by its definition, where the keys stand in the commands of LaTeX."""
 
-    def __init__(self, aux: str, new_text: str, old_text: str = '', undefined: frozenset[str] = frozenset(), entries: Collection[str] | None = None) -> None:
-        # What the old version defines comes back with lost_macros(); the rest of `undefined` is printed by its name.
-        self.lacking = unknown = undefined - {m[2][1:] for m in DEFINITION.finditer(old_text)}
+    def __init__(self, aux: str, new_text: str, old_text: str = '', lacking: frozenset[str] = frozenset(), entries: Collection[str] | None = None) -> None:
+        self.lacking = unknown = lacking  # what neither the new version defines nor lost_macros() brings back is printed by its name
         self.unknown = re.compile(rf'(\\\\)|\\({"|".join(sorted(unknown, key=len, reverse=True))})(?![A-Za-z])') if unknown else None
         self.quiet = bool(REFERENCED_ONLY.search(new_text))
-        self.commands = set(re.findall(r'\\([A-Za-z]+)', new_text))  # what the new version uses, and so defines
+        self.commands = set(re.findall(r'\\([A-Za-z]+)', without_comments(new_text)))  # what the new version uses, and so defines
         self.known: dict[str, str] = {}
         self.used: dict[str, str] = {}
         self.entries, self.sources = entries, dict[str, str]()
@@ -628,10 +692,14 @@ class Marker:
                 self.addition(come)
                 seen = come[-1]
 
+    @cached_property
+    def slide_ends(self) -> list[int]:
+        return [j for j, a in enumerate(self.new) if FRAME.match(a.key)]
+
     def slides(self, gone: list[int], seen: int) -> list[tuple[list[int], int]]:
         """What was deleted, in parts, each with the atom of the new source that it goes behind: slides that went as a whole
         go behind the one that they would stand in, since the text of a slide has no other page to go on."""
-        edge = next((j for j in range(seen + 1, len(self.new)) if FRAME.match(self.new[j].key)), None)
+        edge = next(iter(self.slide_ends[bisect_left(self.slide_ends, seen + 1):]), None)
         keys = [self.old[i].key for i in gone]
         ends = [n for n, key in enumerate(keys) if key == '\\end{frame}']
         first = next((n for n, key in enumerate(keys) if key.startswith('\\begin{frame}') and ends and n < ends[-1]), None)
@@ -1178,21 +1246,12 @@ def in_floats(atoms: list[Atom]) -> list[bool]:
     return out
 
 
-def lost_macros(old_text: str, new_text: str, used: str) -> str:
-    """The definitions that the deleted text needs and the new preamble no longer has."""
-    begin, now = begin_document(old_text).start(1), new_text[:begin_document(new_text).start(1)]
-    out, seen = [], set()
-    for m in DEFINITION.finditer(old_text):
-        name = re.compile(re.escape(m[2]) + ('(?![A-Za-z])' if m[2][-1].isalpha() else ''))
-        # A definition in the body, as at the head of a bibliography, may stand there in the new version too.
-        if name.search(now if m.start() < begin else new_text) or not name.search(used) or m.start() >= begin and m[2] in seen:
-            continue
-        j = old_text.find('{', m.end())
-        j = group_end(old_text, j) if j >= 0 else -1
-        if j > 0:
-            seen.add(m[2])
-            out.append(re.sub(r'^\\(?:re|provide)(?:newcommand|command)', r'\\newcommand', old_text[m.start(1):j]))
-    return ''.join(f'{d}\n' for d in out)
+def lost_macros(known: Mapping[str, str], new_text: str, used: str) -> str:
+    """The definitions that the deleted text needs, each for the case that the new version has no such command, which only TeX knows:
+    a package can define it, also one of the author."""
+    there = {name for name, _ in defined(new_text)}
+    out = ''.join(f'\\TC@lost{name}{{{re.sub(r"^\\(?:re|provide)(?:newcommand|command)", r"\\newcommand", x)}}}{{}}\n' for name, x in needed(used, known).items() if name not in there)
+    return f'\\makeatletter\n\\def\\TC@lost#1{{\\@ifundefined{{\\expandafter\\@gobble\\string#1}}}}\n{out}\\makeatother\n' if out else ''
 
 
 WITH_WORDS = re.compile(r'\\TC(?:(?:add|del)(?:box)?|cut|new|cell|block)(?=\{)|\\TCopen(?= )')
@@ -1260,15 +1319,16 @@ def keys(new: str, marks: list[Edit]) -> list[Edit]:
 
 
 def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset(),
-            redrawn: Callable[[str], bool] = lambda source: False, entries: Collection[str] | None = None) -> tuple[list[Edit], list[Missing], str]:
+            redrawn: Callable[[str], bool] = lambda source: False, entries: Collection[str] | None = None, styles: Mapping[str, str] = MappingProxyType({})) -> tuple[list[Edit], list[Missing], str]:
     """The edits, what they leave out, and the definitions that the marks need. Without deletions only what is new is marked.
     redrawn: whether the file that a command for a picture names has changed. entries: the keys of biblatex of which a deleted citation
-    needs the old entry."""
+    needs the old entry. styles: what style files of the author define, which only the old version may have."""
     old_text = same_order(old_text, new_text)
+    known = meanings(old_text, styles, undefined)
     (old, _), (new, _) = read(old_text), read(new_text)
-    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined, entries), deletions, redrawn, count(1))
+    marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined - {x[1:] for x in known}, entries), deletions, redrawn, count(1))
     marker.run(align(old, new))
-    macros = lost_macros(old_text, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
+    macros = lost_macros(known, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
     for e in marker.out:
         e.gone, e.said = marker.names.source(e.gone), e.said and marker.names.source(e.said)
     unseen = UNSEEN[bool(OWN_COMMENT.search(old_text + new_text))]

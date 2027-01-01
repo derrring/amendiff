@@ -10,22 +10,13 @@ case occurs, counted on documents, before it is built.
 
 **CTAN**, with what it asks for and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
 another name, since the ending `tex` is kept for engines and distributions, and for a contact in the README (2027-01-01). Version
-0.4.0 is the same program as `amendiff`. When it is accepted, GitHub Actions is set up before a later one goes there. Until then
-`ctan/make.py` makes the archive by hand.
+0.4.0 is the same program as `amendiff`, and was sent on 2027-01-01. When it is accepted, GitHub Actions is set up before a later
+one goes there. Until then `ctan/make.py` makes the archive by hand.
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
-**0.4.1**, repairs and nothing new, after CTAN has accepted 0.4.0 and the upload runs from GitHub Actions, which it is the
-first to use (decided 2027-01-01). A fault that is met in use before then goes first.
-
-- **Messages about text behind the references.** With `biblatex`, what follows the last entry, as an appendix, is read as part of
-  it, and words that are there are told as wrong: 13 messages on a made-up document. 19 of the 71 papers have text behind their
-  references. One of them uses `biblatex`, and it has no such message.
-- **Commands inside other packages.** The marks use some of `biblatex` and `hyperref`, which a new version can rename. Of ten that
-  were renamed on trial, the tests did not notice three: `\blx@listsetup`, `\blx@mkbibfootnote` and `\bbx@lasthash`. Each gets a
-  test. Without `\blx@hook@bibitem` the marks in the references are gone without a word, so a run says which command is missing.
-- **A random test that failed once** (`test_a_change_that_is_neither_marked_nor_listed_is_found`, 2027-01-01): the document had no
-  mark of one kind. About 10 000 others did not do so. It names its seed now, so the next failure can be run again.
+**0.4.1**, repairs and nothing new, goes to CTAN after 0.4.0 is accepted, and is the first that GitHub Actions uploads. What it
+repairs was found by reading all of the code again and trying what looked doubtful (2027-01-01).
 
 Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
 stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
@@ -40,23 +31,32 @@ Each item is a commit of its own, and one run of the papers follows the last. It
   merge.
 - **`engine.py`: `deletion()` in two steps**, what was deleted and where it goes. It is one function of about 120 lines.
 - **`report.py`: `entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines
-  with 35 branches.
+  with 35 branches. `finish()` takes the `Result` in place of 15 arguments, most of which are its fields.
+- **One pairing in order for the rows of a table and of a formula.** `table.chain()` and `formula.by_rows()` have the same one. That
+  of the blocks in `engine.py` weighs in another way and stays.
+- **One place reads what TeX wrote.** The same reading of a `.log`, `.aux` or `.bbl` file, with its encoding and with what a missing
+  file means, stands 26 times in seven modules.
+- **The comments of the tests say what holds.** About 100 of them tell when a fault was seen, and in which paper, which belongs in the
+  commit messages.
 
 The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
 stand in the way of nothing.
 
 **0.5.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
-the same repair makes the result faster and more complete. 45 of the 71 papers need a repair. The 12 with the most runs have 44%
-of all runs, and 3 of the 4 papers that fail are among them (the run of `docs/evaluation.md`).
+the same repair makes the result faster and more complete. 45 of the 71 papers need a repair. The 12 with the most runs have 43%
+of all runs, and 2 of the 3 papers that fail are among them (the run of `docs/evaluation.md`).
 
-- **Commands that only the old version defines.** TeX is asked for their meaning, so that a deleted formula prints as it did. In
-  2603.01367 such formulas are left out, and that paper has 30% of all that is not shown. First it is counted how many papers have
-  such commands.
-- **The causes of the repairs, in order of what they cost**, over the 45 papers. Of 212 steps 83 follow a page that reads wrong and
-  66 an error of TeX. Only a cause that several papers share is taken up. If each paper has its own, this item is dropped.
+- **A mark that is known to fail is lowered before the first run.** A deleted command that nothing can print as the old version
+  did is printed by its name, and the check of the pages takes the mark out again, a round for each of its levels.
+- **No file is compiled twice.** Of 163 trials in six papers with many, 10 had a file that one before them had, and cost up to 19 s
+  of 111. Their results are kept, after `repair.py` is in two parts.
+- **Only the pages that changed are read again.** Outside of TeX the same papers take 10 to 35 s each, most of it for the reading.
+- **The causes of the repairs, in order of what they cost**, over the 45 papers. Of 195 steps 77 follow a page that reads wrong and
+  59 an error of TeX. Only a cause that several papers share is taken up. If each paper has its own, this item is dropped.
 
-Three numbers tell whether it helped: the runs of TeX for all papers (1523), the part of the change that is not shown (2.27%) and
-the papers that pass (67). About 39% of what is not shown is code deleted in 2603.01463, which is meant to be in the list only.
+Three numbers tell whether it helped: the runs of TeX for all papers (about 1520), the part of the change that is not shown (1.67%) and
+the papers that pass (68). More than half of what is not shown is in 2603.01463, most of it deleted code, which is meant to be
+in the list only.
 
 **When TeX Live 2027 is out**, all tests run with it once on Linux and on Windows, and the 71 papers once. The weekly run is on Linux
 only, and the one on Windows keeps TeX Live 2026 until its cache gets another name.

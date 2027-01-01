@@ -245,11 +245,13 @@ class Numbers:
 def question(old: str, new: str) -> str:
     """The preamble of the new document, which tells the commands of the old version that it does not define; '' when there is
     nothing to ask."""
-    names = set(re.findall(r'\\([A-Za-z]+)', old)) - set(re.findall(r'\\([A-Za-z]+)', new))
+    was, now = (set(re.findall(r'\\([A-Za-z]+)', without_comments(x))) for x in (old, new))
+    names = was - now
     body = BODY.search(new)
     if not names or not body:
         return ''
-    tests = ''.join(f'\\@ifundefined{{{x}}}{{\\typeout{{TCUNDEFINED {x}}}}}{{}}%\n' for x in sorted(names | {CONTROL}))
+    # \@ifundefined would say it of \relax, and of each command that means the same.
+    tests = ''.join(f'\\ifcsname {x}\\endcsname\\else\\typeout{{TCUNDEFINED {x}}}\\fi%\n' for x in sorted(names | {CONTROL}))
     # The package algorithmic defines its commands in its environment only.
     inside = f'\\begin{{algorithmic}}\\item[]\n{tests}\\end{{algorithmic}}\n' if '\\begin{algorithmic}' in new else ''
     return f'{new[:body.end(1)]}\n\\makeatletter\n{tests}\\typeout{{TCINSIDE}}\n{inside}\\makeatother\n\\end{{document}}\n'

@@ -27,7 +27,7 @@ GAP = 12.0  # between the numbers and the text
 APART = 6.0  # two lines that are closer than the height of a number have one
 TO_POINT = 72.27 / 72  # from a unit of the PDF
 BOX = re.compile(r'([\[(])\d+,\d+(?:,\d+)?:(-?\d+),(-?\d+):(-?\d+),(-?\d+),(-?\d+)')
-AT = re.compile(r'(?m)^TCAT (\d+) (\d+) (-?\d+) (-?\d+)$')
+AT = re.compile(r'(?m)^TCAT (-?\d+) (\d+) (-?\d+) (-?\d+)$')
 
 
 class Box(NamedTuple):

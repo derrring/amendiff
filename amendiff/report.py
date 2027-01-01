@@ -646,7 +646,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
         faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours, any(e.entry for e in marks)), look(clean, now_marked, list(spots))
-    except ValueError as e:
+    except pdf.Unreadable as e:
         now_marked, faults, pages_wrong = [], [], [f'the pages are not checked: {e}']
     # A document that prints four pages on one sheet, or throws one away, has other pages than it counts.
     counts = f'\nTCEND {shipped}\n' in log

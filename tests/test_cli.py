@@ -22,7 +22,7 @@ from amendiff.reader import Failure
 def call(*args: str, result: object = None) -> tuple[int, str, str, mock.Mock]:
     """The status, the two outputs, and the call of run(), which gives `result` or raises it."""
     out, err = io.StringIO(), io.StringIO()
-    done = {'side_effect': result} if isinstance(result, Exception) else {'return_value': result}
+    done = {'side_effect': result} if isinstance(result, BaseException) else {'return_value': result}
     with mock.patch.object(cli, 'run', **done) as run, mock.patch.object(cli, 'fetch', side_effect=lambda name, to: Path(name)), \
             mock.patch.object(sys, 'argv', ['amendiff', *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
@@ -44,6 +44,7 @@ class CommandLine(unittest.TestCase):
             ('changes without a mark', result(unmarked=3), 0, '3 changes without a mark are in changes.md', ''),
             ('an error is left', result(errors=[('marked.tex', 7, 'Missing $ inserted.')]), 1, '2 marks\n', 'Missing $ inserted.'),
             ('the input cannot be worked on', Failure('new.tex has no \\begin{document}'), 2, '', 'amendiff: new.tex has no \\begin{document}\n'),
+            ('it was stopped', KeyboardInterrupt(), 130, '', 'amendiff: stopped\n'),
         ):
             with self.subTest(name):
                 got = call('old.tex', 'new.tex', result=given)

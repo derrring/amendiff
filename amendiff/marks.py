@@ -70,6 +70,8 @@ MARKS = r'''\makeatletter
 \def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
 \AtBeginDocument{\ifdim\emergencystretch<.5\hsize\emergencystretch.5\hsize\fi}
 \def\TC@nothing#1#{\@gobble}\ifdefined\AddToHook\AddToHook{build/page/reset}{\let\TCdel\TC@nothing\let\TCdelbox\TC@nothing}\fi
+\def\TC@colorfootnote#1#2{\ifx\current@color\TC@went\TC@footnote{#1}{\color{tcdel}#2}\else\ifx\current@color\TC@came\TC@footnote{#1}{\color{tcadd}#2}\else\TC@footnote{#1}{#2}\fi\fi}
+\AtBeginDocument{\ifdefined\blx@mkbibfootnote\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\fi}
 \AtBeginDocument{\begingroup\let\set@color\relax\color{tcadd}\global\let\TC@came\current@color\color{tcdel}\global\let\TC@went\current@color\endgroup\ifdefined\Hy@colorlink
 \let\TC@link\Hy@colorlink\let\Hy@colorlink\TC@colorlink\fi}
 \@tfor\TC@x:=,.'/?;:!~-)\do{\expandafter\let\csname TC@sign@\expandafter\detokenize\expandafter{\TC@x}\endcsname\@empty}

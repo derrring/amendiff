@@ -69,6 +69,9 @@ def main() -> int:
     except Failure as e:
         print(f'amendiff: {e}', file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print('amendiff: stopped', file=sys.stderr)
+        return 130
     if not r.errors:
         tell(f'wrote {a.output / "marked.pdf"}')
     hint = '' if a.source_changes or a.no_list else ' (--source-changes puts them into the PDF)'

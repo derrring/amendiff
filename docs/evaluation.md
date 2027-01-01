@@ -1,15 +1,16 @@
 # Evaluation
 
-All papers were last run on 2027-01-01, before version 0.3.1: **67 of 71 pass**, 53 before the marked PDF was read back and
-repaired by it (`amendiff/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 3
-papers a fault is reported, 18 before. The four that do not pass: 2603.01331 has a year at another place in two references,
-whose cause is not found in the trials allowed, 2603.01367 has deleted formulas with commands that only the old version defines,
-most of what 2603.01463 does not show is deleted listings of code, which are listed only, and 2603.02459 has no list in the PDF.
-The last repairs were followed by a run of ten of the papers, among them all whose result had changed by the repair before.
+All papers were last run on 2027-01-01, before version 0.4.1: **68 of 71 pass**, 53 before the marked PDF was read back and
+repaired by it (`amendiff/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 2
+papers a fault is reported, 18 before. The three that do not pass: 2603.01331 has a year at another place in two references,
+whose cause is not found in the trials allowed, most of what 2603.01463 does not show is deleted listings of code, which are
+listed only, and 2603.02459 has no list in the PDF.
 
-The reading takes marks out, and what is not shown rose from 1.3% to 2.3% of all changes. The count of passes does not say so,
-since a paper may lose a tenth: with a fault in the reading 62 papers passed, and 4.1% was not shown. So two runs are compared
-by both numbers.
+Of all changes 1.7% is not shown, and was 2.3% before 0.4.1: 2603.01367 has the macros of its old version in a style file, and the
+deleted formulas print with them now. The count of passes does not tell such a loss, since a paper may lose a tenth: with a
+fault in the reading 62 papers passed, and 4.1% was not shown. So two runs are compared by both numbers, and paper by paper.
+This run found a fault that no test had: old macros with `\relax` were not printed, which 2603.03933 has. After its repair the marks
+of all papers were made once more, and the two papers in which they had changed were run again.
 
 All three sets are development data: the tool was improved on them.
 
@@ -57,9 +58,9 @@ paper.
 | the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | |
 | the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | |
 | the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | |
-| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 28 |
-| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 14 |
-| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 14 |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 33 |
+| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 18 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 17 |
 
 An empty cell was not measured. The first runs were judged without the pages, and "pass" below means that rule where it is
 about them.

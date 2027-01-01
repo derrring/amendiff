@@ -13,8 +13,9 @@ one. Of an address only the new form has a colour. The checks of biblatex for nu
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from difflib import SequenceMatcher
+from itertools import pairwise
 from typing import NamedTuple
 
 from . import engine
@@ -36,26 +37,30 @@ INTERNAL = re.compile(r'(?:sort|extra|langid|crossref|xref|execute).*|label.+|.*
 WORDS = re.compile(r'(?:main|book|journal|issue|event)?(?:sub)?title(?:addon)?|series|volumes?|number|issue|pages|chapter|part|note|addendum|howpublished|venue|version|eid|pagetotal')
 DATE = re.compile(r'(url|orig|event|)(end)?(year|yeardivision|month|day|hour|minute|second|timezone)')
 PART = re.compile(r'(\w+)=(\{|\w+)')  # of a name
+AUTHORS = re.compile(r'\\strng\{fullhash\}\{([^{}]*)\}')
 LABEL = re.compile(r'\\field\{(labelalpha|extra\w+)\}\{([^{}]*)\}')
 BIBLIOGRAPHY = re.compile(r'\\printbibliography(?![A-Za-z@])')
 OLD, BOTH = 'TCold:', 'TCboth:'  # the keys of the old entry, and of one that has the old and the new names
 HIDDEN = 'skipbib=true,skipbiblist=true'  # it can be cited, and the list does not print it
 
 # \TC@counted and \TC@one set each name of a list of both versions with its place, the number of names and the end of its own
-# version, so that the style puts the signs between them as it does there. Those of the old version are red.
+# version, so that the style puts the signs between them as it does there. Those of the old version are red. \TC@nobibitem tells where the
+# text goes on behind the list. \TCgone begins an entry of the old version and \TCagain one whose authors were those of the entry before
+# it, for which a style can print a dash. Of the inner commands of biblatex that the marks change, one that it no longer has is told.
 MARKS = r'''\makeatletter
+\AtEveryBibitem{}\@for\TC@x:=blx@hook@bibitem,blx@mkbibfootnote,blx@namesetup,blx@listsetup\do{\ifcsname\TC@x\endcsname\else\immediate\write\m@ne{TCMISSING \TC@x}\fi}
 \protected\def\TCbib#1{\csgdef{TCbib@\detokenize{#1}}}
 \def\TC@bibitem{\immediate\write\m@ne{TCENTRY \thefield{entrykey}}\ifdefined\TC@lasthash\global\let\bbx@lasthash\TC@lasthash\global\let\TC@lasthash\@undefined\fi\csuse{TCalso@\thefield{entrykey}}\csuse{TCbib@\thefield{entrykey}}}
-\def\TC@nobibitem{\immediate\write\m@ne{TCENTRY}}
+\def\TC@nobibitem{\immediate\write\m@ne{TCENTRY}\ifdefined\AddToHookNext\AddToHookNext{para/begin}{\TCat{-1}}\fi}
 \def\TC@numcheck{\let\TCdel\@gobble\let\TCdelbox\@gobble\let\TCadd\@firstofone\let\TCaddbox\@firstofone}
-\def\TC@colorfootnote#1#2{\ifx\current@color\TC@went\TC@footnote{#1}{\color{tcdel}#2}\else\ifx\current@color\TC@came\TC@footnote{#1}{\color{tcadd}#2}\else\TC@footnote{#1}{#2}\fi\fi}
-\AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\csletcs{TC@hook}{blx@hook@bibitem}\gpreto\blx@hook@bibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
+\AtBeginDocument{\csletcs{TC@hook}{blx@hook@bibitem}\gpreto\blx@hook@bibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
 \protected\long\def\TCfield#1#2{\def\TC@value{#2}\restorefield{#1}{\TC@value}}
 \protected\def\TCplain#1{\color{tc#1}\let\color\TC@nocolor}
 \protected\def\TCwhole#1{\TCplain{#1}\TC@names{#1}}
 \def\TC@names#1{\letcs\TC@name{TC#1}\@for\TC@x:=family,given,prefix,suffix\do{\edef\TC@now{\noexpand\TC@inname{\TC@x}}\TC@now}}
 \def\TC@inname#1{\csletcs{TC@name@#1}{mkbibname#1}\csdef{mkbibname#1}##1{\TC@name{\ifstrequal{#1}{prefix}{\mbox}{}{\csuse{TC@name@#1}{##1}}}}}
 \protected\def\TCgone{\ifundef\bbx@lasthash{\gdef\TC@lasthash{}}{\global\let\TC@lasthash\bbx@lasthash\global\undef\bbx@lasthash}\def\TC@numcheck{\let\TCdel\@firstofone\let\TCdelbox\@firstofone}}
+\protected\def\TCagain{\TCgone\savefield{fullhash}{\TC@x}\global\let\bbx@lasthash\TC@x}
 \protected\def\TCanchor#1{\ifdefined\hypertarget\raisebox{\baselineskip}[\z@][\z@]{\hypertarget{cite.\the\c@refsection @#1}{}}\fi}
 \def\TC@format#1#2{\csedef{TC@type@#1}{\thefield{entrytype}}\iffieldformatundef[\csuse{TC@type@#1}]{#1}{\csdef{TC@type@#1}{*}\iffieldformatundef{#1}{\DeclareFieldFormat{#1}{##1}}{}}{}%
 \savefieldformat[\csuse{TC@type@#1}]{#1}\edef\TC@now{\noexpand\DeclareFieldFormat[\csuse{TC@type@#1}]{#1}}\TC@now{{\restorefieldformat[\csuse{TC@type@#1}]{#1}#2}}}
@@ -285,8 +290,14 @@ class Marks(NamedTuple):
     steps: Steps
 
 
-def whole(x: Item, sign: str) -> Marks:
-    """An entry that came or went."""
+def repeated(entries: Iterable[Item]) -> set[str]:
+    """The keys of the entries that have the authors of the one before them."""
+    by = [(x.key, m[1] if (m := AUTHORS.search(x.body)) else '') for x in entries]
+    return {key for (_, a), (key, b) in pairwise(by) if a and a == b}
+
+
+def whole(x: Item, sign: str, again: Collection[str] = ()) -> Marks:
+    """An entry that came or went. again: repeated() of the old entries."""
     fields = x.fields()
 
     def in_mark_of(value: str) -> str:
@@ -300,7 +311,7 @@ def whole(x: Item, sign: str) -> Marks:
     marked = ''.join(as_field(name, text) for name, v in fields.items() if v.how == 'field' and WORDS.fullmatch(name)
                      and (text := in_mark_of(v.value)))  # with no text, \TCgone colours it as it is
     said = ', '.join(filter(None, [authors(fields), *(as_read(fields[n].value) for n in ('title', 'year') if n in fields)]))
-    begin = '\\TCgone' * (sign == 'del')
+    begin = ('\\TCagain' if x.key in again else '\\TCgone') * (sign == 'del')
     simple = f'{begin}\\TCwhole{{{sign}}}'  # by its colour, with a line at the names, or by the colour alone
     return Marks(simple + marked, (simple, f'{begin}\\TCplain{{{sign}}}'), [(said, '') if sign == 'del' else ('', said)])
 
@@ -381,7 +392,8 @@ class References(NamedTuple):
 
         first = bbl.index('\\datalist[entry]')
         here = {x.key for x in next(iter(self.new.values()))}
-        head = ''.join(f'\\csgdef{{TCbib@{key}}}{{\\TCgone\\TCplain{{del}}}}\\csgdef{{TCsign@{key}}}{{del}}\n' for key in sorted(gone))
+        again = repeated(next(iter(self.old.values())))
+        head = ''.join(f'\\csgdef{{TCbib@{key}}}{{\\TC{"again" if key.removeprefix(OLD) in again else "gone"}\\TCplain{{del}}}}\\csgdef{{TCsign@{key}}}{{del}}\n' for key in sorted(gone))
         beside = {key.removeprefix(OLD) for key in gone}  # the old entry stands before the new one
         head += ''.join(f'\\csgdef{{TCsign@{key}}}{{add}}\n' for key in sorted(here - {x.key for x in next(iter(self.old.values()))} | here & beside))
         head += ''.join(f'\\csgdef{{TCalso@{key}}}{{\\TCanchor{{{OLD}{key}}}}}\n' for key in sorted(here & set(cited)))
@@ -413,21 +425,21 @@ def compare(old_bbl: str, new_bbl: str, text: str, before_now: tuple[dict[str, s
         out.append(Edit('entry', pieces, len(f'{come} {gone}'.split()), come=come, gone=gone, steps=marks.steps, entry=key))
 
     waiting = [x for x in before.values() if x.key not in after] if deletions else []
-    order = list(before)
+    order, again = list(before), repeated(before.values())
     for y in after.values():
         if not (x := before.get(y.key)):
             edit(y.key, whole(y, 'add'))
             continue
         while waiting and order.index(waiting[0].key) < order.index(y.key):
-            edit(OLD + waiting[0].key, whole(waiting.pop(0), 'del'))
+            edit(OLD + waiting[0].key, whole(waiting.pop(0), 'del', again))
         marks, body = changed(x, y, deletions)
         if marks.steps:  # in the simpler ways the old entry stands before the new one
-            went, came = whole(x, 'del'), whole(y, 'add')
+            went, came = whole(x, 'del', again), whole(y, 'add')
             edit(y.key, marks, [{OLD + x.key: a, y.key: b} for a, b in zip((went.full, *went.simple), (came.full, *came.simple))] if deletions else ())
         if body:
             both.append(y._replace(body=body))
     for x in waiting:
-        edit(OLD + x.key, whole(x, 'del'))
+        edit(OLD + x.key, whole(x, 'del', again))
     # What a citation prints is the place in the list, or what the entry has: its label, its names, its date.
     first, second = ({k: (numbers.get(k), LABEL.findall(x.body)) for k, x in entries.items()} for entries, numbers in zip((before, after), before_now))
     moved = {k for k in before if first[k] != second.get(k)} | {e.entry for e in out} & before.keys()

@@ -92,8 +92,8 @@ programs only: `repstopdf` for `.eps` pictures, which needs Ghostscript, `latexm
 `kpsewhich`. A document that is written to do harm can still write files with Lua code or with `repstopdf`, as it can when
 you compile it yourself.
 
-The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when the input could not be
-worked on.
+The exit status is 0 when the marked file compiled, 1 when an error is left in it, 2 when the input could not be
+worked on, and 130 when you stopped the run.
 
 ## What it does
 
@@ -143,7 +143,6 @@ Wrong without a message, or with one under *to check by eye*:
   or gone that is there.
 - A number that the document counts by itself, with `\newcount`, goes on over deleted text. No message names it, since it is
   taken for the number of a page.
-- Behind the last entry of a list of `biblatex`, as in an appendix, a message can name words that are there.
 
 Shown less well than one would like:
 

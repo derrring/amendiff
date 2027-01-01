@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -236,6 +237,19 @@ class Repaired(unittest.TestCase):
         self.assertIn('the desk at west', printed)
         self.assertIn('desk', listed)
         self.assertEqual([e.come for e in r.marks if e.shown and e.come], ['short'])  # the mark beside it stays
+
+    def test_pages_that_cannot_be_read_are_told(self) -> None:
+        # Of the three files only the marked one is read during the repair, where this ended the program.
+        for file in (BEFORE, CLEAN, MARKED):
+            def read(path: Path, file: str = file, real: Callable[[Path], list[pdf.Page]] = pdf.read) -> list[pdf.Page]:
+                if path.stem == file:
+                    raise pdf.Unreadable(path.name)
+                return real(path)
+
+            with self.subTest(file), tempfile.TemporaryDirectory() as t, mock.patch.object(pdf, 'read', read):
+                r, _ = self.marked(t, 'The walk is long.', 'The walk is short.')
+                self.assertEqual((r.errors, len(r.pages)), ([], 1))
+                self.assertIn(f'{file}.pdf', r.pages[0])
 
     def test_a_setting_among_the_text_has_its_effect(self) -> None:
         # Its mark was a box, and the effect ended with it: \\crefalias{section}{appendix} did nothing, and each reference to

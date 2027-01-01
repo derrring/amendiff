@@ -20,7 +20,7 @@ from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
-from made import FRESH, Paper
+from made import FRESH, WORDS, Paper
 
 from amendiff import engine, formula, marks, pdf, pictures, report
 from amendiff.check import (
@@ -60,6 +60,19 @@ def survives(old: str, new: str) -> bool:
 
 
 class Laws(unittest.TestCase):
+    def test_a_long_run_of_changed_paragraphs_is_paired_one_by_one(self) -> None:
+        # Held against each other by their places, one paragraph more at the head has the whole text deleted and added, without a
+        # message.
+        rng = random.Random(1)
+        old = [' '.join(rng.choices(WORDS, k=30)) for _ in range(40)]
+        new = ['A new one stands at the head.', *(f'Changed{n} {x}' for n, x in enumerate(old) if n != 20)]
+        page = '\\documentclass{article}\n\\begin{document}\n%s\n\\end{document}\n'
+        with mock.patch.object(engine, 'PAIRS', 100):
+            marks, missing, _ = engine.compare(page % '\n\n'.join(old), page % '\n\n'.join(new))
+        self.assertEqual([e.gone for e in marks if e.gone], [old[20]])
+        self.assertEqual([e.come for e in marks if e.come], [new[0], *(f'Changed{n}' for n in range(40) if n != 20)])
+        self.assertEqual(missing, [])
+
     def test_a_change_in_a_formula_is_told_with_the_number_of_its_row(self) -> None:
         for text, rows in (  # each row that has the change has a @
             (r'\begin{align} a \label{1} \\ @b \label{2} \\[2pt] c \label{3} \end{align}', ['2']),

@@ -295,7 +295,7 @@ def always(page: int, g: pdf.Glyph) -> bool:
 
 
 class Proof:
-    """The pages of the two versions, for reading the marked ones against them. ValueError when the PDF of the new one cannot be
+    """The pages of the two versions, for reading the marked ones against them. pdf.Unreadable when the PDF of the new one cannot be
     read. The old version can still have a run to come, without which its citations print no numbers: settled() waits for it."""
 
     def __init__(self, d: Path, colours: tuple[Colour, Colour], deletions: bool) -> None:
@@ -314,7 +314,7 @@ class Proof:
         self.settled()
         try:
             return read_pages(self.old) if self.old and self.old.exists() else []
-        except ValueError:  # finish() tells it
+        except pdf.Unreadable:  # finish() tells it
             return []
 
     def version(self, old: bool, ends: Collection[int] = ()) -> list[Word]:
@@ -327,7 +327,11 @@ class Proof:
     def read(self, file: Path, entries: dict[int, tuple[set[str], set[str]]], log: str) -> tuple[list[Spot], list[tuple[tuple[int, int], int]]]:
         """The differences, and where each numbered mark begins, as page and glyph. entries: what the list tells of the
         references, by the numbers of their marks."""
-        self.pages = read_pages(file)
+        try:
+            self.pages = read_pages(file)
+        except pdf.Unreadable:  # finish() tells it
+            self.pages = []
+            return [], []
         starts = sorted((self.start(int(page), int(x) / POINT, int(y) / POINT), int(n)) for n, page, x, y in AT.findall(log) if int(page) <= len(self.pages))
         wider = max({x for _, _, x in overfull(file.with_suffix('.log'))} - self.wide, default=0)
 
@@ -386,6 +390,6 @@ class Proof:
 
 
 def mark_at(starts: list[tuple[tuple[int, int], int]], spot: tuple[int, int]) -> int:
-    """The last mark that begins at or before a glyph, or -1."""
+    """The last mark that begins at or before a glyph, or -1, as for text behind a list of references."""
     k = bisect_right(starts, spot, key=lambda x: x[0]) - 1
     return starts[k][1] if k >= 0 else -1

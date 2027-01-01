@@ -301,8 +301,8 @@ class Repair:
         """The marks at a difference: those that begin in it, the one that goes on there, and those next to them in the source
         that have no number of their own."""
         assert self.proof
-        inside = [n for at, n in starts if spot.first < at <= spot.last]
-        after = next((n for at, n in starts if at > spot.last), -1)
+        inside = [n for at, n in starts if n >= 0 and spot.first < at <= spot.last]
+        after = next((n for at, n in starts if n >= 0 and at > spot.last), -1)
         ends = [self.marks[n].at for n in (before, after) if n >= 0]
         known = {n for _, n in starts}
         silent = [n for n, e in enumerate(self.marks) if e.shown and n not in known and len(ends) == 2 and ends[0] <= e.at <= ends[1]]

@@ -306,8 +306,12 @@ def picture(path: Path) -> object:
     return re.sub(rb'(?<=[\r\n])%%(?:CreationDate|Creator|Title|For):[^\r\n]*', b'', data) if data.startswith(b'%!PS') else data
 
 
+class Unreadable(Exception):
+    """A PDF with something in it that this module does not know."""
+
+
 def read(path: Path) -> list[Page]:
     try:
         return Pdf(path.read_bytes()).pages()
     except BROKEN as e:
-        raise ValueError(f'{path.name} could not be read back: {type(e).__name__}: {e}') from e
+        raise Unreadable(f'{path.name} could not be read back: {type(e).__name__}: {e}') from e

@@ -111,6 +111,44 @@ class Pages(unittest.TestCase):
                 for x in shown:
                     self.assertIn(x, printed)
 
+    def test_what_the_marks_need_inside_of_biblatex(self) -> None:
+        # Each of these documents comes out wrong when the command has another name. The other ones
+        # that the marks use are noticed by the tests below.
+        def book(key: str, author: str, title: str, publisher: str = 'West', location: str = 'Leeds') -> str:
+            return f'@book{{{key}, author={{{author}}}, title={{{title}}}, publisher={{{publisher}}}, location={{{location}}}, date={{2001}}}}\n'
+
+        ash, beck, road = book('a', 'Ash, Ann', 'Idea'), book('b', 'Beck, Bo', 'Plan'), book('c', 'Ash, Ann', 'Road')
+        for command, style, old, new, shown in (
+            (r'\blx@listsetup', 'numeric', (book('a', 'Ash, Ann', 'Idea', 'West and North'), r'\nocite{*}'), (ash, r'\nocite{*}'), 'Leeds:West<andNorth>,2001.'),
+            (r'\blx@mkbibfootnote', 'verbose', (ash + beck, r'One\footcite{a} is so.\nocite{*}'), (ash + beck, r'One is so.\nocite{*}'), '<1AnnAsh.Idea.Leeds:West,2001.>'),
+            (r'\blx@mkbibfootnote', 'verbose', (ash + beck, r'One is so.\nocite{*}'), (ash + beck, r'One\footcite{a} is so.\nocite{*}'), '[1AnnAsh.Idea.Leeds:West,2001.]'),
+            # The style prints a dash for the authors of the entry before, which are those of the old one in red, and of the new one in black.
+            (r'\bbx@lasthash', 'authoryear', (ash + book('x', 'Ash, Ann', 'Gone') + beck + road, r'\nocite{*}'), (ash + road, r'\nocite{*}'), '<—(2001b).Gone.Leeds:West.Beck,Bo(2001).Plan.Leeds:West.>—(2001b).Road.'),
+        ):
+            with self.subTest(command), tempfile.TemporaryDirectory() as t:
+                d = Path(t)
+                for name, (entries, text) in (('old', old), ('new', new)):
+                    (d / f'{name}.tex').write_text(PAGE.replace('style=%s', 'style=%s,sorting=none') % (style, f'\n{entries}', text), encoding='utf-8')
+                r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False)
+                glyphs = [g for p in pdf.read(d / 'work' / 'marked.pdf') for g in p.glyphs if g.text.strip()]
+                self.assertEqual(r.errors, [])
+                printed = ''.join(f'<{g.text}>' if in_colour(g, DELETED) else f'[{g.text}]' if in_colour(g, ADDED) else g.text for g in glyphs)
+                self.assertIn(shown, printed.replace('><', '').replace('][', ''))
+
+    def test_a_command_that_biblatex_no_longer_has_is_told(self) -> None:
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(biblatex, 'MARKS', biblatex.MARKS.replace('blx@listsetup', 'blx@renamed')):
+            r, *_ = compared(Path(t), 'numeric')
+        self.assertEqual((r.errors, r.faults), ([], ['biblatex has no command \\blx@renamed, which the marks of the references need: they can be missing or wrong']))
+
+    def test_text_behind_the_references_is_not_read_as_one(self) -> None:
+        page = PAGE.replace('\\begin{document}', '\\newcommand{\\river}{%s}\n\\begin{document}').replace('\\printbibliography', '\\printbibliography\n\\section{More}\nThe \\river{} is long.\n\nAt night the \\river{} is quiet.')
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            for name, entries, river in (('old', OLD, 'Rhine'), ('new', NEW, 'Danube')):
+                (d / f'{name}.tex').write_text(page % ('numeric', entries, river, r'\nocite{*}'), encoding='utf-8')
+            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False)
+        self.assertEqual((r.errors, [x.rsplit(': ')[-1] for x in r.faults], r.pages), ([], ['Rhine (2)', 'Danube (2)'], []))
+
     def test_bibtex_as_the_backend(self) -> None:
         page = PAGE.replace('backend=biber', 'backend=bibtex')
         with tempfile.TemporaryDirectory() as t:

@@ -275,6 +275,32 @@ class Marks(unittest.TestCase):
                 self.assertIn('- p. 1: Algorithm 1 changed in many places; its old form follows it', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
                 self.assertEqual(*(labels(r.tex.d / f'{job}.aux')['end'] for job in ('TCclean', 'marked')))
 
+    def test_old_macros_print_in_deleted_text_wherever_they_were_defined(self) -> None:
+        # A macro that moved into a style file, or that the old version had defined anew, is not to be defined a second time in
+        # the marked file: that error takes out all marks.
+        letters = {'moved': 'qa', 'twice': 'qb', 'outside': 'qc', 'styled': 'qd', 'second': 'qe', 'silent': 'qf', 'vec': 'qg'}
+        of = {name: f'\\mathrm{{{x}}}' for name, x in letters.items()}
+        moved = f'\\newif\\ifmine\\minetrue\n\\newcommand{{\\moved}}{{\\ifmine {of["moved"]}\\else no\\fi}}\n'
+        old = (moved + f'\\newcommand{{\\twice}}{{no}}\n\\renewcommand{{\\twice}}{{{of["twice"]}}}\n\\newcommand{{\\inner}}{{{of["outside"]}}}\n\\newcommand{{\\outside}}{{\\inner_h}}\n'
+               f'\\def\\first{{no}}\\def\\second{{{of["second"]}}}\n\\newcommand{{\\silent}}{{\\relax{of["silent"]}}}\n\\renewcommand{{\\vec}}[1]{{\\mathbf{{#1}}}}\n\\usepackage{{mathtools}}\n\\newcommand{{\\far}}{{\\mathrm{{qh}}\\coloneqq 1}}\n')
+        page = '\\documentclass{article}\n%s\\begin{document}\nIt begins here.\n\n%sIt ends %s.\n\\end{document}\n'
+        gone = ''.join(f'A sentence on ${f"{chr(92)}vec{{{x}}}" if name == "vec" else chr(92) + name}$ goes.\n\n' for name, x in [*letters.items(), ('far', 'qh')])
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            for name, style in (('old', f'\\newcommand{{\\styled}}{{{of["styled"]}}}\n'), ('new', moved)):
+                (d / name).mkdir()
+                (d / name / f'{name}style.sty').write_text(style, encoding='utf-8')
+            (d / 'old/p.tex').write_text(page % ('\\usepackage{oldstyle}\n' + old, gone, 'there'), encoding='utf-8')
+            (d / 'new/p.tex').write_text(page % ('\\usepackage{newstyle}\n% \\newcommand{\\silent}{no}\n', '', 'now'), encoding='utf-8')
+            r = pipeline.mark(d / 'old/p.tex', d / 'new/p.tex', d / 'work', with_list=False)
+            red = ''.join(g.text for p in pdf.read(d / 'work/marked.pdf') for g in p.glyphs if in_colour(g, DELETED))
+        self.assertEqual((r.errors, r.pages), ([], []))
+        for name, x in letters.items():
+            self.assertIn(x, red, name)
+        self.assertNotIn('no', red)
+        # \\coloneqq is of a package that the new version does not load: nothing can print it, and the list has the sentence.
+        self.assertNotIn('qh', red)
+
     def test_a_name_that_ends_in_xspace_keeps_the_blank_before_a_mark(self) -> None:
         # \\xspace looks at what follows, and expanded the mark up to its brace, before which it sets no blank: "Foocarefully"
         # (seen in an algorithm, 2026-12-29; 5 of the 71 papers load the package). Before a comma it sets none.
@@ -590,6 +616,16 @@ class Listed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('old', 'new'))
             self.assertIn('- p. 3: "old" changed to "new"', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
+
+    def test_words_of_a_head_are_not_told_as_missing(self) -> None:
+        # A head prints the new words only. What is one is known from the limits of the text, which TeX tells in the log.
+        page = '\\documentclass{article}\n\\usepackage{fancyhdr}\n\\pagestyle{fancy}\n\\lhead{The paper of %s}\n\\begin{document}\nOne.\\newpage Two.\\newpage Three %s.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            for name, words in (('old', ('today', 'rivers')), ('new', ('tomorrow', 'bridges'))):
+                (d / f'{name}.tex').write_text(page % words, encoding='utf-8')
+            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work')
+        self.assertEqual((r.errors, r.pages, r.faults), ([], [], []))
 
 
 @unittest.skipUnless(TOOLS, 'needs pdflatex and mutool')

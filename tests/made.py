@@ -55,6 +55,7 @@ class Paper:
     planted: list[tuple[str, str, str]] = field(default_factory=list)  # what kind of change, deleted word, added word
     labels: list[str] = field(default_factory=list)
     count: int = 0
+    narrow: bool = False  # in two columns
 
     def put(self, old: str, new: str | None = None) -> None:
         self.text[0].append(old)
@@ -116,8 +117,10 @@ class Paper:
         def rows(x: str) -> list[tuple[str, str]]:
             s = ['', '', '', '']
             s[where] = x
-            return [(f'-\\partial_t u-\\nu\\Delta u+H(x,\\nabla u{s[0] and "," + s[0]})', f'f(x,m)+\\int_{{\\R^d}} \\phi_{{k{s[1]}}}\\,dm,'),
-                    ('\\partial_t m-\\nu\\Delta m-\\dvg(m\\,\\partial_p H)', f'\\left(\\frac{{\\alpha{s[2]}}}{{1+t}}\\right)^2,'),
+            # A formula much wider than its column has its end off the page in the second one, where nothing can be shown.
+            first, rest = ('', 'f(x)+') if self.narrow else ('-\\partial_t u-\\nu\\Delta u+', 'f(x,m)+\\int_{\\R^d} ')
+            return [(f'{first}H(x,\\nabla u{s[0] and "," + s[0]})', f'{rest}\\phi_{{k{s[1]}}}\\,dm,'),
+                    ('\\partial_t m-\\dvg(m\\,\\partial_p H)' if self.narrow else '\\partial_t m-\\nu\\Delta m-\\dvg(m\\,\\partial_p H)', f'\\left(\\frac{{\\alpha{s[2]}}}{{1+t}}\\right)^2,'),
                     ('\\norm{u-v_h}_{L^2}', f'\\sum_{{i=1}}^{{N}} a_i^2{s[3]}.')]
 
         both = [rows(a), rows(b)]
@@ -134,7 +137,8 @@ class Paper:
                 s = f'{r[0][0]} = {r[0][1]} \\qquad {r[1][1]}'
                 return f'\\[ {s} \\]' if shape == 'bracket' else f'$$ {s} $$'
             if shape == 'matrix':
-                return f'\\begin{{equation}}{tag} A=\\begin{{pmatrix}} {r[0][1].rstrip(",")} & 1 \\\\ 0 & {r[1][1].rstrip(",")} \\end{{pmatrix}}, \\quad \\lambda=\\sqrt{{{r[2][1].rstrip(".")}}} \\qquad {r[0][0]} \\end{{equation}}'
+                s = f'A=\\begin{{pmatrix}} {r[0][1].rstrip(",")} & 1 \\\\ 0 & {r[1][1].rstrip(",")} \\end{{pmatrix}}, \\quad \\lambda=\\sqrt{{{r[2][1].rstrip(".")}}}'
+                return f'\\begin{{equation}}{tag} ' + (f'\\begin{{gathered}} {s} \\\\ {r[0][0]} \\end{{gathered}}' if self.narrow else f'{s} \\qquad {r[0][0]}') + ' \\end{equation}'
             if shape == 'cases':
                 return f'\\begin{{equation}}{tag} w=\\begin{{cases}} ' + ' \\\\ '.join(f'{x} & \\text{{if }} {y}' for x, y in r) + ' \\end{cases}\\end{equation}'
             if shape in ('gather', 'multline'):
@@ -217,6 +221,7 @@ class Paper:
     def write(self) -> tuple[str, str]:
         rng = self.rng
         report = rng.choice(CLASSES)
+        self.narrow = 'twocolumn' in report
         head = report + PREAMBLE % rng.choice(['', ',hyperref', ',cite'])
         a, b = self.plant('a word in the title') if rng.random() < .5 else ('', '')
         self.put(*(f'{head}\\begin{{document}}\n\\title{{A made-up paper {x}}}\\author{{A. Writer}}\\date{{}}\\maketitle\n' for x in (a, b)))

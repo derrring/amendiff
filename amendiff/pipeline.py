@@ -172,7 +172,10 @@ def look(v: Version, text: str, letters: bool = False) -> Look:
 
 
 def printed(v: Version) -> list[list[tuple[str, float, tuple[float, ...]]]]:
-    return [[(g.text, g.size, g.colour) for g in page.glyphs] for page in pdf.read(v.tex.d / f'{v.job}.pdf')]
+    try:
+        return [[(g.text, g.size, g.colour) for g in page.glyphs] for page in pdf.read(v.tex.d / f'{v.job}.pdf')]
+    except pdf.Unreadable:  # finish() tells it
+        return []
 
 
 def begin(v: Version) -> tuple[Version, Look]:
@@ -306,7 +309,8 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         new_document = Undefined(asking, pool)
         new_document.ask(text[old] + (source(versions[0].bbl) if versions[0].bbl else ''), text[new])
         (before, flat), out, (old_run, new_run) = gather(versions, new_document.ask)
-        unknown = new_document.ask(before.text, flat.text).result()
+        styles = engine.of_styles(source(x) for x in sorted(old_tex.inputs(BEFORE)) if x.suffix in ('.sty', '.cls'))
+        unknown = new_document.ask(before.text + ''.join(engine.needed(before.text, styles).values()), flat.text).result()
     for version, p, x in (('old', old, before), ('new', new, flat)):
         if not BODY.search(x.text):
             raise Failure(f'{p}: \\begin{{document}} is in a file that amendiff cannot put in its place')
@@ -360,7 +364,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 
     refs = references(d, flat.text, how.get('deletions', True))
     written: Callable[[], str] | None = None
-    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn), refs.moved if refs else None)
+    marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn), refs.moved if refs else None, styles)
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
     if refs:
@@ -384,7 +388,7 @@ def build(r: Result) -> None:
     r.tell(f'compiling the new version with {len(r.marks)} marks')
     try:
         proof = Proof(r.tex.d, r.colours, r.deletions)
-    except ValueError:  # finish() tells it
+    except pdf.Unreadable:  # finish() tells it
         proof = None
     for e in engine.keys(r.new, r.marks):
         e.drop()
@@ -429,6 +433,8 @@ def build(r: Result) -> None:
     r.tell('reading the pages, and compiling the list of changes')
     r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, proof, fix.left, plainly)
     r.faults += faults
+    if lacking := re.findall(r'(?m)^TCMISSING (\S+)$', (r.tex.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8')):
+        r.faults.append(f'biblatex has no command {", ".join(f"{chr(92)}{x}" for x in lacking)}, which the marks of the references need: they can be missing or wrong')
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
         with changes.open('a', encoding='utf-8') as f:
             f.write('\n## To check by eye\n\n' + ''.join(f'- {x}\n' for x in r.faults + r.pages))
