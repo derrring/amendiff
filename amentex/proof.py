@@ -378,7 +378,7 @@ class Proof:
     def start(self, page: int, x: float, y: float) -> tuple[int, int]:
         """The glyph at which a mark begins. One at the end of a line begins with the next line."""
         top = self.pages[page - 1].box[3]
-        line = [(g.x * TO_POINT, k) for k, g in enumerate(self.pages[page - 1].glyphs) if abs((top - g.y) * TO_POINT - y) < 3]
+        line = [(g.x * TO_POINT, k) for k, g in enumerate(self.pages[page - 1].glyphs) if abs((top - g.y) * TO_POINT - y) < 2.5]
         if right := [(at, k) for at, k in line if at > x - 1]:
             return page, min(right)[1]
         below = [k for k, g in enumerate(self.pages[page - 1].glyphs) if (top - g.y) * TO_POINT >= y - 3]

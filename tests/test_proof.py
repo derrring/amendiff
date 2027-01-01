@@ -277,6 +277,23 @@ class Repaired(unittest.TestCase):
                 r, _ = self.marked(t, old, new)
                 self.assertEqual((r.errors, [e.come for e in r.marks if not e.shown], r.pages), ([], out, told))
 
+    def test_the_marks_that_are_reported_are_those_in_the_file(self) -> None:
+        # Deleted commands that set a word which is printed further down. With two causes, a right mark beside them stayed out. With
+        # three the trials are used up: 27 marks were reported, and the file was that of the last trial, without any.
+        old = ('The first hall is bright. \\setname{Baker}It is cold.\n\n\\setroom{South}Some plain text goes on.\n\nThe early talk by \\name{} is long.\n\n'
+               'The large hall \\room{} is old.\n\n\\setday{Friday}The sad end is near.\n\nThe last \\day{} is dry.')
+        new = ('The second hall is dark. It is warm.\n\nSome simple text goes on.\n\nThe late talk by \\name{} is short.\n\n'
+               'The small hall \\room{} is new.\n\nThe happy end is far.\n\nThe next \\day{} is wet.')
+        own = ''.join(f'\\newcommand\\set{x}[1]{{\\gdef\\{x}{{#1}}}}\\set{x}{{{y}}}' for x, y in (('name', 'Adams'), ('room', 'North'), ('day', 'Monday')))
+        for causes, trials in ((2, repair.SOUGHT), (3, 12)):
+            a, b = (own + (x if causes == 3 else x.partition('\n\n\\setday')[0].partition('\n\nThe happy')[0]) for x in (old, new))
+            with self.subTest(causes=causes), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'SOUGHT', trials):
+                r, _ = self.marked(t, a, b)
+                there = {int(n) for n in re.findall(r'\\TC(?:add|del)(?:box)?(\d+)', (Path(t) / 'work' / 'marked.tex').read_text(encoding='utf-8'))}
+                self.assertEqual((r.errors, len(there)), ([], sum(e.shown for e in r.marks)))
+                self.assertEqual([e.gone for e in r.marks if not e.shown and not e.gone.startswith('\\set')], [])
+                self.assertEqual(bool(r.pages), causes == 3)
+
     def test_what_no_mark_can_mend_is_told_and_costs_no_mark(self) -> None:
         real = engine.render
         with tempfile.TemporaryDirectory() as t, mock.patch('amentex.repair.render', lambda *x, **how: real(*x, **how).replace('Rivers run', 'Rivers stray run')):

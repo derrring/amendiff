@@ -142,6 +142,7 @@ Wrong without a message, or with one under *to check by eye*:
   or gone that is there.
 - A number that the document counts by itself, with `\newcount`, goes on over deleted text. No message names it, since it is
   taken for the number of a page.
+- Behind the last entry of a list of `biblatex`, as in an appendix, a message can name words that are there.
 
 Shown less well than one would like:
 
@@ -157,6 +158,7 @@ Shown less well than one would like:
 - Text that moved is deleted in one place and added in another.
 - The old and the new text of a slide that was rewritten can be more than the slide holds. A message names the pages.
 - A change in the paragraph at which a page breaks can be listed under the page before.
+- With LuaLaTeX and `luatexja` a short deletion in Japanese can have no mark, and is in the list only.
 - With `\DocumentMetadata{tagging=on}` a marked passage that holds a formula or a citation has its colour and no line.
 - In the references of `biblatex` a changed DOI or address shows only its new form. In the list only are a changed
   language, an address, a date, an edition or the like that is gone, and any field that went when the entry got another

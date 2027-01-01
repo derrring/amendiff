@@ -89,6 +89,18 @@ class CommandLine(unittest.TestCase):
                 self.assertEqual(cli.main(), 2)
         self.assertRegex(err.getvalue(), r'^amentex: .*old\.tex.*\n$')
 
+    def test_a_document_without_a_pdf_or_an_aux_file_is_told_in_a_sentence(self) -> None:
+        # Both ended in a traceback.
+        text = '\\documentclass{article}%s\\begin{document}A walk.\\end{document}\n'
+        for setting, missing in (('\\pdfoutput=0 ', 'no PDF'), ('\\nofiles', 'no .aux file')):
+            with self.subTest(missing), tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amentex', f'{t}/old.tex', f'{t}/new.tex', '-o', f'{t}/out']):
+                (Path(t) / 'old.tex').write_text(text % '', encoding='utf-8')
+                (Path(t) / 'new.tex').write_text(text % setting, encoding='utf-8')
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(cli.main(), 2)
+                self.assertRegex(err.getvalue(), rf'^amentex: .*new\.tex: the new version does not compile by itself with pdflatex: {missing}\n$')
+
     def test_a_message_can_quote_what_the_output_cannot_print(self) -> None:
         # In a pipe on Windows the command ended in a traceback after all its work (2026-12-30).
         out = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')

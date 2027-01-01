@@ -114,6 +114,7 @@ class Repair:
         self.more = more  # a list will follow on a page of its own, so the text ends here as it will then
         self.log: list[Step] = []
         self.written = ''  # the marked source of the last trial
+        self.levels: list[int] = []  # and the levels of the marks in it
         self.last: Fault | None = None
         self.in_list = 0  # how often an error was among the references
         self.proof = proof
@@ -183,7 +184,8 @@ class Repair:
         return self.proof.read(self.d / f'{MARKED}.pdf', told, (self.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'))
 
     def reads(self) -> bool:
-        """Step 5. Whether a mark changed, so that another round has to follow."""
+        """Step 5. Whether another round has to follow, since the file is not that of the levels: a mark changed, or the trials of
+        seek() left it with others."""
         assert self.proof
         self.left, starts = self.read()
         if not self.live():
@@ -217,7 +219,7 @@ class Repair:
                 stuck = [t for t in stuck if not t.given_up]
         if changed := sum(a != e.level for a, e in zip(before, self.marks)):
             self.log.append(('pages', len(self.left), f'differences, {changed} marks changed: ' + '; '.join(map(str, self.left[:4]))))
-        return changed > 0
+        return [e.level for e in self.marks] != self.levels
 
     def seek(self, trial: Trial, seen: list[Trial]) -> None:
         """Looks for the cause of a difference among the marks around it, since those at it are out and were not. When it is
@@ -240,12 +242,12 @@ class Repair:
             for e in group:
                 e.drop()
             if not fails():
-                spots, starts = self.read()
-                gone = [t for t in seen if not any(t.meets(s, mark_at(starts, s.at)) for s in spots)]  # others can have the same cause
                 self.halve(group, level, fails)
-                if self.sought <= SOUGHT:  # or not every mark was tried, and those that are out can be right
-                    for t in gone:
-                        self.bring_back(t)
+                if self.sought <= SOUGHT and not self.fault(last=True):  # or not every mark was tried, and those that are out can be right
+                    spots, starts = self.read()
+                    for t in seen:
+                        if not any(t.meets(s, mark_at(starts, s.at)) for s in spots):  # others can have the same cause
+                            self.bring_back(t)
                     return
             for e in group:
                 e.level = level[id(e)]
@@ -316,6 +318,7 @@ class Repair:
         self.tex.start(MARKED)
         end = [] if cut is None else [Edit('end', [Piece(cut, ('\n\\csname @@end\\endcsname\n',))], 0)]
         last_page = [Edit('end', [Piece(end_document(self.new), ('\\TClist\n',))], 0)] if self.more and not end else []
+        self.levels = [e.level for e in self.marks]
         self.written = render(self.new, [*self.marks, *end, *last_page], self.extra, places=True)
         (self.d / f'{MARKED}.tex').write_text(self.written, errors='surrogateescape', encoding='utf-8')
         for run in (1, 2)[:2 - len(end)]:

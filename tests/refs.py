@@ -36,7 +36,7 @@ from amentex.tex import BEFORE, CLEAN
 
 Entry = dict[str, str]  # the fields, and the type under ''
 STYLES = ('numeric', 'alphabetic', 'authoryear', 'apa', 'ieee', 'authortitle', 'numeric-comp', 'nature', 'mla', 'phys', 'trad-abbrv', 'chem-acs', 'verbose')
-BY_STYLE = {'and', 'online', 'available', 'https', 'org'}  # which a style prints with a name or an address, and the list does not tell
+BY_STYLE = {'and', 'online', 'available', 'https', 'org', 'visited', 'on'}  # which a style prints with a name, an address or its date, and the list does not tell
 OPTIONS = ('', 'giveninits=true', 'maxbibnames=2,minbibnames=1', 'sorting=none', 'doi=false', 'maxbibnames=99,giveninits=true')
 HOOKS = ('', '', '', '\\AtEveryBibitem{\\clearfield{month}\\clearfield{number}}', '\\AtEveryBibitem{\\clearlist{location}\\clearfield{note}}', '\\DeclareFieldFormat[article]{title}{#1}')
 MARGIN = 56  # of 2 cm, with the numbers of the lines

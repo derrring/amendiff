@@ -315,7 +315,9 @@ float or a footnote on another page.
 
 Which mark is at a difference is read from the log: each mark writes its number and its place there (`\TCat`). A difference
 whose own marks are out and that is still there can come from one near it, which `Repair.seek()` finds by halves. That takes
-runs of TeX, so their number has a limit, and what is left is told.
+runs of TeX, so their number has a limit, and what is left is told. Each trial writes `marked.tex` with other marks, so the
+loop ends only when the levels of the marks are those of the file that was compiled last (`Repair.levels`): without this the
+program reported marks that the file did not have.
 
 A head or a foot stands outside the text body, whose limits TeX writes at each page (`files.TELL_LIMITS`), and at a height
 that comes back on a third of the pages or more (`check.running()`). It takes both. By the heights alone captions, rows of a

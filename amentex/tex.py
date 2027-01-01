@@ -123,7 +123,11 @@ class Tex:
                 before = next((x[len(mark):] for x in lines[k + 1:k + 40] if x.startswith(mark)), '')
                 found.append((m[1], int(m[2]), m[3], before.removeprefix('...')))
         found = found or [('?', 0, x, '') for x in re.findall(r'^! (.*)', log, re.MULTILINE)]
-        return found or ([] if draft or 'Output written' in log else [('?', 0, 'no PDF', '')])
+        if found or draft:
+            return found
+        # \pdfoutput=0 gives a DVI file, \nofiles no .aux file, which has the numbers of the labels.
+        needed = {'no PDF': re.search(r'Output written on .*\.pdf', log), 'no .aux file': (self.d / f'{job}.aux').exists()}
+        return [('?', 0, x, '') for x, there in needed.items() if not there][:1]
 
     def inputs(self, job: str) -> set[Path]:
         """The files of the document that a run read, without those that it writes itself, as the .aux file of a chapter, which the
