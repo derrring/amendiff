@@ -1,32 +1,33 @@
-# amentex
+# amendiff
 
 *A modern LaTeX diff tool to amend your manuscripts—and pray Reviewer #2 says Amen.*
 
-amentex compares two versions of a LaTeX document and writes a PDF of the new one with the changes marked in it. The
+amendiff compares two versions of a LaTeX document and writes a PDF of the new one with the changes marked in it. The
 marked document compiles, its equations, theorems and references keep the numbers of the new version, and a list of the
 changes stands at its end.
 
 ![A marked document of three pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, formulas, an algorithm, a table and the references marked where they changed, and a picture that changed in its old and its new form](examples/marked.png)
 
-This is version 0.3. It does much and has been used by few: read [Known limits](#known-limits) before you
+This is version 0.4. It does much and has been used by few: read [Known limits](#known-limits) before you
 send a marked PDF to somebody.
 
 ## Install
 
 ```bash
-uv tool install git+https://github.com/derrring/amentex    # or: pipx install git+https://github.com/derrring/amentex
+uv tool install git+https://github.com/derrring/amendiff    # or: pipx install git+https://github.com/derrring/amendiff
 ```
 
 It needs Python 3.12 or later, no further Python packages, and a TeX Live with the engine that the
-document is written for. Without installing, `python3 -m amentex` does the same from a copy of this repository.
+document is written for. Without installing, `python3 -m amendiff` does the same from a copy of this repository.
+Until version 0.3.1 its name was amentex: remove that one with `uv tool uninstall amentex`.
 
 ## Use
 
 ```bash
-amentex examples/old.tex examples/new.tex -o out
+amendiff examples/old.tex examples/new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. Without `-o` the folder is `amentex-out`. A file
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. Without `-o` the folder is `amendiff-out`. A file
 of one of these names that is there already is replaced. The picture above is from these two files. If a picture
 changed or was deleted, there are also `out/pictures-old.pdf` and `out/pictures-new.pdf`, which `marked.tex` reads. With
 `biblatex` there is also `out/marked.bbl`, which has the old references beside the new ones: biber would write it without them.
@@ -42,7 +43,7 @@ The results are in `examples/` as well, beside the two versions ([old](examples/
 A version can be a file of a revision in git, by its path from the current folder:
 
 ```bash
-amentex HEAD~3:paper.tex paper.tex -o out
+amendiff HEAD~3:paper.tex paper.tex -o out
 ```
 
 - **Text.** What was added is blue with a wavy line under it, what was deleted is red and struck out.
@@ -69,10 +70,10 @@ amentex HEAD~3:paper.tex paper.tex -o out
   in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes` the PDF
   has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
 - **The pages are read back.** Without the red text, the marked PDF prints what the new version prints, with the same signs in
-  the same order, and red text is what the old version printed. Where a mark breaks this, amentex takes a simpler one there,
+  the same order, and red text is what the old version printed. Where a mark breaks this, amendiff takes a simpler one there,
   and at last none: then the change is in `changes.md` only. An entry of `biblatex` stays marked, at last with the old one
   whole in red and the new one whole in blue.
-- **To check by eye.** What no simpler mark can repair is told with its page. amentex also says which words differ between the
+- **To check by eye.** What no simpler mark can repair is told with its page. amendiff also says which words differ between the
   two versions without a mark, as after a change of a macro, which references changed without a mark or are not defined, and
   on which pages of the marked PDF text runs off the page.
 - **`--only-new`** marks what is new and leaves out what was deleted.
@@ -80,7 +81,7 @@ amentex HEAD~3:paper.tex paper.tex -o out
   list. With `--only-new` it gives the new version with its additions marked, and nothing else.
 - **`--colors 274762,A56B7A`** gives the marks other colours, the first for what is new and the second for what was deleted.
 
-The new version has to compile by itself. amentex uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
+The new version has to compile by itself. amendiff uses pdfLaTeX, XeLaTeX or LuaLaTeX: the one that a line
 `% !TEX program = ...` names, or that wrote the `.log` file beside the document, or that its packages need. `--engine`
 chooses one. A `.bbl` file beside each version is used, and without one BibTeX or biber is run. `--bbl`
 names the file of the new version when it is somewhere else, as in a build folder. The `.aux` file and the others that
@@ -133,7 +134,7 @@ Wrong without a message, or with one under *to check by eye*:
   message gives the words that print differently for it, but not the symbols.
 - **What the document reads that is no text**, as a package of your own or a file of data, is not compared: a message names the
   files that changed.
-- In an environment for code that amentex does not know, a change has no mark and is in `changes.md` only. It knows those of
+- In an environment for code that amendiff does not know, a change has no mark and is in `changes.md` only. It knows those of
   `listings`, `minted`, `fancyvrb`, `alltt`, `tcolorbox` and `showexpl`, and those that the document defines with a
   command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own,
   and in a line of text neither `\mint` nor the characters of `\MakeShortVerb`.
@@ -190,14 +191,14 @@ It was developed on papers from arXiv with two versions each, most of them in ma
 - **The marked file compiles, with every labelled number right.** This is by design: a mark that does not compile, or that
   shifts a number, is taken out, and the change is listed.
 - **The pages can still be wrong.** A few words can be missing, the name of a command printed, or text run off the page.
-  amentex says which words, and on which pages. It does not see text that runs over the other column of a page.
+  amendiff says which words, and on which pages. It does not see text that runs over the other column of a page.
 
 [`docs/evaluation.md`](docs/evaluation.md) is the record of these runs: the rules, the results with their dates, and a comparison
 with latexdiff.
 
 ## What is here
 
-- `amentex/`: the tool. [`docs/architecture.md`](docs/architecture.md) says how it works and how a change to it is
+- `amendiff/`: the tool. [`docs/architecture.md`](docs/architecture.md) says how it works and how a change to it is
   checked.
 - `tests/`: `python3 -m unittest discover -s tests`. They make papers up, and need `mutool` to read the PDFs back, and biber
   for the references of `biblatex`.
@@ -207,4 +208,4 @@ with latexdiff.
 
 ## Licence
 
-MIT, see [`LICENSE`](LICENSE). amentex shares no code with latexdiff, which gave the idea.
+MIT, see [`LICENSE`](LICENSE). amendiff shares no code with latexdiff, which gave the idea.

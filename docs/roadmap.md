@@ -8,9 +8,10 @@ case occurs, counted on documents, before it is built.
 
 ## Next
 
-**CTAN**, with what it asks for and no more. Version 0.3.0 is submitted, and no later one goes there before it is accepted. Then
-GitHub Actions is set up for it first, and the newest version follows (decided 2027-01-01). Until then `ctan/make.py` makes the
-archive by hand.
+**CTAN**, with what it asks for and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
+another name, since the ending `tex` is kept for engines and distributions, and for a contact in the README (2027-01-01). Version
+0.4.0 is the same program as `amendiff`. When it is accepted, GitHub Actions is set up before a later one goes there. Until then
+`ctan/make.py` makes the archive by hand.
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
@@ -19,18 +20,20 @@ What changes the output or the command line is kept small from now on, since it 
 Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/help/upload-pkg`, `ctan.org/license` and
 `tug.org/texlive/pkgcontrib.html`:
 
-| asked | where amentex stands |
+| asked | where amendiff stands |
 |---|---|
+| a name that says what the program does, and does not end in `tex` | `amendiff`, not yet judged |
+| a contact in the README | met: `ctan/README.md` |
 | a free licence, stated in the README | met: MIT |
 | as few modules beyond the language's own as possible | met: the standard library only |
-| `--help` and `--version` that do something reasonable, and a man page | met: `ctan/amentex.1` |
+| `--help` and `--version` that do something reasonable, and a man page | met: `ctan/amendiff.1` |
 | one archive with every file in a directory named after the package, and no file that can be generated from another | `ctan/make.py` makes it |
-| documentation beyond the README as a PDF, with its source | met: `ctan/amentex-doc.tex`, with the example that is in `examples/` |
-| the script itself, with `#!/usr/bin/env` in its first line and no step such as `setup.py`, which finds its own files from `texmf-dist/scripts/amentex/` behind a link in `bin/` | met on macOS: `ctan/amentex.py`. TeX Live on Windows starts it in another way, which was not tried |
+| documentation beyond the README as a PDF, with its source | met: `ctan/amendiff-doc.tex`, with the example that is in `examples/` |
+| the script itself, with `#!/usr/bin/env` in its first line and no step such as `setup.py`, which finds its own files from `texmf-dist/scripts/amendiff/` behind a link in `bin/` | met on macOS: `ctan/amendiff.py`. TeX Live on Windows starts it in another way, which was not tried |
 | auxiliary files with the name of the package as a prefix | met: the modules are in a wheel beside the script, as in `scripts/minted/` |
 
-TeX Live brings no Python, so on Windows amentex needs one that the user installed. TeX Live 2026 has no package named
-`amentex`; CTAN's own catalogue was not asked.
+TeX Live brings no Python, so on Windows amendiff needs one that the user installed. Neither
+TeX Live 2026 nor the catalogue of CTAN has a package named `amendiff` (2027-01-01).
 
 ## After it, when it is met in use
 

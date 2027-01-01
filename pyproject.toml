@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "amentex"
+name = "amendiff"
 description = "Compare two versions of a LaTeX document and mark the changes in a PDF that compiles"
 readme = "README.md"
 license = "MIT"
@@ -13,16 +13,16 @@ requires-python = ">=3.12"
 dynamic = ["version"]
 
 [project.scripts]
-amentex = "amentex.cli:main"
+amendiff = "amendiff.cli:main"
 
 [project.urls]
-Repository = "https://github.com/derrring/amentex"
+Repository = "https://github.com/derrring/amendiff"
 
 [tool.hatch.version]
-path = "amentex/__init__.py"
+path = "amendiff/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["amentex"]
+packages = ["amendiff"]
 
 # The tools that check the code: ruff check, and mypy.
 
@@ -38,5 +38,5 @@ ignore = ["SIM905"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["amentex", "bench", "tests"]
+files = ["amendiff", "bench", "tests"]
 exclude = ["bench/download\\.py$", "bench/select_papers\\.py$"]

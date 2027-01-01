@@ -11,10 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex.files import WATCH, Flat, flatten, reads
-from amentex.pipeline import prepare
-from amentex.reader import Failure
-from amentex.tex import Tex
+from amendiff.files import WATCH, Flat, flatten, reads
+from amendiff.pipeline import prepare
+from amendiff.reader import Failure
+from amendiff.tex import Tex
 
 BEGIN = '\\documentclass{article}\\usepackage{import,subfiles,tabularx}\n'
 

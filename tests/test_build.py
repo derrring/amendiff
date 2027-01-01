@@ -22,11 +22,11 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 import made
 
-from amentex import engine, pdf, pictures, pipeline, repair, report
-from amentex.check import in_colour, source_kept
-from amentex.marks import ADDED, DELETED
-from amentex.report import LIST_HEAD
-from amentex.tex import ENGINES, Tex, labels, overfull, pages
+from amendiff import engine, pdf, pictures, pipeline, repair, report
+from amendiff.check import in_colour, source_kept
+from amendiff.marks import ADDED, DELETED
+from amendiff.report import LIST_HEAD
+from amendiff.tex import ENGINES, Tex, labels, overfull, pages
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'mutool'))
 FONT = 'HaranoAjiMincho-Regular.otf'
@@ -971,7 +971,7 @@ class Files(unittest.TestCase):
                                       ('chapter.tex', f'The {version} words.\n\\section{{One}}\\label{{a}}\n'), ('chapter.aux', f'% {number}\n')):
                     (home / name).write_text(content, encoding='utf-8')
             r = pipeline.mark(Path(t) / 'old/paper.tex', Path(t) / 'new/paper.tex', Path(t) / 'work')
-        self.assertEqual((r.errors, r.faults), ([], ['data.csv, own.sty: changed, and not compared, since the document reads it in a way that amentex does not follow']))
+        self.assertEqual((r.errors, r.faults), ([], ['data.csv, own.sty: changed, and not compared, since the document reads it in a way that amendiff does not follow']))
 
     def test_what_the_author_ran_before_is_taken_up(self) -> None:
         text = '\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\\section{One}\nSee \\ref{e}. Some %s words.\n\\begin{equation}\\label{e} a=b \\end{equation}\n\\end{document}\n'
@@ -1116,7 +1116,7 @@ class Files(unittest.TestCase):
                 (d / version / 'b.tex').write_text(f'The second part {word}.\n', encoding='utf-8')
             r = pipeline.mark(d / 'old/main.tex', d / 'new/main.tex', d / 'work')
             self.assertNotIn('part stays', (d / 'work/changes.md').read_text(encoding='utf-8'))
-        self.assertEqual((r.errors, r.faults[0]), ([], 'b.tex: changed, and not compared, since the document reads it in a way that amentex does not follow'))
+        self.assertEqual((r.errors, r.faults[0]), ([], 'b.tex: changed, and not compared, since the document reads it in a way that amendiff does not follow'))
 
     def test_the_search_paths_of_the_user_hold(self) -> None:
         # Without its package the document does not compile, and without the other two files its citation is a question

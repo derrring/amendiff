@@ -692,7 +692,7 @@ def title_commands(text: str, end: int) -> list[tuple[int, int]]:
 
 
 class Failure(Exception):
-    """The input cannot be worked on. The message is for the person who gave it. Every error that amentex raises by
+    """The input cannot be worked on. The message is for the person who gave it. Every error that amendiff raises by
     itself is one of these."""
 
 

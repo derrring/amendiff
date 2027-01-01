@@ -1,5 +1,5 @@
-% The manual of amentex. Run pdflatex on it twice, with amentex-example.pdf beside it, which this command makes:
-%   amentex amentex-example-old.tex amentex-example-new.tex -o out     (then out/marked.pdf)
+% The manual of amendiff. Run pdflatex on it twice, with amendiff-example.pdf beside it, which this command makes:
+%   amendiff amendiff-example-old.tex amendiff-example-new.tex -o out     (then out/marked.pdf)
 \documentclass[a4paper]{ltxdoc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -11,28 +11,28 @@
 \usepackage{hologo}
 \usepackage[colorlinks, allcolors=blue!50!black]{hyperref}
 \usepackage{cleveref}
-\newcommand*{\amentexversion}{0.3.1}
-\newcommand*{\amentexdate}{2027-01-01}
+\newcommand*{\amendiffversion}{0.4.0}
+\newcommand*{\amendiffdate}{2027-01-01}
 
 % The options stand in the margin, as the macros of a package do.
 \NewDocElement[macrolike=false, idxtype=option, idxgroup=options, printtype=]{Option}{option}
 \newcommand*{\opt}[1]{\texttt{#1}}
 \newcommand*{\file}[1]{\texttt{#1}}
 \newcommand*{\pkg}[1]{\textsf{#1}}
-\newcommand*{\amentex}{\pkg{amentex}}
+\newcommand*{\amendiff}{\pkg{amendiff}}
 \DisableCrossrefs
 
-\title{The \amentex{} program\thanks{This is version \amentexversion, \url{https://github.com/derrring/amentex}.}\\[1ex]
+\title{The \amendiff{} program\thanks{This is version \amendiffversion, \url{https://github.com/derrring/amendiff}.}\\[1ex]
   \large Two versions of a \LaTeX{} document, and the changes marked in a PDF}
 \author{Jeremy Jiongyi Wang}
-\date{\amentexdate}
+\date{\amendiffdate}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
 \noindent
-\amentex{} compares two versions of a \LaTeX{} document. It writes a PDF of the new version in which added and deleted text is
+\amendiff{} compares two versions of a \LaTeX{} document. It writes a PDF of the new version in which added and deleted text is
 marked, with a list of the changes at its end. The marked document compiles, and its equations, theorems and references keep the
 numbers of the new version. A mark that would break one of the two is made simpler or taken out, and the change is in the list.
 \end{abstract}
@@ -41,7 +41,7 @@ numbers of the new version. A mark that would break one of the two is made simpl
 
 The command
 \begin{verbatim}
-    amentex old.tex new.tex -o out
+    amendiff old.tex new.tex -o out
 \end{verbatim}
 writes three files into the folder \file{out}:
 \begin{description}
@@ -51,7 +51,7 @@ writes three files into the folder \file{out}:
   references that \pkg{biblatex} prints has its number there, and no page.
 \end{description}
 \Cref{fig:example} shows what comes from the example beside this manual, which is in the files
-\file{amentex-example-old.tex} and \file{amentex-example-new.tex}. Without \verb|-o| the folder is \file{amentex-out}.
+\file{amendiff-example-old.tex} and \file{amendiff-example-new.tex}. Without \verb|-o| the folder is \file{amendiff-out}.
 Files in the folder that have these names are replaced. The two versions are not changed.
 
 The file \file{marked.tex} reads others that are written beside it: \file{pictures-old.pdf} and \file{pictures-new.pdf} when a
@@ -60,13 +60,13 @@ picture changed, and \file{marked.bbl} with \pkg{biblatex}.
 A version can also be a file of a revision in git. It is written as the revision, a colon, and the path of the file from the
 current folder:
 \begin{verbatim}
-    amentex HEAD~3:paper.tex paper.tex -o out
+    amendiff HEAD~3:paper.tex paper.tex -o out
 \end{verbatim}
 Pictures and other files that the document reads are taken from the same revision, and have to be tracked there.
 
 \begin{figure}[!tp]
 \setlength{\fboxsep}{0pt}
-\newcommand{\shown}[1]{\fbox{\includegraphics[width=66mm, page=#1]{amentex-example}}}
+\newcommand{\shown}[1]{\fbox{\includegraphics[width=66mm, page=#1]{amendiff-example}}}
 \noindent\makebox[\textwidth][r]{\shown{1}\hspace{2mm}\shown{2}}\par\vspace{2mm}  % they go into the wide margin at the left
 \noindent\makebox[\textwidth][r]{\shown{3}\hspace{2mm}\shown{4}}
 \caption{A marked document, made smaller. Its last page has the list of changes, with the two versions of the picture.}
@@ -75,7 +75,7 @@ Pictures and other files that the document reads are taken from the same revisio
 
 \section{What it needs}
 
-\amentex{} is written in Python and needs version 3.12 or later, which \TeX{} Live does not bring. It needs no further Python
+\amendiff{} is written in Python and needs version 3.12 or later, which \TeX{} Live does not bring. It needs no further Python
 packages. The new version has to compile without errors by itself. An old one with
 errors is compared all the same, and when it gives no PDF, a message says that the pages were not compared.
 
@@ -125,7 +125,7 @@ Prints the version.
 
 \endgroup
 \bigskip\noindent
-The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when \amentex{} could not work on what it
+The exit status is 0 when the marked file compiled, 1 when an error is left in it, and 2 when \amendiff{} could not work on what it
 was given.
 
 \section{How changes are shown}
@@ -161,9 +161,9 @@ the preamble, for code, and for a mark that did not compile.
 
 \subsection{To check by eye}
 
-When the PDF is written, \amentex{} reads the pages back and compares them with those of the two versions. Without the red text
+When the PDF is written, \amendiff{} reads the pages back and compares them with those of the two versions. Without the red text
 they print what the new version prints, and red text is what the old version printed. Where a mark breaks this, a simpler one
-takes its place, and at last none: then the change is in \file{changes.md} only. What is left is told with its page. \amentex{}
+takes its place, and at last none: then the change is in \file{changes.md} only. What is left is told with its page. \amendiff{}
 also says
 \begin{itemize}
 \item which words differ although nothing marks them, as after a change of a macro,
@@ -186,7 +186,7 @@ always the new version as you wrote it.
 \item A change in the preamble has no mark, except in the title, the authors and the date. The words that print differently because
   of it are reported.
 \item A file that the document reads as data, or a package of your own, is not compared. A message names those that changed.
-\item A listing that changed is coloured as a whole. In an environment for code that \amentex{} does not know, the marks are printed
+\item A listing that changed is coloured as a whole. In an environment for code that \amendiff{} does not know, the marks are printed
   as if they were code. It knows those of \pkg{listings}, \pkg{minted}, \pkg{fancyvrb}, \pkg{alltt}, \pkg{tcolorbox} and
   \pkg{showexpl}.
 \item A table whose rows a macro makes has no marks inside.
@@ -204,6 +204,6 @@ can still write files with Lua code or through \file{repstopdf}, as it can when 
 
 \section{Licence}
 
-\amentex{} is under the MIT licence. It shares no code with \pkg{latexdiff}, which gave the idea.
+\amendiff{} is under the MIT licence. It shares no code with \pkg{latexdiff}, which gave the idea.
 
 \end{document}

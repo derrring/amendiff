@@ -15,8 +15,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex import __version__, cli, pipeline
-from amentex.reader import Failure
+from amendiff import __version__, cli, pipeline
+from amendiff.reader import Failure
 
 
 def call(*args: str, result: object = None) -> tuple[int, str, str, mock.Mock]:
@@ -24,7 +24,7 @@ def call(*args: str, result: object = None) -> tuple[int, str, str, mock.Mock]:
     out, err = io.StringIO(), io.StringIO()
     done = {'side_effect': result} if isinstance(result, Exception) else {'return_value': result}
     with mock.patch.object(cli, 'run', **done) as run, mock.patch.object(cli, 'fetch', side_effect=lambda name, to: Path(name)), \
-            mock.patch.object(sys, 'argv', ['amentex', *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            mock.patch.object(sys, 'argv', ['amendiff', *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             status = cli.main()
         except SystemExit as e:
@@ -43,7 +43,7 @@ class CommandLine(unittest.TestCase):
             ('a fault is no error', result(faults=['a word'], pages=['off the page']), 0, 'to check by eye: a word\nto check by eye: off the page\n', ''),
             ('changes without a mark', result(unmarked=3), 0, '3 changes without a mark are in changes.md', ''),
             ('an error is left', result(errors=[('marked.tex', 7, 'Missing $ inserted.')]), 1, '2 marks\n', 'Missing $ inserted.'),
-            ('the input cannot be worked on', Failure('new.tex has no \\begin{document}'), 2, '', 'amentex: new.tex has no \\begin{document}\n'),
+            ('the input cannot be worked on', Failure('new.tex has no \\begin{document}'), 2, '', 'amendiff: new.tex has no \\begin{document}\n'),
         ):
             with self.subTest(name):
                 got = call('old.tex', 'new.tex', result=given)
@@ -63,15 +63,15 @@ class CommandLine(unittest.TestCase):
 
     def test_without_a_folder_the_results_go_into_one_of_their_own(self) -> None:
         # In the current folder they replaced a CHANGES.md of the user, where the case of a name does not count (2026-12-31).
-        self.assertEqual(call('a.tex', 'b.tex', result=result())[3].call_args.args[2], Path('amentex-out'))
+        self.assertEqual(call('a.tex', 'b.tex', result=result())[3].call_args.args[2], Path('amendiff-out'))
 
     def test_what_begins_is_told_on_a_terminal_only(self) -> None:
         for terminal in (True, False):
             err = io.StringIO()
-            with (self.subTest(terminal), mock.patch.object(sys, 'argv', ['amentex', 'a.tex', 'b.tex']), mock.patch.object(err, 'isatty', lambda terminal=terminal: terminal),
-                  mock.patch('amentex.cli.run', side_effect=lambda *a, **how: how['tell']('comparing them') or result()), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err)):
+            with (self.subTest(terminal), mock.patch.object(sys, 'argv', ['amendiff', 'a.tex', 'b.tex']), mock.patch.object(err, 'isatty', lambda terminal=terminal: terminal),
+                  mock.patch('amendiff.cli.run', side_effect=lambda *a, **how: how['tell']('comparing them') or result()), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err)):
                 self.assertEqual(cli.main(), 0)
-                self.assertEqual(err.getvalue(), f'   0 s  comparing them\n   0 s  wrote {Path("amentex-out/marked.pdf")}\n' if terminal else '')
+                self.assertEqual(err.getvalue(), f'   0 s  comparing them\n   0 s  wrote {Path("amendiff-out/marked.pdf")}\n' if terminal else '')
 
     def test_a_wrong_call_ends_before_any_work(self) -> None:
         for args in (['old.tex'], ['old.tex', 'new.tex', '--engine', 'tex'], ['old.tex', 'new.tex', '--unknown'], ['old.tex', 'new.tex', '--no-list', '--source-changes'],
@@ -79,33 +79,33 @@ class CommandLine(unittest.TestCase):
             with self.subTest(args):
                 status, _, err, run = call(*args)
                 self.assertEqual((status, run.called), (2, False))
-                self.assertIn('usage: amentex', err)
-        self.assertEqual(call('--version')[:2], (0, f'amentex {__version__}\n'))
+                self.assertIn('usage: amendiff', err)
+        self.assertEqual(call('--version')[:2], (0, f'amendiff {__version__}\n'))
 
     def test_a_file_that_is_missing_is_told_in_a_sentence(self) -> None:
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amentex', f'{t}/old.tex', f'{t}/new.tex', '-o', t]):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amendiff', f'{t}/old.tex', f'{t}/new.tex', '-o', t]):
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
                 self.assertEqual(cli.main(), 2)
-        self.assertRegex(err.getvalue(), r'^amentex: .*old\.tex.*\n$')
+        self.assertRegex(err.getvalue(), r'^amendiff: .*old\.tex.*\n$')
 
     def test_a_document_without_a_pdf_or_an_aux_file_is_told_in_a_sentence(self) -> None:
         # Both ended in a traceback.
         text = '\\documentclass{article}%s\\begin{document}A walk.\\end{document}\n'
         for setting, missing in (('\\pdfoutput=0 ', 'no PDF'), ('\\nofiles', 'no .aux file')):
-            with self.subTest(missing), tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amentex', f'{t}/old.tex', f'{t}/new.tex', '-o', f'{t}/out']):
+            with self.subTest(missing), tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amendiff', f'{t}/old.tex', f'{t}/new.tex', '-o', f'{t}/out']):
                 (Path(t) / 'old.tex').write_text(text % '', encoding='utf-8')
                 (Path(t) / 'new.tex').write_text(text % setting, encoding='utf-8')
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err):
                     self.assertEqual(cli.main(), 2)
-                self.assertRegex(err.getvalue(), rf'^amentex: .*new\.tex: the new version does not compile by itself with pdflatex: {missing}\n$')
+                self.assertRegex(err.getvalue(), rf'^amendiff: .*new\.tex: the new version does not compile by itself with pdflatex: {missing}\n$')
 
     def test_a_message_can_quote_what_the_output_cannot_print(self) -> None:
         # In a pipe on Windows the command ended in a traceback after all its work (2026-12-30).
         out = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
         with mock.patch.object(cli, 'run', return_value=result(faults=['\u6cb3 is not marked'])), mock.patch.object(cli, 'fetch', side_effect=lambda name, to: Path(name)), \
-                mock.patch.object(sys, 'argv', ['amentex', 'a', 'b']), contextlib.redirect_stdout(out):
+                mock.patch.object(sys, 'argv', ['amendiff', 'a', 'b']), contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(), 0)
         out.seek(0)
         self.assertIn('\\u6cb3 is not marked', out.read())
@@ -115,11 +115,11 @@ class CommandLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, mock.patch.object(pipeline, 'mark', side_effect=AssertionError('the work began')):
             (Path(t) / 'taken').write_text('', encoding='utf-8')
             for out in ('taken', 'taken/below'):
-                with self.subTest(out), mock.patch.object(sys, 'argv', ['amentex', 'old.tex', 'new.tex', '-o', f'{t}/{out}']):
+                with self.subTest(out), mock.patch.object(sys, 'argv', ['amendiff', 'old.tex', 'new.tex', '-o', f'{t}/{out}']):
                     err = io.StringIO()
                     with contextlib.redirect_stderr(err):
                         self.assertEqual(cli.main(), 2)
-                    self.assertRegex(err.getvalue(), rf'^amentex: .*{out.replace("/", "[/\\\\]")}: the results cannot be written there, since .*taken is a file\n$')
+                    self.assertRegex(err.getvalue(), rf'^amendiff: .*{out.replace("/", "[/\\\\]")}: the results cannot be written there, since .*taken is a file\n$')
 
 
 if __name__ == '__main__':

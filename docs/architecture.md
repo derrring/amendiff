@@ -1,22 +1,22 @@
 # Architecture
 
-amentex never alters the new source. A change is shown by text inserted at positions of the new source, and every
+amendiff never alters the new source. A change is shown by text inserted at positions of the new source, and every
 insertion can be made simpler or left out by itself. With all of them out, the marked file is the new source plus the
 definitions of the marks. The rest of the design follows from this property:
 
 - The repair ends. A mark that does not compile is lowered or taken out, and the file with every mark out is one that
-  compiled before amentex touched it.
+  compiled before amendiff touched it.
 - The numbers of the new version stay. The number of every label is compared with the clean compile of the new
   version, and a deletion that shifts one is taken out.
 - The result can be checked without trusting the comparison (§ *Checks*).
 
 latexdiff rewrites the text between its marks. In five of the 33 papers of the first evaluation its output did not
 compile even with every mark removed, so no choice of marks could repair it (`docs/evaluation.md`). That is why
-amentex is an engine of its own and not a repair of latexdiff's output.
+amendiff is an engine of its own and not a repair of latexdiff's output.
 
 ## The way through the code
 
-`python3 -m amentex old.tex new.tex` runs these steps, in `amentex/pipeline.py`. The evaluation and the build tests
+`python3 -m amendiff old.tex new.tex` runs these steps, in `amendiff/pipeline.py`. The evaluation and the build tests
 call the same functions: `prepare()` is the rows down to the pairing, `build()` the last two, and `run()` both in a
 temporary folder.
 
@@ -69,7 +69,7 @@ the new version took by itself, and 90 at least.
 TeX writes down which files it read (`Tex.inputs()`). One that both versions read under the same name, with another content, and
 that is not in its place in the source, is named in a message, whatever it is and whichever package reads it.
 
-`python3 -m amentex` ends with status 0 when the marked file compiled, 1 when an error is left in it, and 2 when the
+`python3 -m amendiff` ends with status 0 when the marked file compiled, 1 when an error is left in it, and 2 when the
 input could not be worked on: a file that is missing or has no `\begin{document}`, a new version that does not compile
 by itself, a Python older than 3.12. Each of these is a `reader.Failure` with a sentence for the user.
 
@@ -331,7 +331,7 @@ column: only a line that is wider than those of the new version is one, by what 
 A command that prints nothing, as a setting, gives an empty box: TeX writes this into the log, and the next round has the
 command without one, since its effect would end with the box.
 
-The random tests take some fixed seeds and some new ones in each run. A test that fails says its seed, and `AMENTEX_SEED`
+The random tests take some fixed seeds and some new ones in each run. A test that fails says its seed, and `AMENDIFF_SEED`
 repeats it.
 
 `check.silent()` takes what is told from the pages: a word that `marked.pdf` prints in the colour of a mark. A first form
@@ -424,7 +424,7 @@ finds nothing to lower and the bisection starts late: 21 rounds in place of 9 fo
   around them. To cross out a sentence with few words left as a whole was tried on twenty sentences and not taken: it says that
   words changed which did not, and where it begins is not for the tool to decide. A lone comma can now part an old formula from
   its new form, so that both are marked whole: 5 of 224 formulas in the eight papers it was tried on.
-- **No code from latexdiff**, whose licence is GPL-3. amentex has the MIT licence.
+- **No code from latexdiff**, whose licence is GPL-3. amendiff has the MIT licence.
 - **The engine of the document, not one of ours.** `tex.engine_of()` finds it: what the author names in the source, what
   wrote the `.log` beside it, the engine of the other version, what the packages need, in this order. The marks differ
   between engines in one place, the PDF operators of the wave (`\TC@pdf` in `marks.py`).

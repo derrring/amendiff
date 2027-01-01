@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE.parent))
 
 from prepare import DATA, bbl_of, main_file
 
-from amentex import engine, pipeline
+from amendiff import engine, pipeline
 
 
 def main(paper: str, most: int = 12) -> None:

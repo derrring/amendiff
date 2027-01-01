@@ -19,8 +19,8 @@ sys.path[:0] = [str(HERE.parent), str(HERE.parent / 'tests')]
 
 from made import LIST
 
-from amentex.reader import group_end
-from amentex.report import LIST_HEAD
+from amendiff.reader import group_end
+from amendiff.report import LIST_HEAD
 
 DATA = HERE.parent / 'data'
 COLOUR = {'TCadd': (38, 96, 164), 'TCdel': (176, 58, 72)}

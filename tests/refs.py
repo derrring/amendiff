@@ -29,10 +29,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT)]
 
-from amentex import pdf, pipeline
-from amentex.check import in_colour
-from amentex.marks import ADDED, DELETED
-from amentex.tex import BEFORE, CLEAN
+from amendiff import pdf, pipeline
+from amendiff.check import in_colour
+from amendiff.marks import ADDED, DELETED
+from amendiff.tex import BEFORE, CLEAN
 
 Entry = dict[str, str]  # the fields, and the type under ''
 STYLES = ('numeric', 'alphabetic', 'authoryear', 'apa', 'ieee', 'authortitle', 'numeric-comp', 'nature', 'mla', 'phys', 'trad-abbrv', 'chem-acs', 'verbose')
@@ -188,7 +188,7 @@ def words(glyphs: list[pdf.Glyph]) -> list[str]:
 
 
 def check(seed: int, style: str | None = None, keep: Path | None = None) -> tuple[list[str], list[str]]:
-    """The rules that a document breaks, with what shows it, and what amentex itself says about the pages."""
+    """The rules that a document breaks, with what shows it, and what amendiff itself says about the pages."""
     library = Library(seed, style)
     with tempfile.TemporaryDirectory() as t:
         d = keep or Path(t)
@@ -229,7 +229,7 @@ if __name__ == '__main__':
             found, said = check(seed, wanted)
         except Exception as e:  # noqa: BLE001 - whatever ends a comparison is a finding, and the others go on
             found, said = [f'marks: {type(e).__name__}: {e}'[:300]], []
-        print('\n'.join([f'seed {seed} {wanted or STYLES[seed % len(STYLES)]}: {"holds" if not found else ""}', *(f'  {x}' for x in found), *(f'  amentex says: {x}' for x in said)]), flush=True)
+        print('\n'.join([f'seed {seed} {wanted or STYLES[seed % len(STYLES)]}: {"holds" if not found else ""}', *(f'  {x}' for x in found), *(f'  amendiff says: {x}' for x in said)]), flush=True)
         return not found
 
     with ThreadPoolExecutor(2) as pool:

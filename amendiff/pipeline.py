@@ -309,9 +309,9 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         unknown = new_document.ask(before.text, flat.text).result()
     for version, p, x in (('old', old, before), ('new', new, flat)):
         if not BODY.search(x.text):
-            raise Failure(f'{p}: \\begin{{document}} is in a file that amentex cannot put in its place')
+            raise Failure(f'{p}: \\begin{{document}} is in a file that amendiff cannot put in its place')
         (d / f'TC{version}.tex').write_text(x.text, errors='surrogateescape', encoding='utf-8')
-    faults = [f'{", ".join(sorted(out))}: changed, and not compared, since the document reads it in a way that amentex does not follow'] if out else []
+    faults = [f'{", ".join(sorted(out))}: changed, and not compared, since the document reads it in a way that amendiff does not follow'] if out else []
     if old_tex.also and (taken := sorted(versions[0].name(x) for x in before.files | old_tex.inputs(BEFORE) if x.is_relative_to(here) and not x.is_relative_to(there) and x.suffix.lower() not in PICTURES)):
         faults.append(f'{", ".join(taken)}: not found beside the old version, and taken from the new one')
 

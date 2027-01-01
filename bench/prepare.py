@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from amentex.files import rough
-from amentex.reader import Failure, without_comments
+from amendiff.files import rough
+from amendiff.reader import Failure, without_comments
 
 DATA = ROOT / 'data'
 

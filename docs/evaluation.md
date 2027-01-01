@@ -1,7 +1,7 @@
 # Evaluation
 
 All papers were last run on 2027-01-01, before version 0.3.1: **67 of 71 pass**, 53 before the marked PDF was read back and
-repaired by it (`amentex/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 3
+repaired by it (`amendiff/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 3
 papers a fault is reported, 18 before. The four that do not pass: 2603.01331 has a year at another place in two references,
 whose cause is not found in the trials allowed, 2603.01367 has deleted formulas with commands that only the old version defines,
 most of what 2603.01463 does not show is deleted listings of code, which are listed only, and 2603.02459 has no list in the PDF.

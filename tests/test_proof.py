@@ -17,10 +17,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex import check, engine, pdf, pipeline, proof, repair
-from amentex.check import in_colour, running
-from amentex.marks import ADDED, DELETED
-from amentex.proof import (
+from amendiff import check, engine, pdf, pipeline, proof, repair
+from amendiff.check import in_colour, running
+from amendiff.marks import ADDED, DELETED
+from amendiff.proof import (
     Spot,
     against,
     against_old,
@@ -33,7 +33,7 @@ from amentex.proof import (
     unlisted,
     words,
 )
-from amentex.tex import BEFORE, CLEAN, MARKED, Tex
+from amendiff.tex import BEFORE, CLEAN, MARKED, Tex
 
 BLACK = (0.0, 0.0, 0.0)
 RED = (DELETED[0] / 255, DELETED[1] / 255, DELETED[2] / 255)
@@ -273,7 +273,7 @@ class Repaired(unittest.TestCase):
         old = 'Rivers run in the first valley. Birds sing in the second valley. Snow falls in the last valley. Winds blow over the fourth valley.'
         new = 'Rivers run in the green valley. Birds sing in the wide valley. Snow falls in the third valley. Winds blow over the cold valley.'
         for trials, out, told in ((repair.SOUGHT, ['third'], []), (2, [], ['p. 1: "stray" is too much'])):
-            with self.subTest(trials=trials), tempfile.TemporaryDirectory() as t, mock.patch('amentex.repair.render', render), mock.patch.object(repair, 'SOUGHT', trials):
+            with self.subTest(trials=trials), tempfile.TemporaryDirectory() as t, mock.patch('amendiff.repair.render', render), mock.patch.object(repair, 'SOUGHT', trials):
                 r, _ = self.marked(t, old, new)
                 self.assertEqual((r.errors, [e.come for e in r.marks if not e.shown], r.pages), ([], out, told))
 
@@ -306,14 +306,14 @@ class Repaired(unittest.TestCase):
 
     def test_what_no_mark_can_mend_is_told_and_costs_no_mark(self) -> None:
         real = engine.render
-        with tempfile.TemporaryDirectory() as t, mock.patch('amentex.repair.render', lambda *x, **how: real(*x, **how).replace('Rivers run', 'Rivers stray run')):
+        with tempfile.TemporaryDirectory() as t, mock.patch('amendiff.repair.render', lambda *x, **how: real(*x, **how).replace('Rivers run', 'Rivers stray run')):
             r, _ = self.marked(t, 'Rivers run in the first valley.', 'Rivers run in the green valley.')
         self.assertEqual(r.errors, [])
         self.assertEqual([x for x in r.pages if 'stray' in x], ['p. 1: "stray" is too much'])
         self.assertTrue(all(e.shown for e in r.marks))
 
     def test_there_is_a_list_when_the_marked_file_does_not_compile(self) -> None:
-        with tempfile.TemporaryDirectory() as t, mock.patch('amentex.repair.definitions', lambda extra='': '\\TCcannotcompile'), mock.patch('amentex.engine.definitions', lambda extra='': '\\TCcannotcompile'):
+        with tempfile.TemporaryDirectory() as t, mock.patch('amendiff.repair.definitions', lambda extra='': '\\TCcannotcompile'), mock.patch('amendiff.engine.definitions', lambda extra='': '\\TCcannotcompile'):
             d = Path(t)
             for name, text in (('old', 'A long walk.'), ('new', 'A short walk.')):
                 (d / f'{name}.tex').write_text((TEXT % text).replace('\\usepackage{own}', ''), encoding='utf-8')

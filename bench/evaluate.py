@@ -1,8 +1,8 @@
-"""Run amentex on downloaded papers and count what passes. The rules are in docs/evaluation.md.
+"""Run amendiff on downloaded papers and count what passes. The rules are in docs/evaluation.md.
 
     evaluate.py [--save NAME] [--against NAME] [paper ...]
 
-Without papers it takes those of bench/papers.json. Each paper is unpacked again and goes the way of amentex.pipeline in
+Without papers it takes those of bench/papers.json. Each paper is unpacked again and goes the way of amendiff.pipeline in
 a new folder, data/w/<id>/run, as a document does on the command line. Its result goes to data/engine/<id>.json. --save
 keeps the table of this run as data/runs/NAME.json, and --against prints which papers got worse than in such a table: a
 paper can need three times the repair and still pass, so the count of passes alone does not show a step back.
@@ -25,9 +25,9 @@ sys.path.insert(0, str(HERE.parent))
 
 from prepare import DATA, bbl_of, sources
 
-from amentex import engine, pipeline, reader, tex
-from amentex.check import compared, source_kept, undone, unexplained, words
-from amentex.report import LIST_HEAD
+from amendiff import engine, pipeline, reader, tex
+from amendiff.check import compared, source_kept, undone, unexplained, words
+from amendiff.report import LIST_HEAD
 
 WORKERS = 6
 CAP = 0.10  # the largest part of the change that may go unshown in a paper that passes

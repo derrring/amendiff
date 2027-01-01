@@ -14,8 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex.git import fetch
-from amentex.reader import Failure
+from amendiff.git import fetch
+from amendiff.reader import Failure
 
 
 @unittest.skipUnless(shutil.which('git'), 'needs git')

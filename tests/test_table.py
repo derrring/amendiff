@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex import engine, table
-from amentex.reader import read
+from amendiff import engine, table
+from amendiff.reader import read
 
 HEAD = 'Name & One & Two'
 ROWS = ['alpha & 1.5 & 2.5', 'beta & 3.5 & 4.5', 'gamma & 5.5 & 6.5', 'delta & 7.5 & 8.5']

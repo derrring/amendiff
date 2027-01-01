@@ -26,8 +26,8 @@ from html import unescape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# The tests take these papers beside those that they always take, so each run sees new ones. To repeat a run: AMENTEX_SEED=...
-FRESH = int(os.environ.get('AMENTEX_SEED') or random.SystemRandom().randrange(1000, 10 ** 6))
+# The tests take these papers beside those that they always take, so each run sees new ones. To repeat a run: AMENDIFF_SEED=...
+FRESH = int(os.environ.get('AMENDIFF_SEED') or random.SystemRandom().randrange(1000, 10 ** 6))
 WORDS = '''the scheme converges when mesh step tends to zero and each solution stays bounded on compact sets we now show that
 operator is monotone so comparison holds for every data in this class because estimate does not depend on time horizon
 a similar argument gives upper bound of same order while lower one follows from duality as measure has finite second
@@ -269,7 +269,7 @@ def check(seed: int, engine: str = 'pdflatex') -> tuple[int, int, list[str], int
         for name, s in (('old', old), ('new', new)):
             (d / name).mkdir()
             (d / name / f'{name}.tex').write_text(s, encoding='utf-8')
-        run = subprocess.run([sys.executable, '-m', 'amentex', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out'), '--engine', engine], cwd=ROOT, capture_output=True, text=True, check=False, encoding='utf-8')
+        run = subprocess.run([sys.executable, '-m', 'amendiff', str(d / 'old/old.tex'), str(d / 'new/new.tex'), '-o', str(d / 'out'), '--engine', engine], cwd=ROOT, capture_output=True, text=True, check=False, encoding='utf-8')
         if run.returncode or 'error' in run.stdout:
             keep = Path(tempfile.gettempdir()) / f'made-{seed}'
             keep.mkdir(exist_ok=True)

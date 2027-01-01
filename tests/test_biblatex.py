@@ -17,12 +17,12 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 import refs
 from made import FRESH
 
-from amentex import biblatex, check, pdf, pipeline, report
-from amentex.check import in_colour
-from amentex.engine import Edit, Piece
-from amentex.marks import ADDED, DELETED
-from amentex.tex import BEFORE as BEFORE_JOB
-from amentex.tex import CLEAN
+from amendiff import biblatex, check, pdf, pipeline, report
+from amendiff.check import in_colour
+from amendiff.engine import Edit, Piece
+from amendiff.marks import ADDED, DELETED
+from amendiff.tex import BEFORE as BEFORE_JOB
+from amendiff.tex import CLEAN
 
 TOOLS = all(shutil.which(x) for x in ('pdflatex', 'biber'))
 OLD = r'''

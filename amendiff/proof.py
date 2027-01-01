@@ -265,7 +265,7 @@ def between_names(s: Spot) -> bool:
 
 
 def quoted(run: list[Word]) -> list[Word]:
-    """A deleted text without the words that amentex puts in place of a picture."""
+    """A deleted text without the words that amendiff puts in place of a picture."""
     for k, (x, y) in enumerate(pairwise(run)):
         if (x.text, y.text) == ('picture', 'deleted'):
             end = next((n for n, z in enumerate(run[k:], k) if z.text == ']'), len(run))

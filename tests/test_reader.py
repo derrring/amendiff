@@ -10,8 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex import check, engine
-from amentex.reader import Atom, Reader, end_document, plain, read
+from amendiff import check, engine
+from amendiff.reader import Atom, Reader, end_document, plain, read
 
 
 def atoms(source: str) -> list[Atom]:

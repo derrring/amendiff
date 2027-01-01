@@ -1,11 +1,11 @@
-.TH AMENTEX 1 "2027-01-01" "amentex 0.3.1"
+.TH AMENDIFF 1 "2027-01-01" "amendiff 0.4.0"
 .SH NAME
-amentex \- mark the changes between two versions of a LaTeX document in a PDF
+amendiff \- mark the changes between two versions of a LaTeX document in a PDF
 .SH SYNOPSIS
-.B amentex
+.B amendiff
 [\fIoptions\fR] \fIold\fR \fInew\fR
 .SH DESCRIPTION
-.B amentex
+.B amendiff
 compares two versions of a LaTeX document.
 It writes
 .IR marked.pdf ,
@@ -24,7 +24,7 @@ The words of the result are compared with those of the two versions, and a diffe
 .TP
 \fB\-o\fR, \fB\-\-output\fR \fIDIR\fR
 Write to this folder,
-.I amentex\-out
+.I amendiff\-out
 without this option.
 Files in it that have the names of the results are replaced.
 .TP
@@ -78,8 +78,8 @@ What TeX made of it is still written.
 The input could not be worked on.
 .SH EXAMPLES
 .nf
-amentex old.tex new.tex \-o out
-amentex HEAD~3:paper.tex paper.tex \-o out
+amendiff old.tex new.tex \-o out
+amendiff HEAD~3:paper.tex paper.tex \-o out
 .fi
 .SH REQUIREMENTS
 Python 3.12 or later, and a TeX system with the engine that the document is written for.
@@ -87,5 +87,5 @@ Python 3.12 or later, and a TeX system with the engine that the document is writ
 .BR latexdiff (1)
 .PP
 The manual is
-.IR amentex\-doc.pdf .
-The project is at https://github.com/derrring/amentex, where errors can be reported.
+.IR amendiff\-doc.pdf .
+The project is at https://github.com/derrring/amendiff, where errors can be reported.

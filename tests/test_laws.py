@@ -22,8 +22,8 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 from made import FRESH, Paper
 
-from amentex import engine, formula, marks, pdf, pictures, report
-from amentex.check import (
+from amendiff import engine, formula, marks, pdf, pictures, report
+from amendiff.check import (
     as_written,
     biber_labels,
     source_kept,
@@ -31,8 +31,8 @@ from amentex.check import (
     unexplained,
     words,
 )
-from amentex.reader import begin_document, read
-from amentex.tex import Tex, steady
+from amendiff.reader import begin_document, read
+from amendiff.tex import Tex, steady
 
 SEEDS = (*range(1, 13), *range(FRESH, FRESH + 6))
 DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
@@ -137,7 +137,9 @@ class Laws(unittest.TestCase):
             marks, missing, _ = engine.compare(old, new)
             self.assertEqual(unexplained(old, new, marks, missing), ({}, {}), f'seed {seed}')
             for kind in ('del', 'add'):
-                lost = next(e for e in marks if e.kind == kind and words(e.gone + e.come))
+                lost = next((e for e in marks if e.kind == kind and words(e.gone + e.come)), None)
+                if lost is None:
+                    self.fail(f'seed {seed}: no mark of the kind {kind}')
                 gone, come = unexplained(old, new, [e for e in marks if e is not lost], missing)
                 self.assertEqual((gone, come), (words(lost.gone), words(lost.come)), f'seed {seed}')
 
@@ -284,7 +286,7 @@ class Laws(unittest.TestCase):
             time.sleep(.05)
             now[0] -= 1
 
-        with tempfile.TemporaryDirectory() as t, mock.patch('amentex.tex.subprocess.run', side_effect=slow) as run, ThreadPoolExecutor(3) as pool:
+        with tempfile.TemporaryDirectory() as t, mock.patch('amendiff.tex.subprocess.run', side_effect=slow) as run, ThreadPoolExecutor(3) as pool:
             for job in 'abc':
                 (Path(t) / f'{job}.bcf').touch()
             list(pool.map(Tex(Path(t), Path(t)).bibliography, 'abc'))
@@ -297,7 +299,7 @@ class Laws(unittest.TestCase):
             with tempfile.TemporaryDirectory() as t:
                 log = f'(./a.tex\n{path}:12: Undefined control sequence.\nl.12 ...of \\nosuch\n                  \nOutput written on a.pdf (1 page).\n'
                 (Path(t) / 'a.log').write_text(log, encoding='utf-8')
-                with mock.patch('amentex.tex.subprocess.run'):
+                with mock.patch('amendiff.tex.subprocess.run'):
                     self.assertEqual(Tex(Path(t), Path(t)).run('a'), [(path, 12, 'Undefined control sequence.', 'of \\nosuch')])
 
     def test_each_list_of_references_keeps_its_own_order(self) -> None:

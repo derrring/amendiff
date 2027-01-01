@@ -107,7 +107,7 @@ class Tex:
         except subprocess.TimeoutExpired:
             return [('timeout', 0, 'timeout', '')]
         except FileNotFoundError:
-            raise Failure(f'{self.engine} was not found; amentex needs a TeX installation') from None
+            raise Failure(f'{self.engine} was not found; amendiff needs a TeX installation') from None
         self.took = time.monotonic() - started
         log = (self.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')
         if (m := re.search(r"I can't write on file `\"?(.+)/[^/]*'", log)) and '..' not in m[1] and not (self.d / m[1]).exists():

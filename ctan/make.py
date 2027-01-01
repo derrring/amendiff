@@ -1,4 +1,4 @@
-"""Write amentex.zip as CTAN takes it, into a folder outside this repository. Needs uv, zip and pdflatex.
+"""Write amendiff.zip as CTAN takes it, into a folder outside this repository. Needs uv, zip and pdflatex.
 
     python3 ctan/make.py FOLDER
 
@@ -25,10 +25,10 @@ def run(*command: str | Path, cwd: Path) -> str:
 
 def check(package: Path, version: str) -> None:
     """The manual and the man page have the options of the program, and its version."""
-    told = run(sys.executable, package / 'amentex.py', '--help', cwd=package)
+    told = run(sys.executable, package / 'amendiff.py', '--help', cwd=package)
     options = set(re.findall(LONG, told[told.index('options:'):]))
-    manual = (package / 'amentex-doc.tex').read_text(encoding='utf-8')
-    page = (package / 'amentex.1').read_text(encoding='utf-8').replace('\\-', '-').replace('\\fB', ' ')
+    manual = (package / 'amendiff-doc.tex').read_text(encoding='utf-8')
+    page = (package / 'amendiff.1').read_text(encoding='utf-8').replace('\\-', '-').replace('\\fB', ' ')
     for name, text, found in (('manual', manual, re.findall(r'\\DescribeOption\{(--[a-z-]+)\}', manual)),
                               ('man page', page, re.findall(LONG, page[page.index('.SH OPTIONS'):page.index('.SH EXIT')]))):
         if set(found) != options:
@@ -44,29 +44,29 @@ def main() -> None:
     if out.is_relative_to(REPOSITORY):
         raise SystemExit('the folder is to be outside the repository')
     out.mkdir(parents=True, exist_ok=True)
-    found = re.search(r"__version__ = '([^']+)'", (REPOSITORY / 'amentex' / '__init__.py').read_text(encoding='utf-8'))
+    found = re.search(r"__version__ = '([^']+)'", (REPOSITORY / 'amendiff' / '__init__.py').read_text(encoding='utf-8'))
     assert found
     with tempfile.TemporaryDirectory() as t:
-        d, package = Path(t), Path(t) / 'amentex'
+        d, package = Path(t), Path(t) / 'amendiff'
         package.mkdir()
         run('uv', 'build', '--wheel', '-o', package, '.', cwd=REPOSITORY)
         (package / '.gitignore').unlink(missing_ok=True)  # which uv puts beside the wheel
-        for name in ('README.md', 'amentex.py', 'amentex.1', 'amentex-doc.tex'):
+        for name in ('README.md', 'amendiff.py', 'amendiff.1', 'amendiff-doc.tex'):
             shutil.copy(HERE / name, package)
         shutil.copy(REPOSITORY / 'LICENSE', package)
         for x in ('old', 'new'):
-            shutil.copy(REPOSITORY / 'examples' / f'{x}.tex', package / f'amentex-example-{x}.tex')
+            shutil.copy(REPOSITORY / 'examples' / f'{x}.tex', package / f'amendiff-example-{x}.tex')
         check(package, found[1])
-        run(sys.executable, package / 'amentex.py', 'amentex-example-old.tex', 'amentex-example-new.tex', '-o', d / 'marked', cwd=package)
-        shutil.copy(d / 'marked' / 'marked.pdf', package / 'amentex-example.pdf')
+        run(sys.executable, package / 'amendiff.py', 'amendiff-example-old.tex', 'amendiff-example-new.tex', '-o', d / 'marked', cwd=package)
+        shutil.copy(d / 'marked' / 'marked.pdf', package / 'amendiff-example.pdf')
         for _ in range(3):
-            run('pdflatex', '-interaction=nonstopmode', '-halt-on-error', f'-output-directory={d}', 'amentex-doc.tex', cwd=package)
-        shutil.copy(d / 'amentex-doc.pdf', package)
-        (package / 'amentex.py').chmod(0o755)
-        run('zip', '-r', '-X', 'amentex.zip', 'amentex', cwd=d)
-        shutil.copy(d / 'amentex.zip', out)
-        shutil.copy(package / 'amentex-doc.pdf', out)
-        print(f'amentex {found[1]}:', *sorted(f.name for f in package.iterdir()), sep='\n  ')
+            run('pdflatex', '-interaction=nonstopmode', '-halt-on-error', f'-output-directory={d}', 'amendiff-doc.tex', cwd=package)
+        shutil.copy(d / 'amendiff-doc.pdf', package)
+        (package / 'amendiff.py').chmod(0o755)
+        run('zip', '-r', '-X', 'amendiff.zip', 'amendiff', cwd=d)
+        shutil.copy(d / 'amendiff.zip', out)
+        shutil.copy(package / 'amendiff-doc.pdf', out)
+        print(f'amendiff {found[1]}:', *sorted(f.name for f in package.iterdir()), sep='\n  ')
 
 
 main()
