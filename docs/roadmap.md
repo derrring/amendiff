@@ -15,14 +15,15 @@ another name, since the ending `tex` is kept for engines and distributions, and 
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
-**0.4.1**, repairs and nothing new, after CTAN has accepted 0.4.0 and the upload runs from GitHub Actions, which it is the first to use
-(decided 2027-01-01). A fault that is met in use before then goes first.
+**0.4.1**, repairs and nothing new, after CTAN has accepted 0.4.0 and the upload runs from GitHub Actions, which it is the
+first to use (decided 2027-01-01). A fault that is met in use before then goes first.
 
 - **Messages about text behind the references.** With `biblatex`, what follows the last entry, as an appendix, is read as part of
   it, and words that are there are told as wrong: 13 messages on a made-up document. 19 of the 71 papers have text behind their
   references. One of them uses `biblatex`, and it has no such message.
-- **Short deletions in Japanese with `luatexja`** have no mark and no message, and are in the list only: all 6 of a made-up
-  document. With XeLaTeX and with `CJKutf8` they are marked.
+- **Commands inside other packages.** The marks use some of `biblatex` and `hyperref`, which a new version can rename. Of ten that
+  were renamed on trial, the tests did not notice three: `\blx@listsetup`, `\blx@mkbibfootnote` and `\bbx@lasthash`. Each gets a
+  test. Without `\blx@hook@bibitem` the marks in the references are gone without a word, so a run says which command is missing.
 - **A random test that failed once** (`test_a_change_that_is_neither_marked_nor_listed_is_found`, 2027-01-01): the document had no
   mark of one kind. About 10 000 others did not do so. It names its seed now, so the next failure can be run again.
 - **`report.entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines with
@@ -30,6 +31,22 @@ What changes the output or the command line is kept small from now on, since it 
 
 Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
 stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
+
+**0.5.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
+the same repair makes the result faster and more complete. 45 of the 71 papers need a repair. The 12 with the most runs have 44%
+of all runs, and 3 of the 4 papers that fail are among them (the run of `docs/evaluation.md`).
+
+- **Commands that only the old version defines.** TeX is asked for their meaning, so that a deleted formula prints as it did. In
+  2603.01367 such formulas are left out, and that paper has 30% of all that is not shown. First it is counted how many papers have
+  such commands.
+- **The causes of the repairs, in order of what they cost**, over the 45 papers. Of 212 steps 83 follow a page that reads wrong and
+  66 an error of TeX. Only a cause that several papers share is taken up. If each paper has its own, this item is dropped.
+
+Three numbers tell whether it helped: the runs of TeX for all papers (1523), the part of the change that is not shown (2.27%) and
+the papers that pass (67). About 39% of what is not shown is code deleted in 2603.01463, which is meant to be in the list only.
+
+**When TeX Live 2027 is out**, all tests run with it once on Linux and on Windows, and the 71 papers once. The weekly run is on Linux
+only, and the one on Windows keeps TeX Live 2026 until its cache gets another name.
 
 ## What CTAN asks for
 
@@ -53,6 +70,8 @@ TeX Live 2026 nor the catalogue of CTAN has a package named `amendiff` (2027-01-
 
 ## After it, when it is met in use
 
+- **Short deletions in Japanese with `luatexja`** have no mark and no message, and are in the list only: all 6 of a made-up
+  document. With XeLaTeX and with `CJKutf8` they are marked.
 - **The line numbers of `lineno` in the list.** 13 of the 71 papers load it, and the list gives them the page and the section only.
 - **Regions that the user chooses**, where the comparison is off, or whole.
 - **Bibliographies of `biblatex` for each chapter** (`refsection`), and with `defernumbers`. None of the 71 papers has one.
