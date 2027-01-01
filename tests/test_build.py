@@ -278,11 +278,12 @@ class Marks(unittest.TestCase):
     def test_old_macros_print_in_deleted_text_wherever_they_were_defined(self) -> None:
         # A macro that moved into a style file, or that the old version had defined anew, is not to be defined a second time in
         # the marked file: that error takes out all marks.
-        letters = {'moved': 'qa', 'twice': 'qb', 'outside': 'qc', 'styled': 'qd', 'second': 'qe', 'silent': 'qf', 'vec': 'qg'}
+        letters = {'moved': 'qa', 'twice': 'qb', 'outside': 'qc', 'styled': 'qd', 'second': 'qe', 'silent': 'qf', 'vec': 'qg', 'chosen': 'qi', 'bare': 'qj', 'signed': 'qk'}
         of = {name: f'\\mathrm{{{x}}}' for name, x in letters.items()}
         moved = f'\\newif\\ifmine\\minetrue\n\\newcommand{{\\moved}}{{\\ifmine {of["moved"]}\\else no\\fi}}\n'
         old = (moved + f'\\newcommand{{\\twice}}{{no}}\n\\renewcommand{{\\twice}}{{{of["twice"]}}}\n\\newcommand{{\\inner}}{{{of["outside"]}}}\n\\newcommand{{\\outside}}{{\\inner_h}}\n'
-               f'\\def\\first{{no}}\\def\\second{{{of["second"]}}}\n\\newcommand{{\\silent}}{{\\relax{of["silent"]}}}\n\\renewcommand{{\\vec}}[1]{{\\mathbf{{#1}}}}\n\\usepackage{{mathtools}}\n\\newcommand{{\\far}}{{\\mathrm{{qh}}\\coloneqq 1}}\n')
+               f'\\def\\first{{no}}\\def\\second{{{of["second"]}}}\n\\newcommand{{\\silent}}{{\\relax{of["silent"]}}}\n\\renewcommand{{\\vec}}[1]{{\\mathbf{{#1}}}}\n\\usepackage{{mathtools}}\n\\newcommand{{\\far}}{{\\mathrm{{qh}}\\coloneqq 1}}\n'
+               f'\\newcommand{{\\option}}[2][{of["chosen"]}]{{#1#2}}\n\\newcommand{{\\chosen}}{{\\option{{x}}}}\n\\newcommand{{\\within}}{{{of["bare"]}}}\n\\newcommand\\bare\\within\n\\def\\mk#1#2{{#2}}\\newcommand{{\\signed}}{{\\mk@{{{of["signed"]}}}}}\n')
         page = '\\documentclass{article}\n%s\\begin{document}\nIt begins here.\n\n%sIt ends %s.\n\\end{document}\n'
         gone = ''.join(f'A sentence on ${f"{chr(92)}vec{{{x}}}" if name == "vec" else chr(92) + name}$ goes.\n\n' for name, x in [*letters.items(), ('far', 'qh')])
         with tempfile.TemporaryDirectory() as t:
@@ -300,6 +301,23 @@ class Marks(unittest.TestCase):
         self.assertNotIn('no', red)
         # \\coloneqq is of a package that the new version does not load: nothing can print it, and the list has the sentence.
         self.assertNotIn('qh', red)
+
+    def test_a_definition_comes_back_as_it_is_written(self) -> None:
+        # A comment takes the end of its line with it. Without the comments that end is a blank, and an empty line a new paragraph.
+        source = '\\newcommand{\\eg}[1][%\n ]{%\n  % for {example\n  e.g.%\n}'
+        self.assertEqual(dict(engine.defined(f'% \\newcommand{{\\eg}}{{no}}\n{source}\nAnd more.')), {'\\eg': source})
+
+    def test_what_the_new_version_uses_keeps_its_meaning(self) -> None:
+        # \\@ifundefined says of a command that means \\relax that it is not defined.
+        page = '\\documentclass{article}\n%s\n\\begin{document}\nIt begins.\n\n%sAnd so $\\rev{y}$ is %s.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / 'old.tex').write_text(page % ('\\newcommand{\\rev}[1]{\\mathrm{zz}#1}', 'We have $\\rev{x}$ here.\n\n', 'old'), encoding='utf-8')
+            (d / 'new.tex').write_text(page % ('\\let\\rev\\relax', '', 'new'), encoding='utf-8')
+            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False)
+            printed = ''.join(g.text for p in pdf.read(d / 'work/marked.pdf') for g in p.glyphs)
+        self.assertEqual(r.errors, [])
+        self.assertIn('Andsoyis', printed)
 
     def test_a_name_that_ends_in_xspace_keeps_the_blank_before_a_mark(self) -> None:
         # \\xspace looks at what follows, and expanded the mark up to its brace, before which it sets no blank: "Foocarefully"
@@ -1302,6 +1320,18 @@ class Numbers(unittest.TestCase):
 @unittest.skipUnless(TOOLS, 'needs pdflatex and mutool')
 class Repair(unittest.TestCase):
     """Marks that do not compile."""
+
+    def test_an_old_macro_that_does_not_compile_costs_its_own_marks_only(self) -> None:
+        # Its definition stands before the text, where no mark can be taken out for it.
+        page = '\\documentclass{article}\n%s\n\\begin{document}\nIt begins.\n\n%sIt ends %s.\n\\end{document}\n'
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / 'old.tex').write_text(page % ('\\newenvironment{claim}[1]{\\def\\name{#1}}{}', '\\begin{claim}{a}\\end{claim}Here is \\name{} too.\n\n', 'there'), encoding='utf-8')
+            (d / 'new.tex').write_text(page % ('', '', 'now'), encoding='utf-8')
+            r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False)
+        self.assertEqual(r.errors, [])
+        self.assertEqual({e.gone.strip() for e in r.marks if not e.shown and '\\name' not in e.gone}, set())
+        self.assertTrue(any(e.shown and e.gone == 'there' for e in r.marks))
 
     def test_without_rounds_or_places_only_the_edits_that_fail_go_out(self) -> None:
         # Eight separate faults: a stretch that grew with each of them took every mark of a set of slides out.

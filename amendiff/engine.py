@@ -435,24 +435,39 @@ REFERENCED_ONLY = re.compile(r'(?m)^[^%\n]*(?:\{autonum\}|showonlyrefs)')
 CALL = re.compile(r'\\(?!h(?:yper)?ref(?![A-Za-z]))((eq|[cC]|auto)?ref|[A-Za-z]*(?:ref|cite[A-Za-z]*))(\*?\s*(?:\[[^\]]*\]\s*)*)\{([^{}]*)\}')
 
 
-DEFINITION = re.compile(r'(?<!\\)(?:\\\\)*(\\(?:(?:re|provide)?newcommand|providecommand|def|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{?(\\(?:[A-Za-z@]+|[^A-Za-z@\s]))\}?)')
-COMMAND = re.compile(r'\\(?:[A-Za-z@]+|[^A-Za-z@\s])')
+ONE_COMMAND = r'\\(?:[A-Za-z]+|[^\W\d_]+|\S)'  # with XeLaTeX its name can have other letters
+DEFINITION = re.compile(rf'(?<!\\)(?:\\\\)*(\\(def|(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{{?({ONE_COMMAND})\}}?)')
+COMMAND = re.compile(ONE_COMMAND)
+INNER_COMMAND = re.compile(r'\\[A-Za-z@]*@')
 
 
-def defined(source: str) -> Iterator[tuple[str, str]]:
-    """The commands that a source defines, each with its definition. One inside of another definition is a part of that."""
-    source, at = without_comments(source), 0
-    while m := DEFINITION.search(source, at):
-        at = group_end(source, j) if (j := source.find('{', m.end())) >= 0 else -1
-        if at > 0:
-            yield m[2], source[m.start(1):at]
+def commands(source: str) -> set[str]:
+    return set(COMMAND.findall(without_comments(source)))
+
+
+def defined(source: str, style: bool = False) -> Iterator[tuple[str, str]]:
+    """The commands that a source defines, each with its definition as it is written there. One inside of another definition is a
+    part of that. One with an inner command, as in a style file, is left out, since that can need what is set around it."""
+    clear, at = without_comments(source, blanks=True), 0
+    while m := DEFINITION.search(clear, at):
+        at = start = m.end()
+        if m[2] == 'def':  # what its arguments stand between goes up to the brace
+            start = clear.find('{', at)
         else:
-            at = m.end()
+            while clear[(start := past(r'\s*', clear, start)):start + 1] == '[' and (stop := group_end(clear, start, ']')) > 0:
+                start = stop
+        end = -1 if start < 0 else group_end(clear, start) if clear[start:start + 1] == '{' else past(f'(?:{ONE_COMMAND}|.)?', clear, start)
+        if end < 0:
+            continue
+        at = end
+        inner = style or clear.rfind('\\makeatletter', 0, m.start(1)) > clear.rfind('\\makeatother', 0, m.start(1))
+        if not (inner and INNER_COMMAND.search(clear, m.start(1), end)):
+            yield m[3], source[m.start(1):end]
 
 
 def of_styles(sources: Iterable[str]) -> dict[str, str]:
-    """What style files define and what can stand alone: an inner command can need what the file sets."""
-    return {name: x for source in sources for name, x in defined(source) if '@' not in x}
+    """What style files define."""
+    return {name: x for source in sources for name, x in defined(source, style=True)}
 
 
 def meanings(text: str, styles: Mapping[str, str], undefined: Collection[str]) -> dict[str, str]:
@@ -462,7 +477,7 @@ def meanings(text: str, styles: Mapping[str, str], undefined: Collection[str]) -
     out = {**styles, **dict(defined(text[:begin]))}
     for name, x in defined(text[begin:]):
         out.setdefault(name, x)
-    while lost := [name for name, x in out.items() if any(y[1:] in undefined and y not in out for y in COMMAND.findall(x) if y != name)]:
+    while lost := [name for name, x in out.items() if any(y[1:] in undefined and y not in out for y in commands(x) if y != name)]:
         for name in lost:
             del out[name]
     return out
@@ -472,7 +487,7 @@ def needed(used: str, known: Mapping[str, str]) -> dict[str, str]:
     """Those of the definitions that a text needs, with those that they need themselves."""
     found, todo = set[str](), [used]
     while todo:
-        new = {x for x in COMMAND.findall(todo.pop()) if x in known} - found
+        new = {x for x in commands(todo.pop()) if x in known} - found
         found |= new
         todo += [known[x] for x in new]
     return {name: x for name, x in known.items() if name in found}
@@ -1246,12 +1261,23 @@ def in_floats(atoms: list[Atom]) -> list[bool]:
     return out
 
 
-def lost_macros(known: Mapping[str, str], new_text: str, used: str) -> str:
-    """The definitions that the deleted text needs, each for the case that the new version has no such command, which only TeX knows:
-    a package can define it, also one of the author."""
-    there = {name for name, _ in defined(new_text)}
-    out = ''.join(f'\\TC@lost{name}{{{re.sub(r"^\\(?:re|provide)(?:newcommand|command)", r"\\newcommand", x)}}}{{}}\n' for name, x in needed(used, known).items() if name not in there)
-    return f'\\makeatletter\n\\def\\TC@lost#1{{\\@ifundefined{{\\expandafter\\@gobble\\string#1}}}}\n{out}\\makeatother\n' if out else ''
+OLD_MACROS = '% Macros of the old version, for the deleted text:\n', '% These were the macros of the old version.\n'
+
+
+def lost_macros(known: Mapping[str, str], undefined: Collection[str], new_text: str, used: str) -> str:
+    """The definitions that the deleted text needs. What the new version uses it has, with its own meaning. Of the other commands TeX
+    has told which are missing, and it is asked in the marked file for those whose names are signs or other letters."""
+    there, out = commands(new_text), ''
+    for name, x in needed(used, known).items():
+        if name not in there and (name[1:] in undefined or not re.fullmatch('[A-Za-z]+', name[1:])):
+            out += f'\\TClost{name}{{{re.sub(r"^\\(?:re|provide)(?:newcommand|command)", r"\\newcommand", x)}}}{{}}\n'
+    begin, end = OLD_MACROS
+    return f'{begin}\\makeatletter\\def\\TClost#1{{\\@ifundefined{{\\expandafter\\@gobble\\string#1}}}}\\makeatother\n{out}{end}' if out else ''
+
+
+def without_macros(extra: str) -> str:
+    begin, end = OLD_MACROS
+    return extra[:extra.index(begin)] + extra[extra.index(end) + len(end):] if begin in extra else extra
 
 
 WITH_WORDS = re.compile(r'\\TC(?:(?:add|del)(?:box)?|cut|new|cell|block)(?=\{)|\\TCopen(?= )')
@@ -1328,7 +1354,7 @@ def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = ''
     (old, _), (new, _) = read(old_text), read(new_text)
     marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined - {x[1:] for x in known}, entries), deletions, redrawn, count(1))
     marker.run(align(old, new))
-    macros = lost_macros(known, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
+    macros = lost_macros(known, undefined, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
     for e in marker.out:
         e.gone, e.said = marker.names.source(e.gone), e.said and marker.names.source(e.said)
     unseen = UNSEEN[bool(OWN_COMMENT.search(old_text + new_text))]

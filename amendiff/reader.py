@@ -172,9 +172,10 @@ def trimmed(s: str) -> str:
     return s.lstrip()[:len(out) + bool(re.search(r'(?<!\\)(?:\\\\)*\\$', out))]
 
 
-def without_comments(s: str, join: bool = False) -> str:
-    """The source without its comments. join: without the line end after each comment too, as TeX reads it."""
-    return re.sub(f'({LINK.pattern})|{COMMENT}' + (r'\n?' if join else ''), lambda m: m[1] or m[0][:m[0].index('%')], s)
+def without_comments(s: str, join: bool = False, blanks: bool = False) -> str:
+    """The source without its comments. join: without the line end after each comment too, as TeX reads it. blanks: with as many
+    blanks in the place of each, so that what follows keeps its position."""
+    return re.sub(f'({LINK.pattern})|{COMMENT}' + (r'\n?' if join else ''), lambda m: m[1] or m[0][:(k := m[0].index('%'))] + ' ' * (len(m[0]) - k) * blanks, s)
 
 
 def ends_lines(s: str) -> bool:

@@ -16,7 +16,8 @@ these steps:
    sifted. When this does not help either, all come back: the difference is not theirs, and the messages tell it.
 
 When the rounds are used up, all edits are sifted against any fault. With every edit out the file is the new source and
-the definitions of the marks, so what Repair leaves compiles whenever those definitions do.
+the definitions of the marks, so what Repair leaves compiles whenever those definitions do. Those that the old version made go out
+when they do not.
 """
 from __future__ import annotations
 
@@ -30,9 +31,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .biblatex import OLD
-from .engine import FULL, WHOLE, Edit, Piece, definitions, render
+from .engine import FULL, WHOLE, Edit, Piece, definitions, render, without_macros
 from .proof import Proof, Spot, mark_at
-from .reader import end_document
+from .reader import begin_document, end_document
 from .tex import CLEAN, MARKED, Error, Numbers, Tex, labels, overfull, steady
 
 ROUNDS = 60
@@ -134,7 +135,7 @@ class Repair:
             if n > 1:
                 self.tell(f'compiling it again, with {len(self.live())} marks')
             fault = self.fault(last=True)
-            if self.unbox():
+            if self.unbox() or n == 1 and fault and fault.error and self.spares_macros():
                 continue
             if fault and self.live():
                 self.act(fault)
@@ -153,6 +154,21 @@ class Repair:
             self.runs = 0  # there is no PDF
         elif self.proof:
             self.left, _ = self.read()
+
+    def spares_macros(self) -> bool:
+        """Takes the macros of the old version out when TeX has an error in them alone. The marks that need them go down then."""
+        if (without := without_macros(self.extra)) == self.extra:
+            return False
+        written, before = self.written, [(e.level, e.lines, e.spans) for e in self.marks]
+        for e in self.marks:
+            e.drop()
+        if broken := self.fault(begin_document(self.new).end()):
+            self.extra = without
+            self.log.append(('macros', broken.line, broken.text[:90]))
+        self.written = written  # with the places of the marks, by which the fault before this trial is told
+        for e, (level, lines, spans) in zip(self.marks, before):
+            e.level, e.lines, e.spans = level, lines, spans
+        return broken is not None
 
     def unbox(self) -> bool:
         """Takes the box from each added command that printed nothing, as a setting, whose effect ended with the box."""

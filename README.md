@@ -132,6 +132,9 @@ Wrong without a message, or with one under *to check by eye*:
   its key there, and with `defernumbers` it turns every number into [0].
 - **A change in the preamble** other than the title, the authors and the date has no mark. Its lines are in `changes.md`, and a
   message gives the words that print differently for it, but not the symbols.
+- Where a table or a figure follows a list of `biblatex`, a message can name words behind it that are there.
+- A macro of yours prints in deleted text as the new version defines it, and else as the preamble of the old one did, also where a
+  group of the old text gave it another meaning.
 - **What the document reads that is no text**, as a package of your own or a file of data, is not compared: a message names the
   files that changed.
 - In an environment for code that amendiff does not know, a change has no mark and is in `changes.md` only. It knows those of

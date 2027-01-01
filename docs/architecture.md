@@ -236,18 +236,19 @@ test in `tests/test_reader.py` that names the reading and the paper where it was
 ## Facts asked of TeX
 
 Whether a command is defined depends on the class and the packages, which no table knows. `tex.undefined()` asks TeX:
-one run of the new preamble tests every command that the old text uses and the new one does not, with `\@ifundefined`.
+one run of the new preamble tests every command that the old text uses and the new one does not.
 The question includes a name that no document defines. If that name does not come back as undefined, the run failed
 and its answer is not used.
 
 Deleted text keeps its commands when the new document defines them. A command that only the old version defined, in its
 source or in a style file of the author, gets its definition back, with those that it needs itself (`engine.meanings()`,
-`engine.needed()`). Each stands in the marked file for the case that the new version has no such command, and TeX decides
-there, since a macro can have moved into a style file. A command that the new version defines in another way prints in deleted
-text as it does now. Three kinds do not come back: one of a package no longer loaded, one whose definition needs such a
-command, and one of a style file with an inner command (`@`), which can need what that file sets. They are printed by their
-names, `\TCname{...}`. The old version did not print that, so the check of the pages takes the mark out, and the change is in
-the list. A reference to a label of the old version prints the number that the old `.aux` file had
+`engine.needed()`), as it is written there, when TeX has told that the new version has no such command: a macro can have moved
+into a style file. Old macros that TeX does not take go out together, and the marks that need them go down
+(`Repair.spares_macros()`). Of two definitions in the branches of a conditional the second one counts. A command that the new
+version defines in another way prints in deleted text as it does now. Three kinds do not come back: one of a package no longer
+loaded, one whose definition needs such a command, and one with an inner command (`@`), which can need what is set around it.
+They are printed by their names, `\TCname{...}`. The old version did not print that, so the check of the pages takes the mark
+out, and the change is in the list. A reference to a label of the old version prints the number that the old `.aux` file had
 for it, under a key with the prefix `TCold:`. The link of the old number leads to where the new version has that label, and
 is left out when it has none: the place that the old `.aux` file names is that of another equation now.
 
