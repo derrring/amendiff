@@ -51,11 +51,6 @@ TeX Live 2026 nor the catalogue of CTAN has a package named `amendiff` (2027-01-
 
 ## After it, when it is met in use
 
-- **Text that moved** is shown as deleted in one place and added in another. In 20 of the 71 papers of the evaluation whole
-  sentences of 30 words or more in all stand unchanged in another place, 3.5% of all deleted words (2026-12-30). latexdiff
-  issues #162 and #259 ask for it.
-- **The answer to the referees**: a comment in the source, such as `% R1.3`, names what a change answers, and the list gives the
-  page and the line of each. Only the author knows which change answers which comment.
 - **The line numbers of `lineno` in the list.** 13 of the 71 papers load it, and the list gives them the page and the section only.
 - **Regions that the user chooses**, where the comparison is off, or whole.
 - **Bibliographies of `biblatex` for each chapter** (`refsection`), and with `defernumbers`. None of the 71 papers has one.

@@ -424,6 +424,12 @@ finds nothing to lower and the bisection starts late: 21 rounds in place of 9 fo
   around them. To cross out a sentence with few words left as a whole was tried on twenty sentences and not taken: it says that
   words changed which did not, and where it begins is not for the tool to decide. A lone comma can now part an old formula from
   its new form, so that both are marked whole: 5 of 224 formulas in the eight papers it was tried on.
+- **Text that moved is deleted in one place and added in another.** A note such as "moved to page 12" would print what neither
+  version has, and every word of the marked PDF is from one of the two (decided 2027-01-01). In 20 of the 71 papers whole
+  sentences of 30 words or more in all stand unchanged in another place, 3.5% of all deleted words.
+- **No answers to referees.** A comparison finds what changed. Which comment of a referee a change answers only the author knows,
+  and to write it down is the work of a system for annotations (decided 2027-01-01). The list gives the page and the line of each
+  change.
 - **No code from latexdiff**, whose licence is GPL-3. amendiff has the MIT licence.
 - **The engine of the document, not one of ours.** `tex.engine_of()` finds it: what the author names in the source, what
   wrote the `.log` beside it, the engine of the other version, what the packages need, in this order. The marks differ
