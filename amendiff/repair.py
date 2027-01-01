@@ -135,7 +135,7 @@ class Repair:
             if n > 1:
                 self.tell(f'compiling it again, with {len(self.live())} marks')
             fault = self.fault(last=True)
-            if self.unbox() or n == 1 and fault and fault.error and self.spares_macros():
+            if self.unbox() or n == 1 and fault and fault.error and self.spares_macros(fault):
                 continue
             if fault and self.live():
                 self.act(fault)
@@ -155,14 +155,17 @@ class Repair:
         elif self.proof:
             self.left, _ = self.read()
 
-    def spares_macros(self) -> bool:
-        """Takes the macros of the old version out when TeX has an error in them alone. The marks that need them go down then."""
-        if (without := without_macros(self.extra)) == self.extra:
+    def spares_macros(self, fault: Fault) -> bool:
+        """Takes the macros of the old version out when TeX has an error in them alone. The marks that need them go down then. An
+        error in the text is not theirs, since each of them that fails does so before it."""
+        begin = begin_document(self.new).end()
+        in_text = fault.error and fault.error[0].endswith('.bbl') or fault.place is not None and fault.place > self.new.find('\n', begin) >= 0
+        if in_text or (without := without_macros(self.extra)) == self.extra:
             return False
         written, before = self.written, [(e.level, e.lines, e.spans) for e in self.marks]
         for e in self.marks:
             e.drop()
-        if broken := self.fault(begin_document(self.new).end()):
+        if broken := self.fault(begin):
             self.extra = without
             self.log.append(('macros', broken.line, broken.text[:90]))
         self.written = written  # with the places of the marks, by which the fault before this trial is told

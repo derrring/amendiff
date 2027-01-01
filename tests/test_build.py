@@ -283,7 +283,7 @@ class Marks(unittest.TestCase):
         moved = f'\\newif\\ifmine\\minetrue\n\\newcommand{{\\moved}}{{\\ifmine {of["moved"]}\\else no\\fi}}\n'
         old = (moved + f'\\newcommand{{\\twice}}{{no}}\n\\renewcommand{{\\twice}}{{{of["twice"]}}}\n\\newcommand{{\\inner}}{{{of["outside"]}}}\n\\newcommand{{\\outside}}{{\\inner_h}}\n'
                f'\\def\\first{{no}}\\def\\second{{{of["second"]}}}\n\\newcommand{{\\silent}}{{\\relax{of["silent"]}}}\n\\renewcommand{{\\vec}}[1]{{\\mathbf{{#1}}}}\n\\usepackage{{mathtools}}\n\\newcommand{{\\far}}{{\\mathrm{{qh}}\\coloneqq 1}}\n'
-               f'\\newcommand{{\\option}}[2][{of["chosen"]}]{{#1#2}}\n\\newcommand{{\\chosen}}{{\\option{{x}}}}\n\\newcommand{{\\within}}{{{of["bare"]}}}\n\\newcommand\\bare\\within\n\\def\\mk#1#2{{#2}}\\newcommand{{\\signed}}{{\\mk@{{{of["signed"]}}}}}\n')
+               f'\\newcommand{{\\option}}[2][{of["chosen"]}]{{#1#2}}\n\\newcommand{{\\chosen}}{{\\option{{x}}}}\n\\newcommand{{\\within }}{{{of["bare"]}}}\n\\newcommand\\bare\\within\n\\def\\mk#1#2{{#2}}\\newcommand{{\\signed}}{{\\mk@{{{of["signed"]}}}}}\n')
         page = '\\documentclass{article}\n%s\\begin{document}\nIt begins here.\n\n%sIt ends %s.\n\\end{document}\n'
         gone = ''.join(f'A sentence on ${f"{chr(92)}vec{{{x}}}" if name == "vec" else chr(92) + name}$ goes.\n\n' for name, x in [*letters.items(), ('far', 'qh')])
         with tempfile.TemporaryDirectory() as t:
@@ -306,6 +306,11 @@ class Marks(unittest.TestCase):
         # A comment takes the end of its line with it. Without the comments that end is a blank, and an empty line a new paragraph.
         source = '\\newcommand{\\eg}[1][%\n ]{%\n  % for {example\n  e.g.%\n}'
         self.assertEqual(dict(engine.defined(f'% \\newcommand{{\\eg}}{{no}}\n{source}\nAnd more.')), {'\\eg': source})
+
+    def test_a_percent_sign_in_deleted_text_hides_no_macro(self) -> None:
+        # The text of all marks is searched at once, and a comment that one of them seems to begin would go on through the others.
+        known = {'\\eg': '\\newcommand{\\eg}{e.g.% \\ie\n}', '\\ie': '\\newcommand{\\ie}{i.e.}'}
+        self.assertEqual(engine.needed('\\verb|%| and \\eg', known).keys(), {'\\eg'})
 
     def test_what_the_new_version_uses_keeps_its_meaning(self) -> None:
         # \\@ifundefined says of a command that means \\relax that it is not defined.

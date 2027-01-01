@@ -38,7 +38,7 @@ from .files import (
 )
 from .marks import ADDED, DELETED, Colour, recoloured
 from .proof import Proof
-from .reader import BODY, Failure
+from .reader import BODY, Failure, without_comments
 from .repair import Repair, Step
 from .report import entries, finish, in_preamble, number
 from .tex import (
@@ -310,7 +310,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         new_document.ask(text[old] + (source(versions[0].bbl) if versions[0].bbl else ''), text[new])
         (before, flat), out, (old_run, new_run) = gather(versions, new_document.ask)
         styles = engine.of_styles(source(x) for x in sorted(old_tex.inputs(BEFORE)) if x.suffix in ('.sty', '.cls'))
-        unknown = new_document.ask(before.text + ''.join(engine.needed(before.text, styles).values()), flat.text).result()
+        unknown = new_document.ask(before.text + ''.join(engine.needed(without_comments(before.text), styles).values()), flat.text).result()
     for version, p, x in (('old', old, before), ('new', new, flat)):
         if not BODY.search(x.text):
             raise Failure(f'{p}: \\begin{{document}} is in a file that amendiff cannot put in its place')

@@ -436,7 +436,7 @@ CALL = re.compile(r'\\(?!h(?:yper)?ref(?![A-Za-z]))((eq|[cC]|auto)?ref|[A-Za-z]*
 
 
 ONE_COMMAND = r'\\(?:[A-Za-z]+|[^\W\d_]+|\S)'  # with XeLaTeX its name can have other letters
-DEFINITION = re.compile(rf'(?<!\\)(?:\\\\)*(\\(def|(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{{?({ONE_COMMAND})\}}?)')
+DEFINITION = re.compile(rf'(?<!\\)(?:\\\\)*(\\(def|(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand)\*?\s*\{{?({ONE_COMMAND})\s*\}}?)')
 COMMAND = re.compile(ONE_COMMAND)
 INNER_COMMAND = re.compile(r'\\[A-Za-z@]*@')
 
@@ -484,12 +484,11 @@ def meanings(text: str, styles: Mapping[str, str], undefined: Collection[str]) -
 
 
 def needed(used: str, known: Mapping[str, str]) -> dict[str, str]:
-    """Those of the definitions that a text needs, with those that they need themselves."""
-    found, todo = set[str](), [used]
-    while todo:
-        new = {x for x in commands(todo.pop()) if x in known} - found
+    """Those of the definitions that a text without comments needs, with those that they need themselves."""
+    found, new = set[str](), set(COMMAND.findall(used)) & known.keys()
+    while new:
         found |= new
-        todo += [known[x] for x in new]
+        new = {x for name in new for x in commands(known[name])} & known.keys() - found
     return {name: x for name, x in known.items() if name in found}
 
 

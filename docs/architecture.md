@@ -242,15 +242,17 @@ and its answer is not used.
 
 Deleted text keeps its commands when the new document defines them. A command that only the old version defined, in its
 source or in a style file of the author, gets its definition back, with those that it needs itself (`engine.meanings()`,
-`engine.needed()`), as it is written there, when TeX has told that the new version has no such command: a macro can have moved
-into a style file. Old macros that TeX does not take go out together, and the marks that need them go down
+`engine.needed()`), as it is written there, when TeX has told that the new version has no such command: a macro can have
+moved into a style file. Old macros that TeX does not take go out together, and the marks that need them go down
 (`Repair.spares_macros()`). Of two definitions in the branches of a conditional the second one counts. A command that the new
-version defines in another way prints in deleted text as it does now. Three kinds do not come back: one of a package no longer
-loaded, one whose definition needs such a command, and one with an inner command (`@`), which can need what is set around it.
-They are printed by their names, `\TCname{...}`. The old version did not print that, so the check of the pages takes the mark
-out, and the change is in the list. A reference to a label of the old version prints the number that the old `.aux` file had
-for it, under a key with the prefix `TCold:`. The link of the old number leads to where the new version has that label, and
-is left out when it has none: the place that the old `.aux` file names is that of another equation now.
+version defines in another way prints in deleted text as it does now. With one whose name still stands in the new version,
+but without a definition, the change is in the list only, since TeX is not asked for that name. Three kinds do not come back:
+one of a package no longer loaded, one whose definition needs such a command, and one with an inner command (`@`), which can
+need what is set around it. They are printed by their names, `\TCname{...}`. The old version did not print that, so the check
+of the pages takes the mark out, and the change is in the list. A reference to a label of the old version prints the number
+that the old `.aux` file had for it, under a key with the prefix `TCold:`. The link of the old number leads to where the new
+version has that label, and is left out when it has none: the place that the old `.aux` file names is that of another
+equation now.
 
 ## The repair
 
