@@ -6,6 +6,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:  # the image has the newest TeX Live, and the marks use commands inside other packages; runs from the default branch only
+    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
