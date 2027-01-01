@@ -26,7 +26,8 @@ document is written for. Without installing, `python3 -m amentex` does the same 
 amentex examples/old.tex examples/new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. The picture above is from these two files. If a picture
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. Without `-o` the folder is `amentex-out`. What an earlier run
+left there is replaced, and so is any other file of these names. The picture above is from these two files. If a picture
 changed or was deleted, there are also `out/pictures-old.pdf` and `out/pictures-new.pdf`, which `marked.tex` reads. With
 `biblatex` there is also `out/marked.bbl`, which has the old references beside the new ones: biber would write it without them.
 
@@ -59,9 +60,13 @@ amentex HEAD~3:paper.tex paper.tex -o out
   `[reference 3]` for an entry of `biblatex`. What the text does not mark, or marks only as a whole, as a listing of code, is
   in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes` the PDF
   has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
-- **To check by eye.** amentex reads the PDFs back. It says which words differ between the two versions without a mark, as
-  after a change of a macro, which references changed without a mark or are not defined, on which pages of the marked PDF text
-  runs off the page, and which words are missing there because of a mark. It reports this and does not repair it.
+- **The pages are read back.** Without the red text, the marked PDF prints what the new version prints, with the same signs in
+  the same order, and red text is what the old version printed. Where a mark breaks this, amentex takes a simpler one there,
+  and at last none: then the change is in `changes.md` only. An entry of `biblatex` stays marked, at last with the old one
+  whole in red and the new one whole in blue.
+- **To check by eye.** What no simpler mark can repair is told with its page. amentex also says which words differ between the
+  two versions without a mark, as after a change of a macro, which references changed without a mark or are not defined, and
+  on which pages of the marked PDF text runs off the page.
 - **`--only-new`** marks what is new and leaves out what was deleted.
 - **`--no-list`** ends the PDF with the last page of the document, without the list and the old pictures. `changes.md` has the
   list. With `--only-new` it gives the new version with its additions marked, and nothing else.
@@ -120,12 +125,12 @@ Wrong without a message, or with one under *to check by eye*:
   message gives the words that print differently for it, but not the symbols.
 - **What the document reads that is no text**, as a package of your own or a file of data, is not compared: a message names the
   files that changed.
-- An added command that changes a setting for the text after it can lose its effect in the marked PDF, such as
-  `\crefalias`, after which references print "Section A" for "Appendix A".
-- In an environment for code that amentex does not know, the marks are printed as if they were code. It knows those of
+- In an environment for code that amentex does not know, a change has no mark and is in `changes.md` only. It knows those of
   `listings`, `minted`, `fancyvrb`, `alltt`, `tcolorbox` and `showexpl`, and those that the document defines with a
   command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own,
   and in a line of text neither `\mint` nor the characters of `\MakeShortVerb`.
+- The label of an entry of `biblatex` is that of the new version. A deleted citation prints "et al." where the old one had all
+  names, when the entry was cited before.
 
 Shown less well than one would like:
 
@@ -142,14 +147,14 @@ Shown less well than one would like:
 - The old and the new text of a slide that was rewritten can be more than the slide holds. A message names the pages.
 - A change in the paragraph at which a page breaks can be listed under the page before.
 - With `\DocumentMetadata{tagging=on}` a marked passage that holds a formula or a citation has its colour and no line.
-- In the references of `biblatex` a changed DOI or address shows only its new form, and the "and" before an author who went
-  has no mark. In the list only are a changed language, an address, a date, an edition or the like that is gone, and any field
-  that went when the entry got another type. The list tells a change also when the style does not print that field, or prints
-  it in a way of its own, as the year in `phys`. It does not have an "and others" that came or went, a date that became
-  "circa" or uncertain, key words, nor what few styles print, as an annotation or an abstract: where such a change prints
-  other words, a message names them, but no number and no word of one or two letters, as in "et al." In a citation with
-  several keys in braces of their own, as `\textcites{b}{c}`, a change behind the first one prints the keys as text. A document
-  that looks into a field with `\AtEveryBibitem`, or gives it another format there, meets the marks in it.
+- In the references of `biblatex` a changed DOI or address shows only its new form. In the list only are a changed
+  language, an address, a date, an edition or the like that is gone, and any field that went when the entry got another
+  type. The list tells a change also when the style does not print that field, or prints it in a way of its own, as the
+  year in `phys`. It does not have an "and others" that came or went, a date that became "circa" or uncertain, key
+  words, nor what few styles print, as an annotation or an abstract: where such a change prints other words, a message
+  names them, but no number and no word of one or two letters, as in "et al." In a citation with several keys in braces
+  of their own, as `\textcites{b}{c}`, a change behind the first one prints the keys as text. A document that looks into
+  a field with `\AtEveryBibitem`, or gives it another format there, meets the marks in it.
 
 Tried little or not at all:
 

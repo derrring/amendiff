@@ -13,7 +13,7 @@ one. Of an address only the new form has a colour. The checks of biblatex for nu
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from difflib import SequenceMatcher
 from typing import NamedTuple
 
@@ -41,6 +41,8 @@ BIBLIOGRAPHY = re.compile(r'\\printbibliography(?![A-Za-z@])')
 OLD, BOTH = 'TCold:', 'TCboth:'  # the keys of the old entry, and of one that has the old and the new names
 HIDDEN = 'skipbib=true,skipbiblist=true'  # it can be cited, and the list does not print it
 
+# \TC@counted and \TC@one set each name of a list of both versions with its place, the number of names and the end of its own
+# version, so that the style puts the signs between them as it does there. Those of the old version are red.
 MARKS = r'''\makeatletter
 \protected\def\TCbib#1{\csgdef{TCbib@\detokenize{#1}}}
 \def\TC@bibitem{\immediate\write\m@ne{TCENTRY \thefield{entrykey}}\ifdefined\TC@lasthash\global\let\bbx@lasthash\TC@lasthash\global\let\TC@lasthash\@undefined\fi\csuse{TCalso@\thefield{entrykey}}\csuse{TCbib@\thefield{entrykey}}}
@@ -49,10 +51,11 @@ MARKS = r'''\makeatletter
 \def\TC@colorfootnote#1#2{\ifx\current@color\TC@went\TC@footnote{#1}{\color{tcdel}#2}\else\ifx\current@color\TC@came\TC@footnote{#1}{\color{tcadd}#2}\else\TC@footnote{#1}{#2}\fi\fi}
 \AtBeginDocument{\let\TC@footnote\blx@mkbibfootnote\let\blx@mkbibfootnote\TC@colorfootnote\csletcs{TC@hook}{blx@hook@bibitem}\gpreto\blx@hook@bibitem{\TC@bibitem}\AtBeginBibliography{\TC@label{labelnumberwidth}\TC@label{labelalphawidth}\aftergroup\TC@nobibitem}\NumCheckSetup{\TC@numcheck}}
 \protected\long\def\TCfield#1#2{\def\TC@value{#2}\restorefield{#1}{\TC@value}}
-\protected\def\TCwhole#1{\color{tc#1}\let\color\TC@nocolor\TC@names{#1}}
+\protected\def\TCplain#1{\color{tc#1}\let\color\TC@nocolor}
+\protected\def\TCwhole#1{\TCplain{#1}\TC@names{#1}}
 \def\TC@names#1{\letcs\TC@name{TC#1}\@for\TC@x:=family,given,prefix,suffix\do{\edef\TC@now{\noexpand\TC@inname{\TC@x}}\TC@now}}
 \def\TC@inname#1{\csletcs{TC@name@#1}{mkbibname#1}\csdef{mkbibname#1}##1{\TC@name{\csuse{TC@name@#1}{##1}}}}
-\protected\def\TCgone{\ifundef\bbx@lasthash{}{\global\let\TC@lasthash\bbx@lasthash\global\undef\bbx@lasthash}\def\TC@numcheck{\let\TCdel\@firstofone\let\TCdelbox\@firstofone}\TCwhole{del}}
+\protected\def\TCgone{\ifundef\bbx@lasthash{}{\global\let\TC@lasthash\bbx@lasthash\global\undef\bbx@lasthash}\def\TC@numcheck{\let\TCdel\@firstofone\let\TCdelbox\@firstofone}}
 \protected\def\TCanchor#1{\ifdefined\hypertarget\raisebox{\baselineskip}[\z@][\z@]{\hypertarget{cite.\the\c@refsection @#1}{}}\fi}
 \def\TC@format#1#2{\csedef{TC@type@#1}{\thefield{entrytype}}\iffieldformatundef[\csuse{TC@type@#1}]{#1}{\csdef{TC@type@#1}{*}\iffieldformatundef{#1}{\DeclareFieldFormat{#1}{##1}}{}}{}%
 \savefieldformat[\csuse{TC@type@#1}]{#1}\edef\TC@now{\noexpand\DeclareFieldFormat[\csuse{TC@type@#1}]{#1}}\TC@now{{\restorefieldformat[\csuse{TC@type@#1}]{#1}#2}}}
@@ -60,9 +63,22 @@ MARKS = r'''\makeatletter
 \protected\def\TCtwice#1#2#3{\TC@format{#1}{\TCdel{\TC@inbox{\entrydata*{#2}{\TC@hold\csuse{TC@hook}\TC@counts#3}}} \TCadd{\TC@inbox{\printtext[#1]{##1}}}}}
 \def\TC@label#1{\iffieldformatundef{#1}{}{\savefieldformat{#1}\DeclareFieldFormat{#1}{{\ifcsname TCsign@\thefield{entrykey}\endcsname\color{tc\csname TCsign@\thefield{entrykey}\endcsname}\fi\restorefieldformat{#1}\printtext[#1]{##1}}}}}
 \protected\def\TConce#1{\TC@format{#1}{\color{tcadd}\let\color\TC@nocolor\printtext[#1]{##1}}}
-\protected\def\TCbothname{\TC@both\savename\restorename\c@maxnames}
-\protected\def\TCbothlist{\TC@both\savelist\restorelist\c@maxitems}
-\def\TC@both#1#2#3#4#5#6{\entrydata*{#5}{#1{#4}{\TC@value}}#2{#4}{\TC@value}\ifnum\csname c@#4\endcsname>#3\else\advance#3#6\relax\fi\advance\csname c@#4\endcsname#6\relax}
+\protected\def\TCbothname{\TC@both\savename\restorename}
+\protected\def\TCbothlist{\TC@both\savelist\restorelist}
+\def\TC@both#1#2#3#4#5#6{\entrydata*{#4}{#1{#3}{\TC@value}}#2{#3}{\TC@value}\csdef{TC@places@#3@\thefield{entrykey}}{\def\TC@which{\ifcase\c@listcount#5\fi}\def\TC@before{#6}}}
+\let\TC@namesetup\blx@namesetup
+\def\blx@namesetup#1#2#3{\TC@namesetup{#1}{#2}{#3}\TC@counted{#2}{#3}\c@maxnames\c@minnames{name:delim}}
+\let\TC@listsetup\blx@listsetup
+\def\blx@listsetup#1#2#3{\TC@listsetup{#1}{#2}{#3}\TC@counted{#2}{#3}\c@maxitems\c@minitems{list:delim}}
+\def\TC@counted#1#2#3#4#5{\ifcsname TC@places@#2@\thefield{entrykey}\endcsname
+\csuse{TC@places@#2@\thefield{entrykey}}\gdef\TC@last{}\edef\TC@stop{\the\c@liststop}%
+\edef\TC@before{\c@listtotal\TC@before\c@liststop\ifnum\TC@before>0\ifblank{#1}{\the#3}{#1} \ifblank{#1}{\the#4}{#1}\else\TC@before\fi\relax}%
+\c@liststop\maxdimen\let\TC@item\blx@theformat\def\blx@theformat##1{\TC@one{##1}{#5}}\fi}
+\def\TC@one#1#2{\begingroup\edef\TC@now{\TC@which}\ifnum\TC@now<\z@
+\TC@before\c@listcount-\TC@now\relax\ifnum\c@listcount>\c@liststop\else\xdef\TC@last{\the\c@listcount}\color{tcdel}\relax\TC@item{#1}\fi
+\else\c@liststop\TC@stop\c@listcount\TC@now\relax\ifnum\c@listcount>\c@liststop\else
+\ifnum\c@listcount=\c@liststart\ifx\TC@last\@empty\else{\TC@before\c@listcount\TC@last\advance\c@listcount\@ne\color{tcdel}\relax\ifnum\c@listcount>\c@liststop\addspace\else\usebibmacro{#2}{}\fi}\fi\fi
+\TC@item{#1}\fi\fi\endgroup}
 \makeatother
 '''
 
@@ -208,11 +224,17 @@ def labels(bbl: str) -> dict[str, str]:
     return {key: called for key, x in entries.items() if (called := ' '.join(filter(None, [authors(x), x.get('year', NONE).value])))}
 
 
-def both_names(old: str, new: str, deletions: bool) -> tuple[str, int, Steps]:
-    """The new names with the old ones among them, how many more they are, and the changes. Of a name that both have in part only
-    the other parts are marked."""
+def places(signs: str) -> str:
+    """For TeX, what place each has in its own version, below 0 for the old one. = stands in both, + came and - went."""
+    return ''.join(f'\\or{"-" * (sign == "-")}{n + 1 - signs[:n].count("+" if sign == "-" else "-")}' for n, sign in enumerate(signs))
+
+
+def both_names(old: str, new: str, deletions: bool) -> tuple[list[str], str, Steps]:
+    """The new names with the old ones among them, the version of each, as for places(), and the changes. Of a name that both have
+    in part only the other parts are marked."""
     first, second = names(old), names(new)
     out: list[Name] = []
+    signs = ''
     steps: Steps = []
 
     def one(a: Name, b: Name) -> None:
@@ -228,27 +250,28 @@ def both_names(old: str, new: str, deletions: bool) -> tuple[str, int, Steps]:
     for how, i, j, p, q in SequenceMatcher(None, [full_name(x) for x in first], [full_name(x) for x in second], autojunk=False).get_opcodes():
         if how == 'equal':
             out += second[p:q]
+            signs += '=' * (q - p)
         elif j - i == q - p and all(a.get('family') == b.get('family') or a.get('given') == b.get('given') for a, b in zip(first[i:j], second[p:q])):
             for a, b in zip(first[i:j], second[p:q]):
                 one(a, b)
+            signs += '=' * (q - p)
         else:
             for a in first[i:j] if deletions else []:
                 one(a, {})
+                signs += '-'
             for b in second[p:q]:
                 one({}, b)
-    written = ''
-    for x in out:
-        parts = ',\n'.join(f'           {k}={{{v}}}' for k, v in x.items() if k)
-        written += f'        {{{{{x[""]}}}{{%\n{parts}}}}}%\n'
-    return written, len(out) - len(second), steps
+                signs += '+'
+    written = [f'{{{{{x[""]}}}{{%\n' + ',\n'.join(f'           {k}={{{v}}}' for k, v in x.items() if k) + '}}' for x in out]
+    return written, signs, steps
 
 
-def both_lists(old: str, new: str, deletions: bool) -> tuple[str, int, Steps]:
+def both_lists(old: str, new: str, deletions: bool) -> tuple[list[str], str, Steps]:
     """The same for a list of publishers, or of places."""
     first, second = groups(old), groups(new)
     pairs = [*zip(first, second), *((x, '') for x in first[len(second):] if deletions), *(('', x) for x in second[len(first):])]
     marked = [(b, []) if a == b else in_words(a, b, deletions) for a, b in pairs]
-    return ''.join(f'        {{{text}}}%\n' for text, _ in marked), len(pairs) - len(second), [step for _, steps in marked for step in steps]
+    return [f'{{{text}}}' for text, _ in marked], ''.join('-' if n >= len(second) else '+' if n >= len(first) else '=' for n in range(len(pairs))), [step for _, steps in marked for step in steps]
 
 
 def as_field(name: str, marked: str) -> str:
@@ -256,9 +279,9 @@ def as_field(name: str, marked: str) -> str:
 
 
 class Marks(NamedTuple):
-    """How an entry is marked: in its parts, and only by its colour."""
+    """How an entry is marked: in its parts, and in simpler ways."""
     full: str
-    simple: str
+    simple: tuple[str, ...]
     steps: Steps
 
 
@@ -277,8 +300,9 @@ def whole(x: Item, sign: str) -> Marks:
     marked = ''.join(as_field(name, text) for name, v in fields.items() if v.how == 'field' and WORDS.fullmatch(name)
                      and (text := in_mark_of(v.value)))  # with no text, \TCgone colours it as it is
     said = ', '.join(filter(None, [authors(fields), *(as_read(fields[n].value) for n in ('title', 'year') if n in fields)]))
-    simple = '\\TCgone' if sign == 'del' else '\\TCwhole{add}'
-    return Marks(simple + marked, simple, [(said, '') if sign == 'del' else ('', said)])
+    begin = '\\TCgone' * (sign == 'del')
+    simple = f'{begin}\\TCwhole{{{sign}}}'  # by its colour, with a line at the names, or by the colour alone
+    return Marks(simple + marked, (simple, f'{begin}\\TCplain{{{sign}}}'), [(said, '') if sign == 'del' else ('', said)])
 
 
 def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
@@ -301,10 +325,9 @@ def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
         elif name in ('language', 'origlanguage'):  # the style has words of its own for it
             steps.append((', '.join(groups(a.value)), ', '.join(groups(b.value))))
         elif how in ('name', 'list'):
-            text, more, found = (both_names if how == 'name' else both_lists)(a.value, b.value, deletions)
-            count = len(groups(b.value)) + more
-            body += f'      \\{how}{{{name}}}{{{count}}}{f"{{{b.options}}}" * (how == "name")}{{%\n{text}      }}\n'
-            full += f'\\TCboth{how}{{{name}}}{{{BOTH + x.key}}}{{{more}}}'
+            each, signs, found = (both_names if how == 'name' else both_lists)(a.value, b.value, deletions)
+            body += f'      \\{how}{{{name}}}{{{len(each)}}}{f"{{{b.options}}}" * (how == "name")}{{%\n' + ''.join(f'        {one}%\n' for one in each) + '      }\n'
+            full += f'\\TCboth{how}{{{name}}}{{{BOTH + x.key}}}{{{places(signs)}}}{{{len(groups(a.value))}}}'
             steps += found
         elif how == 'field' and WORDS.fullmatch(name):
             text, found = in_words(a.value, b.value, deletions)
@@ -325,7 +348,7 @@ def changed(x: Item, y: Item, deletions: bool) -> tuple[Marks, str]:
                 again(name, f'\\print{name}', bool(a_date))
     if x.kind != y.kind and not steps:
         steps.append((x.kind, y.kind))
-    return Marks(full, simple, steps if deletions else [('', b) for _, b in steps if b]), body
+    return Marks(full, (simple,), steps if deletions else [('', b) for _, b in steps if b]), body
 
 
 class References(NamedTuple):
@@ -338,7 +361,7 @@ class References(NamedTuple):
 
     def written(self, bbl: str, cited: Collection[str]) -> str:
         """The .bbl file of the marked document: that of the new version with the old entries that it needs."""
-        gone = {e.entry for e in self.marks if e.entry.startswith(OLD)}
+        gone = {key for e in self.marks if e.entry and e.shown for key in re.findall(rf'\\TCbib\{{({OLD}[^{{}}]+)\}}', e.pieces[0].levels[e.level])}
         needed = gone | {OLD + key for key in cited} | {key for e in self.marks for key in re.findall(rf'\{{({OLD}[^{{}}]+)\}}', e.pieces[0].levels[0])}
 
         def entry(x: Item, key: str, options: str = '', body: str = '') -> str:
@@ -358,8 +381,9 @@ class References(NamedTuple):
 
         first = bbl.index('\\datalist[entry]')
         here = {x.key for x in next(iter(self.new.values()))}
-        head = ''.join(f'\\csgdef{{TCbib@{key}}}{{\\TCgone}}\\csgdef{{TCsign@{key}}}{{del}}\n' for key in sorted(gone))
-        head += ''.join(f'\\csgdef{{TCsign@{key}}}{{add}}\n' for key in sorted(here - {x.key for x in next(iter(self.old.values()))}))
+        head = ''.join(f'\\csgdef{{TCbib@{key}}}{{\\TCgone\\TCplain{{del}}}}\\csgdef{{TCsign@{key}}}{{del}}\n' for key in sorted(gone))
+        beside = {key.removeprefix(OLD) for key in gone}  # the old entry stands before the new one
+        head += ''.join(f'\\csgdef{{TCsign@{key}}}{{add}}\n' for key in sorted(here - {x.key for x in next(iter(self.old.values()))} | here & beside))
         head += ''.join(f'\\csgdef{{TCalso@{key}}}{{\\TCanchor{{{OLD}{key}}}}}\n' for key in sorted(here & set(cited)))
         return LIST.sub(with_old, f'{bbl[:first]}{head}{bbl[first:]}')
 
@@ -381,9 +405,11 @@ def compare(old_bbl: str, new_bbl: str, text: str, before_now: tuple[dict[str, s
     out: list[Edit] = []
     both: list[Item] = []
 
-    def edit(key: str, marks: Marks) -> None:
+    def edit(key: str, marks: Marks, other: Sequence[dict[str, str]] = ()) -> None:
+        """other: the simpler ways, if not by the colour alone, each as what is done to an entry of this key."""
+        ways = [{key: marks.full}, *(other or [{key: x} for x in marks.simple])]
         come, gone = (' '.join(step[k] for step in marks.steps if step[k]) for k in (1, 0))
-        pieces = [Piece(at, tuple(f'\\TCbib{{{key}}}{{{x}}}%\n' for x in (marks.full, marks.simple)))]
+        pieces = [Piece(at, tuple(''.join(f'\\TCbib{{{k}}}{{{x}}}%\n' for k, x in way.items()) for way in ways))]
         out.append(Edit('entry', pieces, len(f'{come} {gone}'.split()), come=come, gone=gone, steps=marks.steps, entry=key))
 
     waiting = [x for x in before.values() if x.key not in after] if deletions else []
@@ -395,8 +421,9 @@ def compare(old_bbl: str, new_bbl: str, text: str, before_now: tuple[dict[str, s
         while waiting and order.index(waiting[0].key) < order.index(y.key):
             edit(OLD + waiting[0].key, whole(waiting.pop(0), 'del'))
         marks, body = changed(x, y, deletions)
-        if marks.steps:
-            edit(y.key, marks)
+        if marks.steps:  # in the simpler ways the old entry stands before the new one
+            went, came = whole(x, 'del'), whole(y, 'add')
+            edit(y.key, marks, [{OLD + x.key: a, y.key: b} for a, b in zip((went.full, *went.simple), (came.full, *came.simple))] if deletions else ())
         if body:
             both.append(y._replace(body=body))
     for x in waiting:

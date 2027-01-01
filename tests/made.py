@@ -12,6 +12,7 @@ Needs pdflatex, or the engine that is named, and mutool.
 """
 from __future__ import annotations
 
+import os
 import random
 import re
 import subprocess
@@ -25,6 +26,8 @@ from html import unescape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The tests take these papers beside those that they always take, so each run sees new ones. To repeat a run: AMENTEX_SEED=...
+FRESH = int(os.environ.get('AMENTEX_SEED') or random.SystemRandom().randrange(1000, 10 ** 6))
 WORDS = '''the scheme converges when mesh step tends to zero and each solution stays bounded on compact sets we now show that
 operator is monotone so comparison holds for every data in this class because estimate does not depend on time horizon
 a similar argument gives upper bound of same order while lower one follows from duality as measure has finite second

@@ -12,6 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from amentex.files import WATCH, Flat, flatten, reads
+from amentex.pipeline import prepare
+from amentex.reader import Failure
 from amentex.tex import Tex
 
 BEGIN = '\\documentclass{article}\\usepackage{import,subfiles,tabularx}\n'
@@ -48,6 +50,17 @@ class Joined(unittest.TestCase):
         for last, after, joined in (('b\n', '\nc', 'b\nc'), ('b', ' c', 'b\n c'), ('b % x', 'c', 'b % x\nc'), ('b', '\n\nc', 'b\n\nc'), ('b\n\n', '{}', 'b\n\n{}')):
             with self.subTest(last=last, after=after):
                 self.assertEqual(self.joined(f'a\n\\input{{x}}{after}', {'x.tex': last}), f'a\n{joined}')
+
+    def test_an_error_of_the_new_version_is_told_where_the_author_finds_it(self) -> None:
+        begin, end = '\\documentclass{article}\n\\begin{document}\n', '\\end{document}\n'
+        for text, chapter, said in ((f'{begin}A \\nosuch here.\n{end}', '', r'new\.tex:3: Undefined control sequence, behind "A \\nosuch"$'),
+                                    (f'{begin}One.\n\\input{{ch/two}}\n{end}', 'Two.\n\nA \\nosuch here.\n', r'ch/two\.tex:3: Undefined control sequence, behind "A \\nosuch"$')):
+            with self.subTest(said), tempfile.TemporaryDirectory() as t:
+                (Path(t) / 'ch').mkdir()
+                for name, x in {'old.tex': f'{begin}One.\n{end}', 'new.tex': text, 'ch/two.tex': chapter}.items():
+                    (Path(t) / name).write_text(x, encoding='utf-8')
+                with self.assertRaisesRegex(Failure, said):
+                    prepare(Path(t) / 'old.tex', Path(t) / 'new.tex', Path(t) / 'work')
 
     def test_the_ways_to_read_a_file(self) -> None:
         files = {'x.tex': 'X\n', 'd/y.tex': 'Y\n\\endinput no\nmore\n', 'z.txt': 'Z\n', 'e f/z.tex': 'Z\n', 'c/one.tex': 'One.\n\\input{more}\n', 'c/more.tex': 'More.\n', 'c/p.tex': 'P\n\\input x\nQ\n\\input{x}\n',

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import zlib
+from math import inf
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -50,6 +51,10 @@ class Glyph(NamedTuple):
 class Page(NamedTuple):
     box: list[float]  # left, bottom, right, top
     glyphs: list[Glyph]  # in the order in which they are set
+    text: tuple[float, float] = (-inf, inf)  # the heights between which the text stands, without the head and the foot
+
+    def outside(self, g: Glyph) -> bool:
+        return not self.text[0] <= g.y <= self.text[1]
 
     def holds(self, g: Glyph) -> bool:
         left, bottom, right, top = self.box

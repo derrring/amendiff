@@ -49,6 +49,9 @@ class Revisions(unittest.TestCase):
                 for n, x in enumerate(('link.tex', '../away.tex')):
                     with self.assertRaises(Failure):
                         fetch(f'HEAD~1:{x}', Path(t) / f'none{n}')
+                with self.assertRaisesRegex(Failure, '^HEAD: a revision in git needs the name of the file too, as in HEAD:paper.tex$'):
+                    fetch('HEAD', Path(t) / 'alone')
+                self.assertEqual(fetch('none.tex', Path(t) / 'alone'), Path('none.tex'))  # told where the files are read
             self.assertEqual(found, ['old talk', 'old paper', 'old target'])
             self.assertEqual((top / '.git/index').read_bytes(), index)
             self.assertEqual((top / 'talk/main.tex').read_text(encoding='utf-8'), 'new talk')

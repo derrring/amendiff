@@ -28,8 +28,8 @@ temporary folder.
 | Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part, `table.py` for a table and `biblatex.py` for its references | no |
 | Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a picture changed | no |
 | Compile each version once more for its changed pictures, if there are any | `pictures.py` | yes |
-| Lower the edits until the file compiles with the right numbers | `repair.py` | yes |
-| Compare the pages with those of the new version, find the page and the line of each change, write the list of changes, and run the last passes | `report.py`, with `check.py`, `ruler.py` and `pdf.py` | yes |
+| Lower the edits until the file compiles with the right numbers and its pages hold two rules against those of the two versions | `repair.py`, with `proof.py` and `pdf.py` | yes |
+| Find the page and the line of each change, write the list of changes, run the last passes, and say what is left to check by eye | `report.py`, with `check.py`, `ruler.py` and `pdf.py` | yes |
 
 The time goes into the runs of TeX, and of these into the ones that wait for each other. A manuscript of 40 pages took 70
 seconds in 5 such rounds, after 104 in 8 (2026-12-29). Five things keep them few:
@@ -142,7 +142,8 @@ alone, a gone entry was taken for its neighbour from the same journal.
 while TeX runs. So `biblatex.py` compares the fields of the two `.bbl` files, and puts the marks into them where the list is
 printed, before the document does what it asks for with `\AtEveryBibitem`, so that a field that it clears stays away; the style
 sets them with the rest. Authors are paired by their names, so that a new one is marked
-alone. A change in any field is in the list, with a mark or without, but for those that biber counts for itself and a few that
+alone. Each keeps the place that it has in its own version (`places()`), since the style takes the comma, the "and" and the
+"et al." from the place and the number of names. A change in any field is in the list, with a mark or without, but for those that biber counts for itself and a few that
 hardly a style prints (`INTERNAL`). What of these is printed is found on the pages, as any other word that nothing tells
 (`check.silent()`). The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it
 needs under other keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted citation cites
@@ -290,23 +291,45 @@ level, each with the text around it, and is where such a cause is looked for.
 | With every edit out, the file is the new source and the definitions, byte for byte | an edit that altered the new source | `check.source_kept()`, in `tests/test_laws.py` and the evaluation | no |
 | A formula marked in parts gives the old formula back, as a bag of symbols, when the added parts go and the deleted ones stay | a part marked on the wrong side, or lost | `check.undone()`, same places | no |
 | The words of the new source, less the added, plus the deleted, are the words of the old source | text paired wrongly or dropped by the reader, a change that is neither marked nor listed, an old version read as empty | `check.unexplained()`, in every run | no |
-| The marked PDF prints the words of the clean PDF beside those in the colour of deletions, all of them on the page, and the list is there | whatever gives no error and no wrong number: a table off the page, a setting without its effect, marks printed as code | `check.printed()`, in every run | yes |
+| Without the text in the colour of deletions, the marked PDF prints what the clean one prints, with the same signs in the same order | whatever gives no error and no wrong number: a setting without its effect, a mark printed by its name, a name printed the other way round | `proof.py`, in every run, and `repair.py` lowers the marks there | yes |
+| The text in the colour of deletions is something that the old PDF prints | the source of a command that the new version does not have, an old formula with other macros | same places | yes |
+| No text of the marked PDF runs off its page, and the list is there | a table off the page | `check.off_page()`, in every run | yes |
 | The words of the PDFs of the two versions differ only in those that a mark, the list, or the references hold | a changed macro, an address that the class prints, a change that the reader did not see | `check.silent()`, in every run | yes |
 | The lists of references have the same entries | a changed `.bib` file | `check.references()`, in every run | yes |
 | Damaged sources are compared without an exception | a reader or engine that assumes well-formed input | `tests/test_laws.py` | no |
+| Made-up lists of references hold the same rules, written down a second time | an entry of a type, or in a style, that no paper of the evaluation has | `tests/refs.py` | yes |
 | A planted word is printed in the colour of its mark | a mark that compiles and prints nothing, or prints in black | `tests/made.py`, read back from the PDF with `mutool` | yes |
 | The marked file compiles, every labelled number is that of the clean compile | the two conditions of a pass | `repair.py` during the run, `bench/evaluate.py` after it | yes |
 | Marked passages of real papers are printed in their colour | the same as the planted words, on other people's classes | `bench/visible.py` | yes |
 | The exit status, what is printed, and what each option passes on | an option without effect, an error that ends with status 0 | `tests/test_cli.py` | no |
 
-The first, the third and the fourth do not use the pairing of the engine, and the second takes from it only which old
+Of these, only the second uses the pairing of the engine, and it takes from it only which old
 formula belongs to which new one. The word count reads the sources with a few patterns of its own. From the reader it takes
 only where the body and the title commands stand, and the names of the commands whose arguments are not printed.
 
-The four that run every time name no class and no package. What they find is no error: it is printed on the command line and
-stands at the end of `changes.md`, and the exit status stays 0. `pdf.py` reads the PDFs with the standard library, and only
-those that pdfTeX, LuaTeX and `xdvipdfmx` write. In the PDFs, words that are only split or joined in another way are not reported, nor are
-running heads. About four of the 71 papers of the evaluation have a report without a fault.
+Those that run every time name no class and no package. What they find, and what no simpler mark repairs, is no error: it is
+printed on the command line and stands at the end of `changes.md`, and the exit status stays 0. `pdf.py` reads the PDFs with the standard library, and only
+those that pdfTeX, LuaTeX and `xdvipdfmx` write. Not reported are a word that a line breaks in another place, a hyphen at the
+end of a line, running heads and feet, the numbers of pages and lines, and text that only stands at another place, such as a
+float or a footnote on another page.
+
+Which mark is at a difference is read from the log: each mark writes its number and its place there (`\TCat`). A difference
+whose own marks are out and that is still there can come from one near it, which `Repair.seek()` finds by halves. That takes
+runs of TeX, so their number has a limit, and what is left is told.
+
+A head or a foot stands outside the text body, whose limits TeX writes at each page (`files.TELL_LIMITS`), and at a height
+that comes back on a third of the pages or more (`check.running()`). It takes both. By the heights alone captions, rows of a
+long table and formulas were heads; by the limits alone an index that hangs out of the last line was part of a foot. Then text
+was called missing, and marks went out that had no fault.
+
+A line that runs off the page in the new version by itself is no fault of a mark, when a mark only moves it, as to the other
+column: only a line that is wider than those of the new version is one, by what TeX says of overfull lines.
+
+A command that prints nothing, as a setting, gives an empty box: TeX writes this into the log, and the next round has the
+command without one, since its effect would end with the box.
+
+The random tests take some fixed seeds and some new ones in each run. A test that fails says its seed, and `AMENTEX_SEED`
+repeats it.
 
 `check.silent()` takes what is told from the pages: a word that `marked.pdf` prints in the colour of a mark. A first form
 took it from the source of the marks, and called a marked `\cref` or macro unmarked, since these print other letters than

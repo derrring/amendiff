@@ -1,21 +1,22 @@
 """Checks of a result that do not use the engine's own pairing of the two versions.
 
-Four of them run every time. printed() compares the words of the marked PDF with those of the PDF of the new version, and
-unexplained() the words of the two sources, less what is marked or listed. silent() compares the words of the PDFs of the
-two versions, since a definition can change what is printed where the text stayed, and references() reads the lists of
-references. None of them knows a class or a package, so they report a fault that gives no error and no wrong number,
-whatever its cause.
+Four of them run every time. off_page() finds text of the marked PDF that runs off its page, and unexplained() compares the
+words of the two sources, less what is marked or listed. silent() compares the words of the PDFs of the two versions, since a
+definition can change what is printed where the text stayed, and references() reads the lists of references. None of them
+knows a class or a package, so they report a fault that gives no error and no wrong number, whatever its cause. proof.py
+reads the marked pages against those of the two versions.
 """
 from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from itertools import pairwise
 from pathlib import Path
 
 from . import pdf
 from .engine import Edit, Missing, render
+from .files import LIMITS, NUMBERS
 from .marks import ADDED, DELETED, MARKS, Colour
 from .reader import (
     BIBITEM,
@@ -29,6 +30,7 @@ from .reader import (
     title_commands,
     without_comments,
 )
+from .ruler import POINT, TO_POINT
 
 # What may differ between a formula and its marked form without a mark: the order of scripts, spacing, braces, row ends.
 SAME_SYMBOLS = re.compile(r'\\(?:nonumber|notag|limits|nolimits|displaystyle|textstyle|quad|qquad|qedhere)(?![A-Za-z])|\\label\s*\{[^}]*\}|' + COMMENT + r'\n?|\\\\\*?(?:\[[^\]]*\])?|\\(?:begin|end)\{[^}]*\}(?:\{\d+\})?|\\[hv]space\*?\{[^}]*\}|\\[,;:!> \[\]()]|[&{}\s$~]|TCold:')
@@ -117,39 +119,32 @@ def apart(one: Counter[str], other: Counter[str]) -> tuple[Counter[str], Counter
     return Counter(w for w in first if len(w) > 2), Counter(w for w in second if len(w) > 2)
 
 
-def running(pages: list[pdf.Page]) -> list[set[int]]:
-    """For each page the heights of the glyphs in its running head and foot. The first or last line of a page is one when a
-    quarter of the pages have theirs at the same height, and most of these come again on another page, but for their digits."""
-    ends: list[list[tuple[int, str, set[int]]]] = []  # of each page: its first and last line, as height, text, heights
-    for page in pages:
-        shown = [g for g in page.glyphs if g.text.strip() and page.holds(g)]
-        ends.append([])
-        for end in (max, min) if shown else ():
-            edge = end(shown, key=lambda g: g.y)
-            line = [g for g in shown if abs(g.y - edge.y) < .7 * edge.size]  # an accent stands higher than its letter
-            y = Counter(round(g.y) for g in line).most_common(1)[0][0]
-            ends[-1].append((y, re.sub(r'\d', '', ''.join(g.text for g in line if round(g.y) == y)), {round(g.y) for g in line}))
-    out: list[set[int]] = [set() for _ in pages]
-    for side in (0, 1):
-        lines = Counter(e[side][:2] for e in ends if e)
-        at, again = Counter[int](), Counter[int]()
-        for (y, _), n in lines.items():
-            at[y] += n
-            again[y] += n if n > 1 else 0
-        for heights, e in zip(out, ends):
-            if e and 4 * at[e[side][0]] >= len(pages) and 2 * again[e[side][0]] >= at[e[side][0]]:
-                heights |= e[side][2]
-    return out
+LOOSE = 3  # in points, since the last line of a page stands right at the limit
+
+
+def read_pages(file: Path) -> list[pdf.Page]:
+    """The pages of a document. Between which heights the text stands on each, TeX writes into the log."""
+    log = file.with_suffix('.log')
+    limits = [tuple(int(x) / POINT / TO_POINT for x in m) for m in LIMITS.findall(log.read_text(errors='replace', encoding='utf-8'))] if log.exists() else []
+    found = pdf.read(file)
+    return [page._replace(text=(page.box[3] - end - LOOSE, page.box[3] - begin + LOOSE)) for page, (begin, end) in zip(found, limits)] + found[len(limits):]
+
+
+def running(*versions: Sequence[pdf.Page]) -> set[int]:
+    """The heights of heads and feet: they stand outside the text, and on a third of the pages of the versions or more. An index
+    in a formula at the end of a page can hang out as well, or a figure that is too high, but not on so many."""
+    found = Counter(y for pages in versions for page in pages for y in {round(g.y) for g in page.glyphs if g.text.strip() and page.outside(g)})
+    return {y for y, n in found.items() if n > 1 and 3 * n >= sum(map(len, versions))}
 
 
 Part = tuple[str, bool]  # a run of letters, and whether a hyphen at the end of a line follows it
 
 
-def parts(pages: list[pdf.Page], skip: Callable[[pdf.Glyph], bool]) -> Iterator[Part]:
-    """The runs of letters of a PDF, in the order in which they are set."""
-    for page, ends in zip(pages, running(pages)):
+def parts(pages: list[pdf.Page], skip: Callable[[pdf.Glyph], bool], ends: Collection[int] = ()) -> Iterator[Part]:
+    """The runs of letters of a PDF, in the order in which they are set. ends: the heights of heads and feet."""
+    for page in pages:
         run: list[pdf.Glyph] = []
-        shown = [g for g in page.glyphs if round(g.y) not in ends and g.text.strip() and not skip(g)]
+        shown = [g for g in page.glyphs if g.text.strip() and not (round(g.y) in ends and page.outside(g)) and not skip(g)]
         for g, then in zip(shown, [*shown[1:], None]):
             run.append(g)
             if then and then.font == g.font and abs(then.y - g.y) < .05 * g.size and -.3 * g.size < then.x - g.x - g.width < .15 * g.size:
@@ -202,7 +197,8 @@ def silent(old: list[pdf.Page], new: list[pdf.Page], marked: list[pdf.Page], sou
     and those of the texts in `listed`. Scripts without blanks between words are left out: a changed letter there makes
     another word of the whole passage."""
     known = {x for s in sources for x in LETTERS.findall(s)}
-    here, there, coloured = (list(parts(pages, skip)) for pages, skip in ((old, no), (new, no), (marked, lambda g: not in_colour(g, *colours))))
+    ends = running(old, new, marked)
+    here, there, coloured = (list(parts(pages, skip, ends)) for pages, skip in ((old, no), (new, no), (marked, lambda g: not in_colour(g, *colours))))
     told = {x.lower() for x in [*whole(coloured, known), *(x for x, _ in coloured), *(x for s in listed for x in LETTERS.findall(s))]}
     return unlike(here, there, known, told | {x.lower() for x, _ in here + there if re.search(f'[{CJK}]', x)})
 
@@ -234,19 +230,16 @@ def biber_labels(bbl: str, log: str) -> dict[str, str]:
     if '\\field{labelalpha}' in bbl:
         more = {key: chr(96 + int(x[1])) if (x := re.search(r'\\field\{extraalpha\}\{(\d+)\}', body)) else '' for key, body in found}
         return {key: m[1] + more[key] for key, body in found if (m := re.search(r'\\field\{labelalpha\}\{([^{}]*)\}', body))}
-    if 'File: numeric.bbx' not in log:
+    if NUMBERS not in log:
         return {}
     short = {key: m[1] for key, body in found if (m := re.search(r'\\field\{shorthand\}\{([^{}]*)\}', body))}
     return short | {key: str(n) for n, key in enumerate((key for key, _ in found if key not in short), 1)}
 
 
-def printed(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour = DELETED) -> tuple[Counter[str], Counter[str], list[int]]:
-    """The words that only the PDF of the new version prints, and those that only the marked one does, both without what is
-    in the colour of deletions; and the pages of the marked one from which something runs off."""
-    gone, come = unlike(list(parts(clean, no)), list(parts(marked, lambda g: in_colour(g, deleted))), set(), set())
+def off_page(clean: list[pdf.Page], marked: list[pdf.Page]) -> list[int]:
+    """The pages of the marked PDF from which something runs off."""
     before, now = ([sum(g.text.strip() != '' and not page.holds(g) for g in page.glyphs) for page in pages] for pages in (clean, marked))
-    off = [k + 1 for k, n in enumerate(now) if n] if sum(now) > sum(before) else []  # a document can do this by itself
-    return gone, come, off
+    return [k + 1 for k, n in enumerate(now) if n] if sum(now) > sum(before) else []  # a document can do this by itself
 
 
 def said(words: Counter[str], most: int = 8) -> str:

@@ -1,11 +1,14 @@
 # Evaluation
 
-All papers were last run on 2026-12-29, shortly before version 0.2.0: **55 of 71 pass**. The marked file of all 71 compiles
-with every labelled number right, and 70 show at least nine tenths of the change. On the pages of 16 papers a fault is
-reported. Until 2026-12-28 a pass did not include the pages, and the count was 69; it was 35 when the pages were first looked
-at. It was 56 the day before, as in the table below and in the files of `bench/`, when algorithms were not yet marked in their
-lines: in 2603.03498 a long table now runs over one more page, and the check takes its repeated head for words that were
-added.
+All papers were last run on 2027-01-01, before version 0.3.1: **68 of 71 pass**, 53 before the marked PDF was read back and
+repaired by it (`amentex/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 2
+papers a fault is reported, 18 before. The three that do not pass: 2603.01367 has deleted formulas with commands that only the
+old version defines, most of what 2603.01463 does not show is deleted listings of code, which are listed only, and 2603.02459
+has no list in the PDF.
+
+The reading takes marks out, and what is not shown rose from 1.3% to 2.3% of all changes. The count of passes does not say so,
+since a paper may lose a tenth: with a fault in the reading 62 papers passed, and 4.1% was not shown. So two runs are compared
+by both numbers.
 
 All three sets are development data: the tool was improved on them.
 
@@ -14,9 +17,7 @@ All three sets are development data: the tool was improved on them.
 - A paper **passes** when the marked file compiles without an error, every labelled number is that of the clean new
   version, at most a tenth of the change is not shown, and, since 2026-12-28, the pages are right.
 - The pages are right when the marked PDF prints the words of the clean one beside those in the colour of deletions, no text
-  stands off the page that does not in the clean PDF, and the list is there (`check.printed()`). In four papers the
-  only report is of one to three words and probably false: a document that prints the name of its own file, or letters of
-  formulas that are read as words. They count as not passed.
+  stands off the page that does not in the clean PDF, and the list is there (`proof.Proof`, `report.look()`).
 - The papers are taken in listing order from arXiv, with a second version, from math.NA, math.AP, math.OC and math.PR,
   and for the third set from ten other categories, chosen before any paper was opened.
   None is dropped for its result. A paper is left out only when its new version does not compile cleanly here, its

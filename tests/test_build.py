@@ -79,7 +79,7 @@ def numbers(page: pdf.Page) -> list[tuple[int, float, float]]:
 @unittest.skipUnless(TOOLS, 'needs pdflatex and mutool')
 class Build(unittest.TestCase):
     def test_planted_changes_are_printed_in_the_colour_of_their_mark(self) -> None:
-        for seed in (1, 2, 3):
+        for seed in (1, 2, 3, made.FRESH):
             planted, shown, wrong, _, _ = made.check(seed)
             self.assertEqual((shown, wrong), (planted, []), f'seed {seed}')
 
@@ -125,13 +125,9 @@ class Build(unittest.TestCase):
         page = '\\documentclass{article}\n%s\\begin{document}\n%s\n\\end{document}\n'
         row = ' & '.join(f'%s{x}aaaa' for x in 'abcdefgh')
         table = page % ('', '\\noindent\\begin{tabular}{llllllll}\n' + row + '\n\\end{tabular}')
-        parts = page % ('\\usepackage{hyperref,cleveref}\n', 'See \\cref{b}.\n\\appendix\n%s\\section{One}\\label{b}\nText.')
-        code = page % ('\\usepackage{fancyvrb}\n\\newenvironment{mycode}{\\csname Verbatim\\endcsname}{\\endVerbatim}\n', 'Text.\n\\begin{mycode}\nprint %s\n\\end{mycode}')
         ended = page % ('\\newcommand{\\finish}{\\end{document}}\n', 'Some %s words.\n\\finish')
         for name, old, new, said in (
             ('a table that the marks make wider than the page', table % (('old',) * 8), table % (('new',) * 8), 'off the page in marked.pdf on p. 1'),
-            ('a setting that has no effect inside a mark', parts % '', parts % '\\crefalias{section}{appendix}\n', 'does not print, or prints as deleted: appendix'),
-            ('marks printed as code', code % 'alpha', code % 'beta', 'the new version does not: TCdel'),
             ('a list behind the end of the document', ended % 'old', ended % 'new', 'the list of changes is not in marked.pdf'),
         ):
             with self.subTest(name), tempfile.TemporaryDirectory() as t:

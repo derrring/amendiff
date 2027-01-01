@@ -5,7 +5,7 @@
 
 A version is a file, or a revision in git and a file in it, written REVISION:PATH.
 
-Writes marked.pdf, marked.tex and changes.md. The new version has to compile without errors by itself. The words of the
+Writes marked.pdf, marked.tex and changes.md into a folder of their own. The new version has to compile without errors by itself. The words of the
 result are compared with those of the two versions, and a difference is printed as something to check by eye.
 
 Exit status: 0 when the marked file compiled, 1 when an error is left in it (what TeX made of it is still written), and
@@ -41,9 +41,9 @@ def colours(text: str) -> tuple[Colour, Colour]:
 def main() -> int:
     parser = argparse.ArgumentParser(prog='amentex', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version', action='version', version=f'amentex {__version__}')
-    parser.add_argument('old')
-    parser.add_argument('new')
-    parser.add_argument('-o', '--output', type=Path, default=Path('.'), metavar='DIR')
+    parser.add_argument('old', help='the main file of the old version')
+    parser.add_argument('new', help='the main file of the new version')
+    parser.add_argument('-o', '--output', type=Path, default=Path('amentex-out'), metavar='DIR', help='the folder for the results, %(default)s without this option; results of an earlier run in it are replaced')
     parser.add_argument('--only-new', action='store_true', help='mark what is new and leave out what was deleted')
     parser.add_argument('--engine', choices=ENGINES, help='the TeX to run; without it, the one that the document is written for')
     parser.add_argument('--shade', action='store_true', help='put changed displayed formulas on a pale background')
@@ -58,7 +58,7 @@ def main() -> int:
     started = time.monotonic()
 
     def tell(what: str) -> None:
-        """What begins now, for someone who waits: a long document takes minutes."""
+        """What begins now, for someone who waits: a long document takes minutes. A program that reads the output does not get it."""
         if sys.stderr.isatty():
             print(f'{time.monotonic() - started:4.0f} s  {what}', file=sys.stderr)
 
@@ -69,6 +69,8 @@ def main() -> int:
     except Failure as e:
         print(f'amentex: {e}', file=sys.stderr)
         return 2
+    if not r.errors:
+        tell(f'wrote {a.output / "marked.pdf"}')
     hint = '' if a.source_changes or a.no_list else ' (--source-changes puts them into the PDF)'
     print(f'{len(r.marks)} marks' + (f'; {r.unmarked} changes without a mark are in changes.md{hint}' if r.unmarked and not r.errors else ''))
     for x in r.faults + r.pages:

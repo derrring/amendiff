@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from . import biblatex, pdf
-from .check import as_written, cited, printed, references, said, silent
+from .check import as_written, cited, off_page, read_pages, references, said, silent
 from .engine import (
     CALL,
     Edit,
@@ -31,6 +31,7 @@ from .engine import (
 from .files import Flat
 from .formula import beginning
 from .marks import ADDED, DELETED, MARKS, Colour
+from .proof import Proof, Spot
 from .reader import (
     COMMENT,
     HEADING,
@@ -556,12 +557,10 @@ def write_list(found: list[Entry], source: list[Entry], to: Path, with_source: b
     return '\n'.join([*tex, '}\n']) if len(tex) > 3 else ''
 
 
-def look(clean: list[pdf.Page], marked: list[pdf.Page], deleted: Colour) -> list[str]:
+def look(clean: list[pdf.Page], marked: list[pdf.Page], spots: list[Spot]) -> list[str]:
     """What is wrong on the pages of the marked PDF, before the list is added."""
-    gone, come, off = printed(clean, marked, deleted)
-    return ([f'text runs off the page in marked.pdf on p. {", ".join(map(str, off))}'] if off else []) + [
-        f'{what}: {said(words)}' for what, words in (('words of the new version that marked.pdf does not print, or prints as deleted', gone),
-                                                     ('words that marked.pdf prints and the new version does not', come)) if words]
+    off = off_page(clean, marked)
+    return ([f'text runs off the page in marked.pdf on p. {", ".join(map(str, off))}'] if off else []) + list(dict.fromkeys(map(str, spots)))
 
 
 def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool, colours: tuple[Colour, Colour], in_list: bool = False) -> list[str]:
@@ -579,7 +578,7 @@ def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new
     # The list has \\begin{thm}, and the page has the title that both versions give to it.
     titles = set.intersection(*(set(re.findall(r'\\newtheorem\*?\s*\{[^{}]*\}\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}', s)) for s in (old, new)))
     told = [] if in_list else bbl  # what the marks and the list leave out is to be found on the pages
-    gone, come = silent(pdf.read(d / f'{BEFORE}.pdf'), clean, marked, [old, new, *bbl], [*listed, *told, *titles], colours)
+    gone, come = silent(read_pages(d / f'{BEFORE}.pdf'), clean, marked, [old, new, *bbl], [*listed, *told, *titles], colours)
     return out + [f'words that only the PDF of the {which} version prints, and that are neither marked nor listed: {said(words)}'
                   for which, words in (('old', gone if deletions else None), ('new', come)) if words]
 
@@ -621,12 +620,20 @@ def number(tex: Tex, new: str, marks: list[Edit], extra: str = '', found: Sequen
     return {}
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], numbers: Numbers, with_source: bool, with_list: bool, deletions: bool, flat: Flat | None = None, runs: int = 0, colours: tuple[Colour, Colour] = (ADDED, DELETED), plainly: Mapping[Item, int] = MappingProxyType({})) -> tuple[list[Error], list[str], list[str]]:
+def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], numbers: Numbers, with_source: bool, with_list: bool, deletions: bool, flat: Flat | None = None, runs: int = 0, colours: tuple[Colour, Colour] = (ADDED, DELETED), proof: Proof | None = None, spots: Sequence[Spot] = (), plainly: Mapping[Item, int] = MappingProxyType({})) -> tuple[list[Error], list[str], list[str]]:
     """The last runs: the marked file, unless the repair left it ready, after so many runs of it, and with the list at its end if it is wanted.
     The errors that are left, what no mark and no entry says, and what is wrong on the pages."""
     d = tex.d
     marked = (d / f'{MARKED}.tex').read_text(errors='surrogateescape', encoding='utf-8')
+    changed_before = in_preamble(old, new, deletions)
+
+    def told(places_of: Mapping[int, Mapping[int, int]]) -> tuple[list[Entry], list[Entry], list[tuple[str, str]]]:
+        listed, source, pictures = entries(new, marks, missing, d, flat, places_of)
+        return listed, [Entry(NOWHERE._replace(page='preamble', title='preamble'), changed_before), *source] if changed_before else source, pictures
+
     if found := [] if runs else tex.run(MARKED, synctex=True):
+        listed, source, pictures = told({})  # there is a list also when there is no PDF
+        write_list(listed, source, d / 'changes.md', with_source, Counter(), pictures, plainly)
         return found, [], []
     measured, marked = marked, marked.replace('\\TClist\n', '')  # it is for the run that was measured only
     before = labels(d / f'{MARKED}.aux')
@@ -635,18 +642,16 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     if m := re.search(r'(?m)^TCLIST (\d+)', log):  # what a class prints behind the last page, as the notes of REVTeX, will come behind the list
         length = int(m[1]) - 1
     try:
-        clean, now_marked = pdf.read(d / f'{CLEAN}.pdf'), pdf.read(d / f'{MARKED}.pdf')
+        clean, now_marked = (proof.new, proof.pages) if proof and proof.pages else (read_pages(d / f'{CLEAN}.pdf'), read_pages(d / f'{MARKED}.pdf'))
         texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
-        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours, any(e.entry for e in marks)), look(clean, now_marked, colours[1])
+        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours, any(e.entry for e in marks)), look(clean, now_marked, list(spots))
     except ValueError as e:
         now_marked, faults, pages_wrong = [], [], [f'the pages are not checked: {e}']
     # A document that prints four pages on one sheet, or throws one away, has other pages than it counts.
     counts = f'\nTCEND {shipped}\n' in log
     numbered = {n: x for n, x in rulers(d / f'{MARKED}.synctex.gz', now_marked).items() if n <= length} if counts else {}
-    listed, source, pictures = entries(new, marks, missing, d, flat, places(log, numbered) if counts else {})
-    if head := in_preamble(old, new, deletions):
-        source.insert(0, Entry(NOWHERE._replace(page='preamble', title='preamble'), head))
+    listed, source, pictures = told(places(log, numbered) if counts else {})
     plain = marked
     if listed:  # the numbers need no other run, and the marked file has them for whoever compiles it again
         marked = marked.replace(MARKS, MARKS + drawn(numbered), 1)
@@ -663,7 +668,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
             if runs == 1 and listed and not stayed(log, (d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'), length):
                 # The first run read the pages of the clean version, and a longer number moved a line: it is measured again.
                 (d / f'{MARKED}.tex').write_text(measured, errors='surrogateescape', encoding='utf-8')
-                return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, plainly)
+                return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, proof, spots, plainly)
             if pictures and '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
                 found = tex.run(MARKED)
             if out := len(pictures) - tail.count('\\TCbeside'):

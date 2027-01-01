@@ -20,7 +20,7 @@ from unittest import mock
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
-from made import Paper
+from made import FRESH, Paper
 
 from amentex import engine, formula, marks, pdf, pictures, report
 from amentex.check import (
@@ -34,7 +34,7 @@ from amentex.check import (
 from amentex.reader import begin_document, read
 from amentex.tex import Tex, steady
 
-SEEDS = range(1, 13)
+SEEDS = (*range(1, 13), *range(FRESH, FRESH + 6))
 DAMAGE = ('', '{', '}', '$', '$$', '\\', '%', '\\begin{align}', '\\end{itemize}', '&', '\\iffalse ', '[', ']')
 
 
@@ -158,7 +158,7 @@ class Laws(unittest.TestCase):
             old, new = versions(seed)
             marks, _, extra = engine.compare(old, new, deletions=False)
             body = engine.render(new, marks, extra).split('\\makeatother\n')[-1]
-            self.assertNotRegex(body, r'\\TC(?:del|cut|block)\b|tcdel', f'seed {seed}')
+            self.assertNotRegex(body, r'\\TC(?:del|cut|block|going)\b|tcdel', f'seed {seed}')
 
     def test_no_part_of_the_definitions_takes_a_name_of_another(self) -> None:
         # The code for links had a macro of the code for pictures, and the marks went out where a document had both (2026-12-29).
@@ -254,8 +254,8 @@ class Laws(unittest.TestCase):
         entry = '\\entry{%s}{book}{}{}\n\\field{labelalpha}{%s}\n%s\\endentry\n'
         named = '\\datalist[entry]{x}\n' + entry % ('b', 'Abe01', '\\field{extraalpha}{2}\n') + entry % ('a', 'Bec02', '')
         plain = re.sub(r'\\field.*\n', '', named)
-        for bbl, log, labels in ((named, '', {'b': 'Abe01b', 'a': 'Bec02'}), (plain, 'File: numeric.bbx', {'b': '1', 'a': '2'}), (plain, 'File: authoryear.bbx', {}), (plain * 2, 'File: numeric.bbx', {}),
-                                 (plain.replace('{b}{book}{}', '{b}{book}{skiplab=true}'), 'File: numeric.bbx', {'a': '1'}), (plain.replace('{b}{book}{}{}', '{b}{book}{}{}\n\\field{shorthand}{Ab}'), 'File: numeric.bbx', {'b': 'Ab', 'a': '1'})):
+        for bbl, log, labels in ((named, '', {'b': 'Abe01b', 'a': 'Bec02'}), (plain, '\nTCNUMBERS\n', {'b': '1', 'a': '2'}), (plain, 'File: authoryear.bbx', {}), (plain * 2, '\nTCNUMBERS\n', {}),
+                                 (plain.replace('{b}{book}{}', '{b}{book}{skiplab=true}'), '\nTCNUMBERS\n', {'a': '1'}), (plain.replace('{b}{book}{}{}', '{b}{book}{}{}\n\\field{shorthand}{Ab}'), '\nTCNUMBERS\n', {'b': 'Ab', 'a': '1'})):
             self.assertEqual(biber_labels(bbl, log), labels)
 
     def test_no_two_modules_define_the_same_macro(self) -> None:

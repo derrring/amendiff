@@ -15,11 +15,19 @@ from typing import NamedTuple
 from .reader import BODY, COMMENT, end_document, group_end, past
 
 # Before the first line of a source: each file that is read writes a line into the log when it begins and when it ends.
-# \input without braces is the primitive, of which only the place can be told.
+# \input without braces is the primitive, of which only the place can be told. At the end biblatex tells whether it numbers
+# the references.
+# How far from the top of a page its text begins and ends, without the head and the foot.
+TELL_LIMITS = (r'\immediate\write-1{TCTEXT \number\dimexpr1in+\voffset+\topmargin+\headheight+\headsep\relax\space'
+               r'\number\dimexpr1in+\voffset+\topmargin+\headheight+\headsep+\textheight\relax}')
+LIMITS = re.compile(r'(?m)^TCTEXT (-?\d+) (-?\d+)$')
 WATCH = (r'\ifdefined\AddToHook\makeatletter'
          r'\AddToHook{file/before}{\immediate\write-1{TCREADS \the\inputlineno\space\ifx\CurrentFilePath\@empty\else\CurrentFilePath/\fi\CurrentFile}}'
          r'\AddToHook{file/after}{\immediate\write-1{TCREADS}}'
-         r'\def\input{\@ifnextchar\bgroup\@iinput{\immediate\write-1{TCREADS \the\inputlineno\space}\@@input}}\makeatother\fi ')
+         r'\def\input{\@ifnextchar\bgroup\@iinput{\immediate\write-1{TCREADS \the\inputlineno\space}\@@input}}'
+         r'\AddToHook{shipout/before}{' + TELL_LIMITS + '}'
+         r'\AddToHook{enddocument}{\ifcsname etb@tgl@blx@labelnumber\endcsname\csname etb@tgl@blx@labelnumber\endcsname{\immediate\write-1{TCNUMBERS}}{}\fi}\makeatother\fi ')
+NUMBERS = '\nTCNUMBERS\n'
 WATCHED = re.compile(r'(?m)^TCREADS(?: (\d+) (.*?))? *$')
 COMMAND = re.compile(COMMENT + r'|\\input\s*(?:"([^"\n]+)"|(?<=\s)([^\s{}\\%"]+) ?)|\\([A-Za-z@]+)\*?((?:\s*(?:\[[^\]\n]*\]|\{[^{}\n]*\}))*)')
 INPUT = re.compile(COMMENT + r'|\\(?:input|include)\s*(?:\{([^{}\n]*)\}|(?<=\s)([^\s{}\\%"]+))')

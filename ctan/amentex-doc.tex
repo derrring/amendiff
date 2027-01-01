@@ -51,7 +51,8 @@ writes three files into the folder \file{out}:
   references that \pkg{biblatex} prints has its number there, and no page.
 \end{description}
 \Cref{fig:example} shows what comes from the example beside this manual, which is in the files
-\file{amentex-example-old.tex} and \file{amentex-example-new.tex}. Your own files are not changed.
+\file{amentex-example-old.tex} and \file{amentex-example-new.tex}. Without \verb|-o| the folder is \file{amentex-out}.
+Files in the folder that have these names are replaced. The two versions are not changed.
 
 The file \file{marked.tex} reads others that are written beside it: \file{pictures-old.pdf} and \file{pictures-new.pdf} when a
 picture changed, and \file{marked.bbl} with \pkg{biblatex}.
@@ -160,14 +161,16 @@ the preamble, for code, and for a mark that did not compile.
 
 \subsection{To check by eye}
 
-When the PDF is written, \amentex{} reads the pages back and compares their words with those of the two versions. It says
+When the PDF is written, \amentex{} reads the pages back and compares them with those of the two versions. Without the red text
+they print what the new version prints, and red text is what the old version printed. Where a mark breaks this, a simpler one
+takes its place, and at last none: then the change is in \file{changes.md} only. What is left is told with its page. \amentex{}
+also says
 \begin{itemize}
 \item which words differ although nothing marks them, as after a change of a macro,
-\item which words are missing because of a mark,
 \item which references are not defined, and
 \item on which pages text runs off the paper.
 \end{itemize}
-It reports these and does not repair them. Look at them before you send the PDF to somebody.
+Look at these before you send the PDF to somebody.
 
 \section{How it works}
 

@@ -12,6 +12,8 @@ at that moment, and it would be printed as deleted or added with it.
 
 ulem sets a formula or a command as one box, and no line can be broken in it. So each has a mark of its own, \\TCaddbox or
 \\TCdelbox, which has the line of ulem when it is short, and only the colour when it is wider than three tenths of a line.
+What prints nothing, as a setting, gives an empty box, and its effect ends with the box. The log tells it, and the next run has it
+without a mark (repair.py). To carry it out once more here would do twice what is global.
 To be measured, it is set as a paragraph of one endless line, where TeX puts the places for a break into a formula, and that
 line goes into the text. Setting it a second time would step its counters twice. What is not one line, such as a displayed
 formula in a command, is an error, so that the repair takes the simpler mark. A footnote is kept back until the line is out;
@@ -33,6 +35,8 @@ from __future__ import annotations
 
 import re
 
+from .files import TELL_LIMITS
+
 MARKS = r'''\makeatletter
 \@ifpackageloaded{xcolor}{}{\RequirePackage{xcolor}}\@ifpackageloaded{graphicx}{}{\RequirePackage{graphicx}}
 \@ifpackageloaded{ulem}{\normalem}{\RequirePackage[normalem]{ulem}}
@@ -47,7 +51,7 @@ MARKS = r'''\makeatletter
 \ifdefined\pdfpageheight\else\let\pdfpageheight\pageheight\fi
 \def\TClist{\clearpage\thispagestyle{empty}\write\m@ne{TCLIST \the\TC@sheet}}
 \def\TC@onpage#1{\put(\strip@pt\dimexpr-\hoffset\relax,\strip@pt\voffset){#1}}
-\newcount\TC@sheet\ifdefined\AddToHook\AddToHook{shipout/before}{\global\advance\TC@sheet\@ne}\AddToHook{enddocument/afterlastpage}{\immediate\write\m@ne{TCEND \the\TC@sheet}}\fi
+\newcount\TC@sheet\ifdefined\AddToHook\AddToHook{shipout/before}{\global\advance\TC@sheet\@ne''' + TELL_LIMITS + r'''}\AddToHook{enddocument/afterlastpage}{\immediate\write\m@ne{TCEND \the\TC@sheet}}\fi
 \protected\def\TCat#1{\ifvmode\TC@at{#1}{+131072}\else\TC@at{#1}{}\fi}
 \newcommand{\TC@at}[2]{\pdfsavepos\write\m@ne{TCAT #1 \the\TC@sheet\space\the\pdflastxpos\space\the\numexpr\pdfpageheight-\pdflastypos#2\relax}}
 \newcommand{\TC@here}[1]{\ifx\relax#1\relax\else\TCat{#1}\fi}
@@ -55,10 +59,12 @@ MARKS = r'''\makeatletter
 \let\TC@notes\@empty
 \def\TC@later#1#{\TC@keep{#1}}
 \newcommand{\TC@keep}[2]{\ifx\TC@notes\@empty\else\@latex@error{A mark holds two notes}\@ehc\fi\g@addto@macro\TC@notes{\insert#1{#2}}}
-\newcommand{\TC@boxed}[3]{{\color{#1}\setbox\z@\vbox{\hsize\maxdimen\everypar{}\leftskip\z@skip\rightskip\z@skip\parfillskip\z@ plus1fil\relax\hbadness\@M\let\insert\TC@later\noindent\kern\z@{#3}\ifhmode\kern\z@\fi\endgraf
-\setbox\z@\lastbox\ifnum\lastnodetype=\m@ne\else\@latex@error{A mark holds more than a line}\@ehc\fi\global\setbox\TC@held\hbox{\unhbox\z@\unskip\unskip\unpenalty}}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else\ifdim\dp\TC@held>3\p@\edef\TC@low{\the\dimexpr\dp\TC@held+1.2\p@}\fi#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}
+\newcommand{\TC@boxed}[5]{{\let\TC@push\set@color\let\set@color\relax\color{#1}\let\set@color\TC@push\setbox\z@\vbox{\hsize\maxdimen\everypar{}\leftskip\z@skip\rightskip\z@skip\parfillskip\z@ plus1fil\relax\hbadness\@M\let\insert\TC@later\noindent\kern\z@{#4}\ifhmode\kern\z@\fi\endgraf
+\setbox\z@\lastbox\ifnum\lastnodetype=\m@ne\else\@latex@error{A mark holds more than a line}\@ehc\fi\global\setbox\TC@held\hbox{\unhbox\z@\unskip\unskip\unpenalty}}}%
+\@tempswafalse\ifx\TC@notes\@empty\ifdim\wd\TC@held=\z@\ifdim\ht\TC@held=\z@\ifdim\dp\TC@held=\z@\@tempswatrue\fi\fi\fi\fi
+\if@tempswa\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi{\TC@here{#3}#5}{\TC@blank{#4}\ifvmode\leavevmode\fi\TC@here{#3}{\color{#1}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else\ifdim\dp\TC@held>3\p@\edef\TC@low{\the\dimexpr\dp\TC@held+1.2\p@}\fi#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}}
 \@ifpackageloaded{xeCJK}{\RequirePackage{xeCJKfntef}}{}\@ifpackageloaded{CJK}{\RequirePackage{CJKulem}}{}
-\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[3]{{\color{#1}#2{#3}}}}{}
+\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[5]{\ifvmode\leavevmode\fi\TC@here{#3}{\color{#1}#2{#4}}}}{}
 \def\TC@plainlink{\begingroup\let\Hy@endcolorlink\endgroup}
 \def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
 \AtBeginDocument{\ifdim\emergencystretch<.5\hsize\emergencystretch.5\hsize\fi}
@@ -73,17 +79,20 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@words}[4]{\TC@blank{#4}\ifvmode\leavevmode\fi{\color{#2}\TC@here{#1}#3{#4}}}
 \newcommand{\TC@math}[1]{\ifnum\mathcode`\.="8000 \mathcode`\.="13A \fi\ifnum\mathcode`\,="8000 \mathcode`\,="613B \fi$#1$}
 \newcommand{\TC@hold}{\begingroup\def\@elt##1{\global\csname c@##1\endcsname\the\csname c@##1\endcsname\relax}\xdef\TC@counts{\expandafter\@gobbletwo\cl@@ckpt}\endgroup}
+\AtBeginDocument{\let\TC@eqnnum\@eqnnum}\def\TC@goingnum{{\let\normalcolor\relax\TC@eqnnum}}
+\protected\def\TCgoing{\TC@hold\global\let\TC@kept\TC@counts\aftergroup\TC@kept\color{tcdel}\let\@eqnnum\TC@goingnum}
 \protected\def\TCaddbox#1#{\TC@addbox{#1}}
 \protected\def\TCdelbox#1#{\TC@delbox{#1}}
-\newcommand{\TC@addbox}[2]{\TC@blank{#2}\ifvmode\leavevmode\fi\TC@here{#1}\ifmmode\TC@boxed{tcadd}\TC@wavy{\TC@math{#2}}\else\TC@boxed{tcadd}\TC@wavy{#2}\fi}
-\newcommand{\TC@delbox}[2]{\TC@blank{#2}\ifvmode\leavevmode\fi\TC@here{#1}\TC@hold\ifmmode\TC@boxed{tcdel}\TC@struck{\TC@math{#2}}\else\TC@boxed{tcdel}\TC@struck{#2}\fi\TC@counts}
+\newcommand{\TC@addbox}[2]{\ifmmode\TC@boxed{tcadd}\TC@wavy{#1}{\TC@math{#2}}{}\else\TC@boxed{tcadd}\TC@wavy{#1}{#2}{\immediate\write\m@ne{TCEMPTY \detokenize{#2}}}\fi}
+\newcommand{\TC@delbox}[2]{\TC@hold\ifmmode\TC@boxed{tcdel}\TC@struck{#1}{\TC@math{#2}}{}\else\TC@boxed{tcdel}\TC@struck{#1}{#2}{}\fi\TC@counts}
 \protected\def\TCcell#1#{\ifvmode\leavevmode\fi\TC@here{#1}\TC@cell}
 \newcommand{\TC@cell}[2]{\ifmmode\TC@over{\TCdelbox{\TC@math{#1}}}{\TCaddbox{\TC@math{#2}}}\else\TCswap{\TCdelbox{#1} }{\TCaddbox{#2}}\fi}
 \protected\long\def\TCswap#1#2{\ifhmode\ifinner\TC@over{#1}{#2}\else#1#2\fi\else#1#2\fi}
 \newcommand{\TC@over}[2]{\setbox\z@\hbox{#2}\setbox\tw@\hbox{\scriptsize#1\unskip}\@tempdima\wd\ifdim\wd\tw@>\wd\z@\tw@\else\z@\fi
 \vbox{\kern2.5\p@\offinterlineskip\hbox to\@tempdima{\hfil\box\tw@}\kern1.2\p@\hbox to\@tempdima{\hfil\box\z@}}}
+\newcommand{\TC@nocolor}[2][]{}
 \protected\long\def\TColdplain#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}#1\TC@counts}}
-\protected\long\def\TColdtable#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\setbox\z@\hbox{#1}\TC@fit\TC@rule\box\z@\TC@counts}}
+\protected\long\def\TColdtable#1{{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\let\color\TC@nocolor\setbox\z@\hbox{#1}\TC@fit\TC@rule\box\z@\TC@counts}}
 \protected\def\TCtables{\ifvmode\leavevmode\fi\vtop\bgroup\hbox\bgroup}
 \protected\long\def\TCunder#1{\egroup\kern6\p@\hbox{\TColdtable{#1}}\egroup}
 \protected\def\TCpush{{\let\aftergroup\@gobble\color{tcadd}}}
@@ -91,13 +100,12 @@ MARKS = r'''\makeatletter
 \protected\def\TCpop{\reset@color\ifdefined\TC@was\let\current@color\TC@was\let\TC@was\@undefined\fi}
 \protected\long\def\TColdstep#1{\ifdefined\ALG@step\addtocounter{ALG@line}\m@ne\ifnum\ALG@numberfreq>\z@\addtocounter{ALG@rem}\m@ne\fi\State\else\item[]\fi\leavevmode{\color{tcdel}#1}}
 \protected\long\def\TColdend#1{{\let\nl\relax\color{tcdel}#1\;}}
-\newcommand{\TC@nocolor}[2][]{}
 \protected\long\def\TColdfloat#1{\par{\TC@hold\let\addcontentsline\@gobblethree\color{tcdel}\let\color\TC@nocolor#1\TC@counts}}
 \protected\long\def\TColdlines#1{\par{\TC@hold\color{tcdel}\let\color\TC@nocolor\setbox\z@\vbox{\hsize\linewidth\@parboxrestore#1}\kern6\p@\noindent\TC@rule\box\z@\par\TC@counts}}
 \protected\def\TCcode{\begingroup\color{tcadd}\ifdefined\tcbset\tcbset{coltext=tcadd}\fi}
 \protected\long\def\TCref#1{\@for\TC@x:=#1\do{\expandafter\ifx\csname r@\TC@x\endcsname\relax ??\@latex@warning{Reference `\TC@x' on page \thepage\space undefined}\else\expandafter\expandafter\expandafter\@car\csname r@\TC@x\endcsname\@nil\fi\space}\unskip}
 \protected\def\TCname#1{\texttt{\char92 #1}}
-\@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1#{}\let\TCdel\TC@nothing\let\TCaddbox\TCadd\let\TCdelbox\TCdel\let\TCnew\TCadd\let\TCcut\TCdel\let\TCat\@gobble\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}}}{}
+\@ifpackageloaded{hyperref}{\pdfstringdefDisableCommands{\def\TCadd#1#{}\let\TCdel\TC@nothing\let\TCaddbox\TCadd\let\TCdelbox\TCdel\let\TCnew\TCadd\let\TCcut\TCdel\let\TCat\@gobble\def\TCref#1{}\def\TCname#1{#1}\def\color#1{}\def\TCgoing{}}}{}
 \makeatother
 '''
 Colour = tuple[int, ...]  # red, green and blue, from 0 to 255

@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from functools import partial
 from itertools import product
 from pathlib import Path
 from typing import NamedTuple, TypedDict, Unpack
@@ -21,6 +22,7 @@ from . import biblatex, engine, pdf, pictures
 from .check import cited, said, unexplained
 from .files import (
     ARGUMENT,
+    NUMBERS,
     WATCH,
     Flat,
     Read,
@@ -35,6 +37,7 @@ from .files import (
     source,
 )
 from .marks import ADDED, DELETED, Colour, recoloured
+from .proof import Proof
 from .reader import BODY, Failure
 from .repair import Repair, Step
 from .report import entries, finish, in_preamble, number
@@ -98,6 +101,7 @@ class Result:
     faults: list[str] = field(default_factory=list)  # changes that no mark and no entry of the list tells, in words
     flat: Flat | None = None  # the new source with the files that its places came from
     colours: tuple[Colour, Colour] = (ADDED, DELETED)
+    references: Callable[[], str] | None = None  # what the marked file reads as its .bbl file, by the levels of the marks
     pages: list[str] = field(default_factory=list)  # what is wrong on the pages of the marked PDF, in words
     tell: Callable[[str], None] = lambda what: None  # as in How
 
@@ -234,7 +238,7 @@ def gather(versions: Sequence[Version], ask: Callable[[str, str], object] = lamb
     for k, v in enumerate(versions):
         if last[k][0] != flat[k].text:
             last[k] = flat[k].text, look(v, flat[k].text)  # the next run reads what this one leaves
-        (v.tex.d / f'{v.job}.tex').write_text(flat[k].text, errors='surrogateescape', encoding='utf-8')
+        (v.tex.d / f'{v.job}.tex').write_text(WATCH + flat[k].text, errors='surrogateescape', encoding='utf-8')
     a, b = (left(k, x) for k, x in enumerate(flat))
     # And what is no text, as a table of data, or a package of the author: one that both versions read under the same name.
     other = [{v.path(x): x for x in v.tex.inputs(v.job) - flat[k].files if x.suffix.lower() not in ('.tex', *PICTURES)} for k, v in enumerate(versions)]
@@ -259,7 +263,7 @@ def references(d: Path, new: str, deletions: bool) -> biblatex.References | None
     if not all((d / f'{job}.bbl').exists() for job in (BEFORE, CLEAN)):
         return None
     numbers = cited(d, BEFORE, new), cited(d, CLEAN, new)
-    if 'File: numeric.bbx' in (d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8') and not all(numbers):
+    if NUMBERS in (d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8') and not all(numbers):
         return None  # each list has numbers of its own
     old_bbl, new_bbl = ((d / f'{job}.bbl').read_text(errors='surrogateescape', encoding='utf-8') for job in (BEFORE, CLEAN))
     return biblatex.compare(old_bbl, new_bbl, new, numbers, deletions)
@@ -316,9 +320,13 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     if new_run.errors or not new_run.ended:
         for _ in range(3):
             if found := tex.run(CLEAN):
-                file, line, message, _ = found[0]
-                where = f', at line {line} of the source with its inputs in place' if file.endswith(f'{CLEAN}.tex') else f', in {file}' if line else ''
-                raise DoesNotCompile(f'{new}: the new version does not compile by itself with {tex.engine}: {message}{where}')
+                file, line, message, behind = found[0]
+                if file.endswith(f'{CLEAN}.tex'):
+                    start = sum(len(x) + 1 for x in flat.text.split('\n')[:line - 1])
+                    where = flat.place(max(flat.text.find(behind, start), start) + len(behind))  # a line can go on in another file
+                else:
+                    where = f'{file}:{line}' if line else ''
+                raise DoesNotCompile(f'{new}: the new version does not compile by itself with {tex.engine}: {where}{": " * bool(where)}{message.rstrip(".")}' + f', behind "{behind[-40:].strip()}"' * bool(behind.strip()))
             slowest = max(slowest, tex.took)
             if not RERUN.search((d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8')):
                 break
@@ -351,17 +359,20 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
         return any(m[1] and names(m[1], x) for m in ARGUMENT.finditer(source) for x in files)
 
     refs = references(d, flat.text, how.get('deletions', True))
+    written: Callable[[], str] | None = None
     marks, missing, extra = engine.compare(before.text, flat.text, how.get('style', 'line'), aux, how.get('deletions', True), unknown, lambda source: names_one(source, redrawn), refs.moved if refs else None)
     notes = [engine.Missing('note', f'the picture {name} changed', 0, shown(flat.text, x)) for x, name in sorted(redrawn.items(), key=lambda x: x[1])
              if not any(e.kind == 'picture' and names_one(e.come, [x]) for e in marks)]
     if refs:
         cited_old = {key for e in marks for p in e.pieces for key in re.findall(r'TCold:([^{},\]]+)', ' '.join(p.levels))} & refs.moved
         if refs.marks or cited_old:
-            tex.bbl[MARKED] = refs.written((d / f'{CLEAN}.bbl').read_text(errors='surrogateescape', encoding='utf-8'), cited_old)
+            printed_new = (d / f'{CLEAN}.bbl').read_text(errors='surrogateescape', encoding='utf-8')
+            written = partial(refs.written, printed_new, cited_old)
+            tex.bbl[MARKED] = written()
             marks += refs.marks
             extra += biblatex.MARKS
     colours = how.get('colours')
-    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), Numbers(tex, flat.text), old_run.ended and not old_run.settled, round(time.monotonic() - started, 1), how.get('source_changes', False), how.get('with_list', True), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED))
+    r = Result(tex, old_tex, before.text, flat.text, marks, missing + notes, extra + (recoloured(*colours) if colours else ''), Numbers(tex, flat.text), old_run.ended and not old_run.settled, round(time.monotonic() - started, 1), how.get('source_changes', False), how.get('with_list', True), tell=tell, deletions=how.get('deletions', True), faults=faults, flat=flat, colours=colours or (ADDED, DELETED), references=written)
     gone, come = unexplained(r.old, r.new, [e for e in marks if e.kind != 'entry'], missing)
     r.faults += [f'words of the {which} version that changed and are neither marked nor listed: {said(words)}'
                  for which, words in (('old', gone if r.deletions else None), ('new', come)) if words]
@@ -371,7 +382,13 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
 def build(r: Result) -> None:
     """Compiles the marked file, lowers the edits that do not compile, adds the list of changes, and checks the pages."""
     r.tell(f'compiling the new version with {len(r.marks)} marks')
-    fix = Repair(r.tex, r.new, r.marks, r.extra, r.numbers, r.tell, r.with_list)
+    try:
+        proof = Proof(r.tex.d, r.colours, r.deletions)
+    except ValueError:  # finish() tells it
+        proof = None
+    for e in engine.keys(r.new, r.marks):
+        e.drop()
+    fix = Repair(r.tex, r.new, r.marks, r.extra, r.numbers, r.tell, r.with_list, proof, r.references)
     for e in r.marks:
         e.at_end = r.with_list
     drawn = [e for e in r.marks if e.kind == 'picture' and e.at_end]
@@ -383,13 +400,17 @@ def build(r: Result) -> None:
         shots = pictures.take(r.old_tex, r.old, 'old', BEFORE, olds) if olds else {}
         if r.old_again:
             r.old_tex.run(BEFORE)
-            if (printed := r.old_tex.d / f'{BEFORE}.pdf').exists():
-                shutil.copy(printed, r.tex.d)
+            for ending in ('pdf', 'log'):  # its pages, and where the text stands on them
+                if (left := r.old_tex.d / f'{BEFORE}.{ending}').exists():
+                    shutil.copy(left, whole := r.tex.d / f'{BEFORE}-again.{ending}')
+                    whole.replace(r.tex.d / left.name)  # at once, since the log is read meanwhile
         return shots
 
     found = entries(r.new, r.marks, r.missing, r.tex.d, r.flat, {})[0] if r.with_list else []
     with ThreadPoolExecutor() as pool:
         old = pool.submit(old_version)
+        if proof:
+            proof.settled = old.result
         pages = pool.submit(number, r.tex, r.new, r.marks, r.extra, found)
         if alone := r.tex.shares(CLEAN):
             wait([pages])
@@ -406,7 +427,7 @@ def build(r: Result) -> None:
         shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
     r.rounds, r.log = fix.rounds, fix.log
     r.tell('reading the pages, and compiling the list of changes')
-    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, plainly)
+    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, proof, fix.left, plainly)
     r.faults += faults
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
         with changes.open('a', encoding='utf-8') as f:

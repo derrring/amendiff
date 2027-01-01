@@ -677,10 +677,10 @@ class Marker:
         if inline:
             cut = ['', '']
             if self.deletions:
-                cut = [f'\\TCdelbox{{{old}}} ', f'{{\\color{{tcdel}}{old}}} ']
+                cut = [f'\\TCdelbox{{{old}}} ', f'{{\\TCgoing {old}}} ']
             first, last = ('', cut[0] + '\\TCaddbox{', cut[1] + '{\\color{tcadd}'), ('', '}', '}')
         else:
-            cut = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup ' for x in deleted_display(old)] if self.deletions else ['', '']
+            cut = [f'\\begingroup\\TCgoing {x}\\endgroup ' for x in deleted_display(old)] if self.deletions else ['', '']
             wrap = '\\begingroup\\color{tcadd}'
             box = allowed and rows(new) <= TALL
             first, last = ('', cut[0] + ('\\TCopen ' if box else wrap), cut[1] + wrap), ('', '\\TCclose ' if box else '\\endgroup ', '\\endgroup ')
@@ -790,7 +790,7 @@ class Marker:
         """A row of the old table at a place of the new one; with columns that came, its cells stand in their new places."""
         text, levels = self.old_text, []
         for full in (True, False):
-            marks = [opening('del', text[c.start:c.end]) if full else '{\\color{tcdel}' for c in row.cells]
+            marks = [opening('del', text[c.start:c.end]) if full else '{\\TCgoing ' for c in row.cells]
             shown = [f'{text[c.a:c.start]}{{{mark}{self.names.rename(text[c.start:c.end])}}}}}{text[c.end:c.b]}' if c.key else '' for c, mark in zip(row.cells, marks)]
             if to:
                 shown = [shown[to.index(n)] if n in to else '' for n in range(max(to) + 1)]
@@ -819,7 +819,7 @@ class Marker:
             self.nested(old, new)
         else:
             shown = self.names.rename(gone)
-            levels = (f'{{\\TCcell{{{shown}}}{{', f'{{{{\\color{{tcdel}}{shown}}} {{\\color{{tcadd}}')
+            levels = (f'{{\\TCcell{{{shown}}}{{', f'{{{{\\TCgoing {shown}}} {{\\color{{tcadd}}')
             if has_percent(gone + come):  # as for opening()
                 levels = levels[1], levels[1]
             self.out.append(Edit('cell', [Piece(d.start, levels), Piece(d.end, ('}}', '}}'))], weigh(gone) + weigh(come), come, gone))
@@ -1009,7 +1009,7 @@ class Marker:
             for n, (kind, body, weight, _) in enumerate(parts):
                 lead = '\\par ' if n not in items else '\\TColdstep' if self.lines else '\\item[] '
                 texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), bare(body))
-                went(Piece(before.start, tuple(f'{lead}{{\\color{{tcdel}}{x}}} ' for x in texts)), kind, body, weight)
+                went(Piece(before.start, tuple(f'{lead}{{\\TCgoing {x}}} ' for x in texts)), kind, body, weight)
             return
         # The rest of a paragraph whose beginning went stays with it; one that went whole is a paragraph here too.
         begins = gone[0] > 0 and old[gone[0]].par
@@ -1021,7 +1021,7 @@ class Marker:
                 side = (self.new_text[spot.end - 1], bare(body)[0]) if spot is after else (bare(body)[-1], self.new_text[spot.start])
                 gap = '' if any(map(CJK_LINE.match, side)) else ' '
                 lead, trail = (gap, '') if spot is after else ('', gap)
-                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}{struck(body)}{trail}', f'{lead}{{\\color{{tcdel}}{bare(body)}}}{trail}'))], weight, gone=bare(body)))
+                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}{struck(body)}{trail}', f'{lead}{{\\TCgoing {bare(body)}}}{trail}'))], weight, gone=bare(body)))
                 return
         # What stood in the title goes below it.
         title = gone[0] <= self.front and old[gone[0]].flow == 'arg'
@@ -1033,15 +1033,15 @@ class Marker:
             shut = '\\par ' if n + 1 == len(parts) and not (within and j == seen + 1) or n + 1 < len(parts) and parts[n + 1][3] or kind == 'heading' else ' '
             if kind == 'display':
                 shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
-                levels = [f'\\begingroup\\color{{tcdel}}{x}\\endgroup {shut}' for x in deleted_display(body)]
+                levels = [f'\\begingroup\\TCgoing {x}\\endgroup {shut}' for x in deleted_display(body)]
             elif kind == 'table':
                 levels = [f'\\par\\noindent {x}\\par ' for x in deleted_table(body)]
             elif kind == 'lines':
                 levels = [*deleted_lines(body, caption=True)]
             elif kind == 'heading':
-                levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\color{{tcdel}}{bare(body)}')]
+                levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\TCgoing {bare(body)}')]
             else:
-                texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), f'{{\\color{{tcdel}}{bare(body)}}}')
+                texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), f'{{\\TCgoing {bare(body)}}}')
                 levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in texts]
             went(Piece(at, tuple(levels)), kind, body, weight)
 
@@ -1049,7 +1049,7 @@ class Marker:
 def opening(kind: str, body: str) -> str:
     """The beginning of the mark of a formula or a command. An address with a percent sign gets the colour alone: in the
     argument of a mark that sign begins a comment."""
-    return f'{{\\color{{tc{kind}}}' if has_percent(body) else f'\\TC{kind}box{{'
+    return ('{\\TCgoing ' if kind == 'del' else '{\\color{tcadd}') if has_percent(body) else f'\\TC{kind}box{{'
 
 
 def struck(body: str) -> str:
@@ -1196,7 +1196,7 @@ def lost_macros(old_text: str, new_text: str, used: str) -> str:
 
 
 WITH_WORDS = re.compile(r'\\TC(?:(?:add|del)(?:box)?|cut|new|cell|block)(?=\{)|\\TCopen(?= )')
-COLOURED = re.compile(r'\\color\{tc(?:add|del)\}')
+COLOURED = re.compile(r'\\color\{tcadd\}|\\TCgoing ')
 
 
 def definitions(extra: str = '') -> str:
@@ -1244,6 +1244,19 @@ def render(new_text: str, marks: list[Edit], extra: str = '', places: bool = Fal
         at += len(piece)
         last = pos
     return ''.join([*out, new_text[last:]])
+
+
+KEY = re.compile(r'(?:%.*\n|[^\w%\\])*[A-Za-z][\w -]*=\s*')
+
+
+def keys(new: str, marks: list[Edit]) -> list[Edit]:
+    """The marks of a key before its value in braces, as in \\affiliation{city={Bath}}. A command knows a key by its name, so
+    only the value can take a mark."""
+    def begins(at: int) -> bool:
+        return re.sub(r'(?:%.*\n|\s)*\Z', '', new[max(at - 200, 0):at])[-1:] in ('{', ',')
+
+    return [e for e in marks if e.kind == 'add' and KEY.fullmatch(e.come) and new[e.pieces[-1].at:].lstrip().startswith('{')
+            and (begins(e.at) or ',' in re.sub('%.*', '', e.come))]
 
 
 def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = '', deletions: bool = True, undefined: frozenset[str] = frozenset(),

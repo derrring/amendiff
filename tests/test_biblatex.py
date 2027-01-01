@@ -12,7 +12,10 @@ from pathlib import Path
 from typing import Any, cast
 from unittest import mock
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+
+import refs
+from made import FRESH
 
 from amentex import biblatex, check, pdf, pipeline, report
 from amentex.check import in_colour
@@ -85,6 +88,29 @@ class Pages(unittest.TestCase):
         self.assertEqual((r.errors, r.faults, r.pages, gone), ([], [], [], ''))
         self.assertIn('EvaNashSharp142003125', come)
 
+    def test_what_parts_the_names_is_that_of_each_version(self) -> None:
+        # A name that went left its comma in black, and the "and" and "et al." of the new version were counted with it.
+        def library(*lists: str) -> str:
+            people = {'A': 'Ash, Ann', 'B': 'Beck, Bo', 'C': 'Cole, Cy', 'D': 'Dunn, Di'}
+            return ''.join(f'\n@misc{{k{n}, author={{{" and ".join(people[x] for x in names)}}}, title={{Idea}}, year={{2001}}}}\n' for n, names in enumerate(lists))
+
+        for style, shown in (
+            ('numeric', ['[1]<AnnAsh,>BoBeckandCyCole.', 'AnnAsh<andBoBeck>.', 'AnnAsh<,BoBeck>andCyCole.', '<AnnAsh>BoBeck.']),
+            ('authoryear', ['Ash,Ann<andBoBeck>(2001)', '<Ash,Ann>Beck,Bo(2001)', '<Beck,Boetal.>Dunn,Di(2001)']),
+        ):
+            with self.subTest(style), tempfile.TemporaryDirectory() as t:
+                d = Path(t)
+                for name, lists in (('old', ('ABC', 'AB', 'ABC', 'A', 'ABCD', 'BACD')), ('new', ('BC', 'A', 'AC', 'B', 'AB', 'D'))):
+                    page = PAGE.replace('style=%s', 'style=%s,sorting=none,maxnames=3,minnames=1')
+                    (d / f'{name}.tex').write_text(page % (style, library(*lists), r'\nocite{*}'), encoding='utf-8')
+                r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False)
+                clean, marked = ([g for p in pdf.read(d / 'work' / f'{x}.pdf') for g in p.glyphs if g.text.strip() and g.x > 125] for x in (CLEAN, 'marked'))  # without the numbers of the lines
+                self.assertEqual((r.errors, r.pages), ([], []))
+                self.assertEqual(''.join(g.text for g in marked if not in_colour(g, DELETED)), ''.join(g.text for g in clean))
+                printed = ''.join(f'<{g.text}>' if in_colour(g, DELETED) else g.text for g in marked).replace('><', '')
+                for x in shown:
+                    self.assertIn(x, printed)
+
     def test_bibtex_as_the_backend(self) -> None:
         page = PAGE.replace('backend=biber', 'backend=bibtex')
         with tempfile.TemporaryDirectory() as t:
@@ -96,7 +122,7 @@ class Pages(unittest.TestCase):
         real = biblatex.in_title
         with tempfile.TemporaryDirectory() as t, mock.patch.object(biblatex, 'in_title', lambda x: real(x) + '\\TCcannotcompile' * ('Sharp' in x)):
             r, gone, come, _ = compared(Path(t), 'numeric')
-        self.assertEqual((r.errors, {e.entry: e.level for e in r.marks if e.entry}), ([], {'beck': 1, 'fresh': 0, 'TCold:gone': 0, 'hill': 0}))
+        self.assertEqual((r.errors, {e.entry: e.level for e in r.marks if e.entry}), ([], {'beck': 2, 'fresh': 0, 'TCold:gone': 0, 'hill': 0}))
         self.assertIn('AnOldIdea', gone)
         self.assertIn('ASharpBound', come)
 
@@ -155,8 +181,9 @@ class Pages(unittest.TestCase):
     def test_the_halves_of_a_broken_word_of_the_references_are_not_named(self) -> None:
         # The old page breaks functionals, and the marked one has it in one piece.
         pages: dict[str, list[tuple[str, bool]]] = {'old': [('Function', True), ('als', False)], 'new': [('Equations', False)], 'marked': [('Functionals', False), ('Equations', False)]}
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(pdf, 'read', return_value='old'), \
-             mock.patch.object(check, 'parts', side_effect=lambda of, skip: pages[of]):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(report, 'read_pages', return_value='old'), \
+             mock.patch.object(check, 'parts', side_effect=lambda of, skip, ends: pages[of]), \
+             mock.patch.object(check, 'running', return_value=set()):
             for name, title in ((BEFORE_JOB, 'Functionals'), (CLEAN, 'Equations')):
                 (Path(t) / f'{name}.bbl').write_text(f'\\field{{title}}{{{title}}}\n', encoding='utf-8')
             (Path(t) / f'{BEFORE_JOB}.pdf').touch()
@@ -170,23 +197,36 @@ class Pages(unittest.TestCase):
         self.assertIn('the references are not marked: 1 new (fresh); 1 gone (gone); 2 changed (beck, hill)', r.faults)
 
 
+@unittest.skipUnless(TOOLS, 'needs pdflatex and biber')
+class Random(unittest.TestCase):
+    def test_a_made_up_list_holds_the_rules_or_the_place_is_told(self) -> None:
+        # 24: a mark that did not compile left the whole list without one. 106: a name was printed the other way round. 112: the
+        # style shortens a range of pages. Each run takes another document too.
+        for seed in (24, 106, 112, FRESH):
+            with self.subTest(seed):
+                broken, said = refs.check(seed)
+                self.assertTrue(said or not broken, f'seed {seed}: {broken}')
+                self.assertEqual([x for x in broken if x.startswith('marks')], [], f'seed {seed}')
+
+
 class Fields(unittest.TestCase):
 
     def test_names_are_marked_one_by_one(self) -> None:
         def names(*x: tuple[str, str]) -> str:
             return ''.join(f'{{{{hash=1}}{{family={{{b}}}, given={{{a}}}, giveni={{{a[0]}\\bibinitperiod}}}}}}' for a, b in x)
         a, b, c, d = ('Anna', 'Beck'), ('Carl', 'Moore'), ('Eva', 'Nash'), ('Cora', 'Moore')
-        for old, new, more, steps, there in (
-            ((a, b), (a, b, c), 0, [('', 'Eva Nash')], ['family={Beck}', 'family={\\TCadd{Nash}}', 'giveni={\\TCadd{E\\bibinitperiod}}']),
-            ((a, b, c), (a, c), 1, [('Carl Moore', '')], ['family={\\TCdel{Moore}}', 'family={Nash}']),
-            ((a, b), (a, d), 0, [('Carl Moore', 'Cora Moore')], ['given={\\TCdel{Carl} \\TCadd{Cora}}', 'family={Moore}', 'giveni={C\\bibinitperiod}']),
-            ((a, b), (a, c), 1, [('Carl Moore', ''), ('', 'Eva Nash')], ['family={\\TCdel{Moore}}', 'family={\\TCadd{Nash}}']),
+        for old, new, signs, steps, there in (
+            ((a, b), (a, b, c), '==+', [('', 'Eva Nash')], ['family={Beck}', 'family={\\TCadd{Nash}}', 'giveni={\\TCadd{E\\bibinitperiod}}']),
+            ((a, b, c), (a, c), '=-=', [('Carl Moore', '')], ['family={\\TCdel{Moore}}', 'family={Nash}']),
+            ((a, b), (a, d), '==', [('Carl Moore', 'Cora Moore')], ['given={\\TCdel{Carl} \\TCadd{Cora}}', 'family={Moore}', 'giveni={C\\bibinitperiod}']),
+            ((a, b), (a, c), '=-+', [('Carl Moore', ''), ('', 'Eva Nash')], ['family={\\TCdel{Moore}}', 'family={\\TCadd{Nash}}']),
         ):
             with self.subTest(steps):
-                written, count, found = biblatex.both_names(names(*old), names(*new), True)
-                self.assertEqual((count, found), (more, steps))
+                written, versions, found = biblatex.both_names(names(*old), names(*new), True)
+                self.assertEqual((versions, found), (signs, steps))
                 for x in there:
-                    self.assertIn(x, written)
+                    self.assertIn(x, ''.join(written))
+        self.assertEqual(biblatex.places('=-+=-'), r'\or1\or-2\or2\or3\or-4')
 
     def test_a_name_can_have_braces_in_its_braces(self) -> None:
         # It was printed as nothing, and its change was not told (review of 2026-12-31).
@@ -194,14 +234,14 @@ class Fields(unittest.TestCase):
             return f'{{{{hash=1}}{{%\n family={{{{The {{{x}}} Team}}}},\n familyi={{T\\bibinitperiod}}}}}}'
         written, _, steps = biblatex.both_names(team('ATLAS'), team('LHCb'), True)
         self.assertEqual(steps, [('The ATLAS Team', 'The LHCb Team')])
-        self.assertIn('family={\\TCdel{{The {ATLAS} Team}} \\TCadd{{The {LHCb} Team}}}', written)
+        self.assertIn('family={\\TCdel{{The {ATLAS} Team}} \\TCadd{{The {LHCb} Team}}}', ''.join(written))
 
     def test_an_organisation_that_gets_its_braces_is_marked(self) -> None:
         # The style prints "W. H. Organization" for the first and the whole name for the second.
         one, two = '{{hash=1}{family={Organization}, given={World Health}}}', '{{hash=2}{family={{World Health Organization}}}}'
         written, _, steps = biblatex.both_names(one, two, True)
         self.assertEqual(steps, [('World Health Organization', ''), ('', 'World Health Organization')])
-        self.assertIn('\\TCadd{{World Health Organization}}', written)
+        self.assertIn('\\TCadd{{World Health Organization}}', ''.join(written))
 
     def test_a_change_in_any_field_is_told(self) -> None:
         # When another entry had a mark, nothing told that of a language, a label or the like; and an editor who went when the

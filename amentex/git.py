@@ -25,9 +25,15 @@ def fetch(version: str, to: Path) -> Path:
     all files of that revision are written below `to`, since a document reads more than its main file. PATH counts from
     the current folder. The repository is left as it is."""
     revision, colon, path = version.partition(':')
+    here = Path.cwd()
+    if not colon and not Path(version).exists():
+        try:
+            git('rev-parse', '--verify', '--quiet', '--end-of-options', f'{version}^{{commit}}', at=here)
+        except Failure:
+            return Path(version)  # that it is missing is told where the files are read
+        raise Failure(f'{version}: a revision in git needs the name of the file too, as in {version}:paper.tex')
     if Path(version).exists() or not colon or not revision or not path:
         return Path(version)
-    here = Path.cwd()
     try:
         top = Path(git('rev-parse', '--show-toplevel', at=here).strip())
     except Failure as e:
