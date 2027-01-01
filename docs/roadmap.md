@@ -21,8 +21,20 @@ repairs was found by reading all of the code again and trying what looked doubtf
 Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
 stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
 
-**0.4.2**, the same program in better parts, and only the parts that 0.5.0 works on (decided 2027-01-01). Nothing else goes into it,
-so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.4.1: they stay the same, letter for letter.
+**0.5.0**, no mark on what did not change (decided 2027-01-02). The comparison gives a paragraph to one paragraph at most. An author
+who splits one in two changes no word, and half of them are deleted and added again. In 43 of the 71 papers words that did
+not change are marked, 1.2% of the whole change, and more than a tenth in 4 papers, most of it where paragraphs were split or joined. No check saw it, since all of them ask whether a change is
+missing or printed wrongly. `bench/evaluate.py` measures it now (`unchanged()`).
+
+- **The pairing of paragraphs only says where to look.** Words that stand in both versions, in the same order and many in a row, have
+  not changed, whichever paragraphs they are in.
+- **A paragraph that was split or joined is told** by a bar in the margin and a line in the list. A sign in the text would print what
+  the new version does not have. How it looks is shown on a page before it is built.
+- **A label says which formula or table it is**, as the key of an entry does. Of 2563 that both versions have, 133 are not paired
+  with themselves. 41 of these stand where they stood. One that moved stays deleted in one place and added in the other.
+
+**0.5.1**, the same program in better parts, and only the parts that 0.6.0 works on (decided 2027-01-01). Nothing else goes into it,
+so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.5.0: they stay the same, letter for letter.
 Each item is a commit of its own, and one run of the papers follows the last. It gets a tag and is not sent to CTAN.
 
 - **`repair.py`: the repair by pages apart from the repair of errors.** One class does both. Of its 24 fields 7 belong to the pages
@@ -42,7 +54,7 @@ Each item is a commit of its own, and one run of the papers follows the last. It
 The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
 stand in the way of nothing.
 
-**0.5.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
+**0.6.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
 the same repair makes the result faster and more complete. 45 of the 71 papers need a repair. The 12 with the most runs have 43%
 of all runs, and 2 of the 3 papers that fail are among them (the run of `docs/evaluation.md`).
 
@@ -55,7 +67,7 @@ of all runs, and 2 of the 3 papers that fail are among them (the run of `docs/ev
   59 an error of TeX. Only a cause that several papers share is taken up. If each paper has its own, this item is dropped.
 
 Three numbers tell whether it helped: the runs of TeX for all papers (about 1520), the part of the change that is not shown (1.67%) and
-the papers that pass (68). More than half of what is not shown is in 2603.01463, most of it deleted code, which is meant to be
+the papers that pass (64). More than half of what is not shown is in 2603.01463, most of it deleted code, which is meant to be
 in the list only.
 
 **When TeX Live 2027 is out**, all tests run with it once on Linux and on Windows, and the 71 papers once. The weekly run is on Linux

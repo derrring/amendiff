@@ -18,8 +18,9 @@ from itertools import combinations
 from pathlib import Path
 from unittest import mock
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parents[1] / 'bench'), str(Path(__file__).resolve().parent)]
 
+from evaluate import unchanged
 from made import FRESH, WORDS, Paper
 
 from amendiff import engine, formula, marks, pdf, pictures, report
@@ -357,6 +358,24 @@ class Laws(unittest.TestCase):
             for k, broken in enumerate(damaged(new, random.Random(seed))):
                 self.assertTrue(survives(new, broken), f'seed {seed}, copy {k}, as the new version')
                 self.assertTrue(survives(broken, new), f'seed {seed}, copy {k}, as the old version')
+
+
+class Measure(unittest.TestCase):
+    def test_the_evaluation_sees_marks_on_text_that_did_not_change(self) -> None:
+        # Every other check passes a comparison that deletes all and adds all.
+        stays, moves = 'The first case is linear and has a solution in closed form.', 'For the second one only a weak solution is known so far.'
+        page = '\\documentclass{article}\n\\begin{document}\n%s\n\\end{document}\n'
+        at = len(page) - len('%s\n\\end{document}\n')
+        letters = sum(map(str.isalpha, moves))
+
+        def measured(new: str, added: str, gone: str, gone_at: int) -> int:
+            begin = at + new.index(added)
+            return unchanged(page % new, [engine.Edit('del', [engine.Piece(at + gone_at, ('x',))], 1, gone=gone),
+                                          engine.Edit('add', [engine.Piece(begin, ('x',)), engine.Piece(begin + len(added), ('x',))], 1, come=added)])
+
+        self.assertEqual(measured(f'{stays}\n\n{moves}', moves, moves, len(stays)), 2 * letters, 'split from its paragraph')
+        self.assertEqual(measured(f'{moves} {stays}', moves, moves, len(f'{moves} {stays}')), 0, 'moved over another sentence')
+        self.assertEqual(measured(f'{stays} {moves}', moves, moves.replace('weak', 'mild').replace('known', 'seen'), len(stays)), 0, 'rows that are too short')
 
 
 if __name__ == '__main__':

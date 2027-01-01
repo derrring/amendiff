@@ -1,8 +1,10 @@
 # Evaluation
 
-All papers were last run on 2027-01-01, before version 0.4.1: **68 of 71 pass**, 53 before the marked PDF was read back and
-repaired by it (`amendiff/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 2
-papers a fault is reported, 18 before. The three that do not pass: 2603.01331 has a year at another place in two references,
+All papers were last run on 2027-01-01, before version 0.4.1: **64 of 71 pass**. By the rules before 2027-01-02, which did not ask
+whether text is marked that did not change, it is 68, and was 53 before the marked PDF was read back and repaired by it
+(`amendiff/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 2
+papers a fault is reported, 18 before. Seven do not pass. In 2603.01352, 2603.01453,
+2603.01886 and 2603.01916 more than a tenth of what is marked did not change, most of it in paragraphs that were split or joined. 2603.01331 has a year at another place in two references,
 whose cause is not found in the trials allowed, most of what 2603.01463 does not show is deleted listings of code, which are
 listed only, and 2603.02459 has no list in the PDF.
 
@@ -17,7 +19,10 @@ All three sets are development data: the tool was improved on them.
 ## Rules, fixed before the first run of the engine
 
 - A paper **passes** when the marked file compiles without an error, every labelled number is that of the clean new
-  version, at most a tenth of the change is not shown, and, since 2026-12-28, the pages are right.
+  version, at most a tenth of the change is not shown, and, since 2026-12-28, the pages are right. Since 2027-01-02 at most a
+  tenth of what is marked may be text that did not change: eight words or more in a row that are deleted and added again in one
+  place, outside of formulas and tables. A comparison that pairs nothing, deletes all and adds all, passed by the rules before, in
+  both papers that it was tried on. Of what it marks, 39% and 40% did not change by this measure.
 - The pages are right when the marked PDF prints the words of the clean one beside those in the colour of deletions, no text
   stands off the page that does not in the clean PDF, and the list is there (`proof.Proof`, `report.look()`).
 - The papers are taken in listing order from arXiv, with a second version, from math.NA, math.AP, math.OC and math.PR,
@@ -51,16 +56,16 @@ The first set is 40 papers, of which 6 are left out by the rules, and were 7 bef
 of which 2 are left out, and the third is 20, of which 1 is left out. The files named are in `bench/`, with a line per
 paper.
 
-| run | papers | compiles | numbers right too | shown too | pages right too |
-|---|---|---|---|---|---|
-| latexdiff 1.4.0 as it comes (`results-20261227.txt`) | 33 | 14 | 13 | | |
-| latexdiff with marks taken out until it compiles | 33 | 28 | 22 | | |
-| the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | |
-| the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | |
-| the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | |
-| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 33 |
-| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 18 |
-| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 17 |
+| run | papers | compiles | numbers right too | shown too | pages right too | unchanged text left alone too |
+|---|---|---|---|---|---|---|
+| latexdiff 1.4.0 as it comes (`results-20261227.txt`) | 33 | 14 | 13 | | | |
+| latexdiff with marks taken out until it compiles | 33 | 28 | 22 | | | |
+| the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | | |
+| the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | | |
+| the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | | |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 33 | 31 |
+| the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 18 | 18 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 17 | 15 |
 
 An empty cell was not measured. The first runs were judged without the pages, and "pass" below means that rule where it is
 about them.

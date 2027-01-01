@@ -1,44 +1,46 @@
-2603.01555 pass errors 0 wrong 0 not shown 2.1% (never tried 0.3%) runs 63 rounds 7 edits 141 lowered 1 given up 5 formulas in parts 10 (0 off) list 63 words off 0/2250 faults on the pages 0 source kept True 0.6+150 s
-2603.01709 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) runs 21 rounds 4 edits 1093 lowered 1 given up 6 formulas in parts 59 (0 off) list 321 words off 2/5498 faults on the pages 0 source kept True 1.2+52 s
-2603.01731 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 8 rounds 1 edits 1 lowered 0 given up 0 formulas in parts 0 (0 off) list 1 words off 0/9000 faults on the pages 0 source kept True 2.9+35 s
-2603.01763 pass errors 0 wrong 0 not shown 0.3% (never tried 0.2%) runs 36 rounds 6 edits 1328 lowered 3 given up 2 formulas in parts 37 (0 off) list 463 words off 0/6066 faults on the pages 0 source kept True 3.3+312 s
-2603.01886 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) runs 19 rounds 3 edits 503 lowered 2 given up 5 formulas in parts 36 (0 off) list 218 words off 0/7439 faults on the pages 0 source kept True 1.6+39 s
-2603.01916 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 9 rounds 1 edits 23 lowered 0 given up 0 formulas in parts 0 (0 off) list 3 words off 0/2060 faults on the pages 0 source kept True 0.3+20 s
+2603.01555 pass errors 0 wrong 0 not shown 2.1% (never tried 0.3%) unchanged 3.0% runs 63 rounds 7 edits 141 lowered 1 given up 5 formulas in parts 10 (0 off) list 63 words off 0/2250 faults on the pages 0 source kept True 0.6+150 s
+2603.01709 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) unchanged 0.8% runs 21 rounds 4 edits 1093 lowered 1 given up 6 formulas in parts 59 (0 off) list 321 words off 2/5498 faults on the pages 0 source kept True 1.2+52 s
+2603.01731 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 8 rounds 1 edits 1 lowered 0 given up 0 formulas in parts 0 (0 off) list 1 words off 0/9000 faults on the pages 0 source kept True 2.9+35 s
+2603.01763 pass errors 0 wrong 0 not shown 0.3% (never tried 0.2%) unchanged 3.0% runs 36 rounds 6 edits 1328 lowered 3 given up 2 formulas in parts 37 (0 off) list 463 words off 0/6066 faults on the pages 0 source kept True 3.3+312 s
+2603.01886 FAIL errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 11.1% runs 19 rounds 3 edits 503 lowered 2 given up 5 formulas in parts 36 (0 off) list 218 words off 0/7439 faults on the pages 0 source kept True 1.6+39 s
+2603.01916 FAIL errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 28.0% runs 9 rounds 1 edits 23 lowered 0 given up 0 formulas in parts 0 (0 off) list 3 words off 0/2060 faults on the pages 0 source kept True 0.3+20 s
 2603.02207 left out: new version does not compile cleanly here
-2603.02459 FAIL errors 0 wrong 0 not shown 0.1% (never tried 0.1%) runs 19 rounds 3 edits 451 lowered 9 given up 0 formulas in parts 55 (0 off) list 207 words off 0/6849 faults on the pages 1 source kept True 7.4+33 s
-2603.02463 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) runs 11 rounds 1 edits 211 lowered 0 given up 0 formulas in parts 4 (0 off) list 120 words off 0/4836 faults on the pages 0 source kept True 1.0+30 s
-2603.03933 pass errors 0 wrong 0 not shown 1.6% (never tried 0.2%) runs 41 rounds 7 edits 552 lowered 3 given up 3 formulas in parts 4 (0 off) list 142 words off 8/4839 faults on the pages 0 source kept True 1.7+176 s
-2603.01338 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) runs 8 rounds 2 edits 178 lowered 4 given up 0 formulas in parts 10 (0 off) list 101 words off 0/1919 faults on the pages 0 source kept True 1.5+22 s
+2603.02459 FAIL errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 0.3% runs 19 rounds 3 edits 451 lowered 9 given up 0 formulas in parts 55 (0 off) list 207 words off 0/6849 faults on the pages 1 source kept True 7.4+33 s
+2603.02463 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) unchanged 0.0% runs 11 rounds 1 edits 211 lowered 0 given up 0 formulas in parts 4 (0 off) list 120 words off 0/4836 faults on the pages 0 source kept True 1.0+30 s
+2603.03933 pass errors 0 wrong 0 not shown 1.6% (never tried 0.2%) unchanged 0.9% runs 41 rounds 7 edits 552 lowered 3 given up 3 formulas in parts 4 (0 off) list 142 words off 8/4839 faults on the pages 0 source kept True 1.7+176 s
+2603.01338 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 0.0% runs 8 rounds 2 edits 178 lowered 4 given up 0 formulas in parts 10 (0 off) list 101 words off 0/1919 faults on the pages 0 source kept True 1.5+22 s
 2603.01510 left out: new version does not compile cleanly here
 2603.01681 left out: new version does not compile cleanly here
-2603.01728 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 12 rounds 1 edits 140 lowered 0 given up 0 formulas in parts 48 (0 off) list 72 words off 0/6001 faults on the pages 0 source kept True 10.2+33 s
-2603.01793 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 10 rounds 1 edits 30 lowered 0 given up 0 formulas in parts 9 (0 off) list 20 words off 0/7923 faults on the pages 0 source kept True 2.0+22 s
-2603.01983 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 8 rounds 1 edits 16 lowered 0 given up 0 formulas in parts 0 (0 off) list 7 words off 0/8979 faults on the pages 0 source kept True 2.2+12 s
-2603.02009 pass errors 0 wrong 0 not shown 0.5% (never tried 0.5%) runs 12 rounds 2 edits 1323 lowered 3 given up 0 formulas in parts 36 (0 off) list 774 words off 0/7553 faults on the pages 0 source kept True 1.2+61 s
-2603.02381 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) runs 13 rounds 1 edits 81 lowered 0 given up 0 formulas in parts 0 (0 off) list 43 words off 0/2980 faults on the pages 0 source kept True 0.6+14 s
+2603.01728 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 2.4% runs 12 rounds 1 edits 140 lowered 0 given up 0 formulas in parts 48 (0 off) list 72 words off 0/6001 faults on the pages 0 source kept True 10.2+33 s
+2603.01793 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 10 rounds 1 edits 30 lowered 0 given up 0 formulas in parts 9 (0 off) list 20 words off 0/7923 faults on the pages 0 source kept True 2.0+22 s
+2603.01983 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 8 rounds 1 edits 16 lowered 0 given up 0 formulas in parts 0 (0 off) list 7 words off 0/8979 faults on the pages 0 source kept True 2.2+12 s
+2603.02009 pass errors 0 wrong 0 not shown 0.5% (never tried 0.5%) unchanged 1.0% runs 12 rounds 2 edits 1323 lowered 3 given up 0 formulas in parts 36 (0 off) list 774 words off 0/7553 faults on the pages 0 source kept True 1.2+61 s
+2603.02381 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) unchanged 0.0% runs 13 rounds 1 edits 81 lowered 0 given up 0 formulas in parts 0 (0 off) list 43 words off 0/2980 faults on the pages 0 source kept True 0.6+14 s
 2603.02393 left out: new version does not compile cleanly here
 2603.02855 left out: new version does not compile cleanly here
-2603.01430 pass errors 0 wrong 0 not shown 1.5% (never tried 0.6%) runs 22 rounds 5 edits 1646 lowered 3 given up 49 formulas in parts 16 (0 off) list 654 words off 0/8442 faults on the pages 0 source kept True 2.5+159 s
-2603.01734 pass errors 0 wrong 0 not shown 0.5% (never tried 0.4%) runs 24 rounds 5 edits 1224 lowered 0 given up 4 formulas in parts 43 (0 off) list 313 words off 0/9992 faults on the pages 0 source kept True 2.8+165 s
-2603.02067 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) runs 12 rounds 1 edits 958 lowered 0 given up 0 formulas in parts 46 (0 off) list 445 words off 0/5463 faults on the pages 0 source kept True 1.4+26 s
+2603.01430 pass errors 0 wrong 0 not shown 1.5% (never tried 0.6%) unchanged 3.3% runs 22 rounds 5 edits 1646 lowered 3 given up 49 formulas in parts 16 (0 off) list 654 words off 0/8442 faults on the pages 0 source kept True 2.5+159 s
+2603.01734 pass errors 0 wrong 0 not shown 0.5% (never tried 0.4%) unchanged 1.2% runs 24 rounds 5 edits 1224 lowered 0 given up 4 formulas in parts 43 (0 off) list 313 words off 0/9992 faults on the pages 0 source kept True 2.8+165 s
+2603.02067 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) unchanged 0.5% runs 12 rounds 1 edits 958 lowered 0 given up 0 formulas in parts 46 (0 off) list 445 words off 0/5463 faults on the pages 0 source kept True 1.4+26 s
 2603.02404 left out: source unchanged
-2603.02782 pass errors 0 wrong 0 not shown 0.5% (never tried 0.5%) runs 10 rounds 1 edits 9 lowered 0 given up 0 formulas in parts 0 (0 off) list 10 words off 0/7965 faults on the pages 0 source kept True 11.4+28 s
-2603.02820 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) runs 20 rounds 3 edits 399 lowered 5 given up 0 formulas in parts 44 (0 off) list 189 words off 0/8286 faults on the pages 0 source kept True 4.1+68 s
-2603.02823 pass errors 0 wrong 0 not shown 1.2% (never tried 1.2%) runs 14 rounds 1 edits 321 lowered 0 given up 0 formulas in parts 15 (0 off) list 100 words off 0/3393 faults on the pages 0 source kept True 0.7+23 s
-2603.03017 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 13 rounds 1 edits 2 lowered 0 given up 0 formulas in parts 0 (0 off) list 2 words off 0/9755 faults on the pages 0 source kept True 6.0+157 s
-2603.03019 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 14 rounds 1 edits 2 lowered 0 given up 0 formulas in parts 0 (0 off) list 5 words off 0/9173 faults on the pages 0 source kept True 2.5+43 s
-2603.03498 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) runs 20 rounds 3 edits 715 lowered 1 given up 0 formulas in parts 5 (0 off) list 158 words off 12/7291 faults on the pages 0 source kept True 7.0+95 s
-2603.01964 pass errors 0 wrong 0 not shown 0.8% (never tried 0.3%) runs 20 rounds 5 edits 3207 lowered 3 given up 4 formulas in parts 16 (0 off) list 2188 words off 0/9331 faults on the pages 0 source kept True 4.7+170 s
-2603.02117 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) runs 15 rounds 2 edits 943 lowered 0 given up 4 formulas in parts 45 (0 off) list 505 words off 0/6432 faults on the pages 0 source kept True 1.6+84 s
-2603.02360 pass errors 0 wrong 0 not shown 0.3% (never tried 0.1%) runs 19 rounds 3 edits 523 lowered 21 given up 2 formulas in parts 37 (0 off) list 196 words off 0/13400 faults on the pages 0 source kept True 3.3+39 s
-2603.02714 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) runs 13 rounds 1 edits 112 lowered 0 given up 0 formulas in parts 20 (0 off) list 76 words off 0/11276 faults on the pages 0 source kept True 9.9+42 s
-2603.02982 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 8 rounds 1 edits 65 lowered 0 given up 0 formulas in parts 0 (0 off) list 17 words off 0/5940 faults on the pages 0 source kept True 1.6+17 s
-2603.03050 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) runs 14 rounds 1 edits 268 lowered 0 given up 0 formulas in parts 36 (0 off) list 171 words off 0/3916 faults on the pages 0 source kept True 0.9+22 s
-2603.03245 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) runs 9 rounds 2 edits 801 lowered 3 given up 0 formulas in parts 23 (0 off) list 421 words off 0/4321 faults on the pages 0 source kept True 0.9+17 s
-2603.03622 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) runs 7 rounds 1 edits 113 lowered 0 given up 0 formulas in parts 9 (0 off) list 37 words off 0/1839 faults on the pages 0 source kept True 0.5+8 s
-2603.03974 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) runs 11 rounds 2 edits 1116 lowered 4 given up 0 formulas in parts 107 (0 off) list 386 words off 176/5908 faults on the pages 0 source kept True 2.0+22 s
-2603.04104 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) runs 10 rounds 2 edits 446 lowered 5 given up 0 formulas in parts 17 (0 off) list 211 words off 0/3970 faults on the pages 0 source kept True 2.1+12 s
+2603.02782 pass errors 0 wrong 0 not shown 0.5% (never tried 0.5%) unchanged 0.0% runs 10 rounds 1 edits 9 lowered 0 given up 0 formulas in parts 0 (0 off) list 10 words off 0/7965 faults on the pages 0 source kept True 11.4+28 s
+2603.02820 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) unchanged 0.0% runs 20 rounds 3 edits 399 lowered 5 given up 0 formulas in parts 44 (0 off) list 189 words off 0/8286 faults on the pages 0 source kept True 4.1+68 s
+2603.02823 pass errors 0 wrong 0 not shown 1.2% (never tried 1.2%) unchanged 0.8% runs 14 rounds 1 edits 321 lowered 0 given up 0 formulas in parts 15 (0 off) list 100 words off 0/3393 faults on the pages 0 source kept True 0.7+23 s
+2603.03017 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 13 rounds 1 edits 2 lowered 0 given up 0 formulas in parts 0 (0 off) list 2 words off 0/9755 faults on the pages 0 source kept True 6.0+157 s
+2603.03019 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 14 rounds 1 edits 2 lowered 0 given up 0 formulas in parts 0 (0 off) list 5 words off 0/9173 faults on the pages 0 source kept True 2.5+43 s
+2603.03498 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) unchanged 3.2% runs 20 rounds 3 edits 715 lowered 1 given up 0 formulas in parts 5 (0 off) list 158 words off 12/7291 faults on the pages 0 source kept True 7.0+95 s
+2603.01964 pass errors 0 wrong 0 not shown 0.8% (never tried 0.3%) unchanged 0.1% runs 20 rounds 5 edits 3207 lowered 3 given up 4 formulas in parts 16 (0 off) list 2188 words off 0/9331 faults on the pages 0 source kept True 4.7+170 s
+2603.02117 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) unchanged 0.7% runs 15 rounds 2 edits 943 lowered 0 given up 4 formulas in parts 45 (0 off) list 505 words off 0/6432 faults on the pages 0 source kept True 1.6+84 s
+2603.02360 pass errors 0 wrong 0 not shown 0.3% (never tried 0.1%) unchanged 2.1% runs 19 rounds 3 edits 523 lowered 21 given up 2 formulas in parts 37 (0 off) list 196 words off 0/13400 faults on the pages 0 source kept True 3.3+39 s
+2603.02714 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 0.0% runs 13 rounds 1 edits 112 lowered 0 given up 0 formulas in parts 20 (0 off) list 76 words off 0/11276 faults on the pages 0 source kept True 9.9+42 s
+2603.02982 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 8 rounds 1 edits 65 lowered 0 given up 0 formulas in parts 0 (0 off) list 17 words off 0/5940 faults on the pages 0 source kept True 1.6+17 s
+2603.03050 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) unchanged 1.6% runs 14 rounds 1 edits 268 lowered 0 given up 0 formulas in parts 36 (0 off) list 171 words off 0/3916 faults on the pages 0 source kept True 0.9+22 s
+2603.03245 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) unchanged 0.0% runs 9 rounds 2 edits 801 lowered 3 given up 0 formulas in parts 23 (0 off) list 421 words off 0/4321 faults on the pages 0 source kept True 0.9+17 s
+2603.03622 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 7 rounds 1 edits 113 lowered 0 given up 0 formulas in parts 9 (0 off) list 37 words off 0/1839 faults on the pages 0 source kept True 0.5+8 s
+2603.03974 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) unchanged 0.0% runs 11 rounds 2 edits 1116 lowered 4 given up 0 formulas in parts 107 (0 off) list 386 words off 176/5908 faults on the pages 0 source kept True 2.0+22 s
+2603.04104 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 0.3% runs 10 rounds 2 edits 446 lowered 5 given up 0 formulas in parts 17 (0 off) list 211 words off 0/3970 faults on the pages 0 source kept True 2.1+12 s
 
-40 papers, 34 used, 0 crashed; compiles 34, numbers right too 34, shown too 34, pages right too: PASS 33 of 34
-not shown: median 0.3%, largest 2.1%; all papers together 0.6%; new source kept in 34; words off 198 of 220285; formulas in parts 787, off 0; lists put into the marked source 34
+40 papers, 34 used, 0 crashed; compiles 34, numbers right too 34, shown too 34, pages right too 33, unchanged text left alone too: PASS 31 of 34
+not shown: median 0.3%, largest 2.1%; all papers together 0.6%
+unchanged: median 0.3%, largest 28.0%; all papers together 1.4%
+new source kept in 34; words off 198 of 220285; formulas in parts 787, off 0; lists put into the marked source 34
 runs of TeX: 565, most 63; repair: 82 rounds, 71 edits lowered, 84 given up of 18941; most rounds 7
