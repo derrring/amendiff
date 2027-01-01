@@ -15,7 +15,7 @@ another name, since the ending `tex` is kept for engines and distributions, and 
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
-**0.4.1**, repairs only, after CTAN has accepted 0.4.0 and the upload runs from GitHub Actions, which it is the first to use
+**0.4.1**, repairs and nothing new, after CTAN has accepted 0.4.0 and the upload runs from GitHub Actions, which it is the first to use
 (decided 2027-01-01). A fault that is met in use before then goes first.
 
 - **Messages about text behind the references.** With `biblatex`, what follows the last entry, as an appendix, is read as part of
@@ -25,6 +25,8 @@ What changes the output or the command line is kept small from now on, since it 
   document. With XeLaTeX and with `CJKutf8` they are marked.
 - **A random test that failed once** (`test_a_change_that_is_neither_marked_nor_listed_is_found`, 2027-01-01): the document had no
   mark of one kind. About 10 000 others did not do so. It names its seed now, so the next failure can be run again.
+- **`report.entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines with
+  35 branches. The `changes.md` of all 71 papers has to stay the same, letter for letter.
 
 Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
 stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
