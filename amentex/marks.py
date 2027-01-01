@@ -43,7 +43,8 @@ MARKS = r'''\makeatletter
 \definecolor{tcadd}{RGB}{38,96,164}\definecolor{tcdel}{RGB}{176,58,72}\colorlet{TCADD}{tcadd}\colorlet{TCDEL}{tcdel}
 \ifdefined\pdfextension\def\TC@pdf#1{\pdfextension literal{#1}}\else\ifdefined\pdfliteral\def\TC@pdf#1{\pdfliteral{#1}}\else\def\TC@pdf#1{\special{pdf:content #1}}\fi\fi
 \newcommand{\TC@ripple}[1]{\lower#1\hbox to2.5\p@{\TC@pdf{q .4 w 0 0 m .6 .9 .6 .9 1.245 0 c 1.89 -.9 1.89 -.9 2.49 0 c S Q}\hss}}
-\newcommand{\TC@low}{2.4\p@}
+\newcommand{\TC@low}{.35\dimexpr\f@size\p@\relax}
+\newcommand{\TC@level}[1]{\ifdim#1>.33\dimexpr\f@size\p@\relax\edef\TC@low{\the\dimexpr#1+1.2\p@}\fi}
 \newcommand{\TC@wavy}{\bgroup\markoverwith{\TC@ripple\TC@low}\ULon}
 \newcommand{\TC@struck}{\bgroup\ULdepth=-.55ex \ULset}
 \newcommand{\TC@fit}{\ifdim\wd\z@>\linewidth\setbox\z@\hbox{\resizebox{\linewidth}{!}{\box\z@}}\fi}
@@ -62,9 +63,9 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@boxed}[5]{{\let\TC@push\set@color\let\set@color\relax\color{#1}\let\set@color\TC@push\setbox\z@\vbox{\hsize\maxdimen\everypar{}\leftskip\z@skip\rightskip\z@skip\parfillskip\z@ plus1fil\relax\hbadness\@M\let\insert\TC@later\noindent\kern\z@{#4}\ifhmode\kern\z@\fi\endgraf
 \setbox\z@\lastbox\ifnum\lastnodetype=\m@ne\else\@latex@error{A mark holds more than a line}\@ehc\fi\global\setbox\TC@held\hbox{\unhbox\z@\unskip\unskip\unpenalty}}}%
 \@tempswafalse\ifx\TC@notes\@empty\ifdim\wd\TC@held=\z@\ifdim\ht\TC@held=\z@\ifdim\dp\TC@held=\z@\@tempswatrue\fi\fi\fi\fi
-\if@tempswa\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi{\TC@here{#3}#5}{\TC@blank{#4}\ifvmode\leavevmode\fi\TC@here{#3}{\color{#1}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else\ifdim\dp\TC@held>3\p@\edef\TC@low{\the\dimexpr\dp\TC@held+1.2\p@}\fi#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}}
+\if@tempswa\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi{\TC@here{#3}#5}{\TC@blank{#4}\ifvmode\leavevmode\fi\TC@here{#3}{\color{#1}\ifdim\wd\TC@held>.3\linewidth\unhbox\TC@held\else\TC@level{\dp\TC@held}#2{\usebox\TC@held}\fi\TC@notes\global\let\TC@notes\@empty}}}
 \@ifpackageloaded{xeCJK}{\RequirePackage{xeCJKfntef}}{}\@ifpackageloaded{CJK}{\RequirePackage{CJKulem}}{}
-\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple{2.4\p@}}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[5]{\ifvmode\leavevmode\fi\TC@here{#3}{\color{#1}#2{#4}}}}{}
+\@ifpackageloaded{luatexja}{\RequirePackage{lua-ul}\newunderlinetype\TC@waveline{\cleaders\hbox{\TC@ripple\TC@low}}\renewcommand{\TC@wavy}[1]{{\TC@waveline#1}}\renewcommand{\TC@struck}{\strikeThrough}\renewcommand{\TC@boxed}[5]{\ifvmode\leavevmode\fi\TC@here{#3}{\color{#1}#2{#4}}}}{}
 \def\TC@plainlink{\begingroup\let\Hy@endcolorlink\endgroup}
 \def\TC@colorlink#1{\ifx\current@color\TC@came\TC@plainlink\else\ifx\current@color\TC@went\TC@plainlink\else\TC@link{#1}\fi\fi}
 \AtBeginDocument{\ifdim\emergencystretch<.5\hsize\emergencystretch.5\hsize\fi}
@@ -133,8 +134,8 @@ FORMULA = r'''\makeatletter
 \newcommand{\TC@out}[2]{{\color{tcdel}\TC@here{#1}\mathchoice{\TC@cut\displaystyle{#2}}{\TC@cut\textstyle{#2}}{\TC@cut\scriptstyle{#2}}{\TC@cut\scriptscriptstyle{#2}}}}
 \newcommand{\TC@cut}[2]{\setbox\z@\hbox{$\m@th#1#2$}\TC@rule\box\z@\kern.8\p@}
 \protected\def\TCnew#1#{\TC@new{#1}}
-\newcommand{\TC@new}[2]{\begingroup\color{tcadd}\TC@here{#1}\mathchoice{\TC@under\displaystyle{#2}}{\TC@under\textstyle{#2}}{\TC@under\scriptstyle{#2}}{\TC@under\scriptscriptstyle{#2}}#2\endgroup}
-\newcommand{\TC@under}[2]{\setbox\z@\hbox{$\m@th#1#2$}\@tempdima\dp\z@\advance\@tempdima1.8\p@\cleaders\hbox{\TC@ripple\@tempdima}\hskip\wd\z@\kern-\wd\z@}
+\newcommand{\TC@new}[2]{\begingroup\color{tcadd}\TC@here{#1}\mathchoice{\TC@under\displaystyle\f@size{#2}}{\TC@under\textstyle\f@size{#2}}{\TC@under\scriptstyle\sf@size{#2}}{\TC@under\scriptscriptstyle\ssf@size{#2}}#2\endgroup}
+\newcommand{\TC@under}[3]{\setbox\z@\hbox{$\m@th#1#3$}\let\f@size#2\TC@level{\dp\z@}\cleaders\hbox{\TC@ripple\TC@low}\hskip\wd\z@\kern-\wd\z@}
 \protected\def\TCopen{\@ifnextchar\bgroup\TC@open{\TC@open{}}}
 \def\TC@open#1{\ifvmode\noindent\fi$$\setbox\z@\vbox\bgroup\color@begingroup\hsize\linewidth\@parboxrestore\color{tcadd}\abovedisplayskip\z@skip\abovedisplayshortskip\z@skip\belowdisplayskip\z@skip\belowdisplayshortskip\z@skip\hrule\@height\z@\@width\hsize\kern\TC@room\ifx\relax#1\relax\else\TCat{#1}\fi\noindent\ignorespaces}
 \protected\def\TCclose{\par\kern\TC@room\color@endgroup\egroup\TC@added$$}

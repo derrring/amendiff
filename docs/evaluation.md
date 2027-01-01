@@ -1,10 +1,11 @@
 # Evaluation
 
-All papers were last run on 2027-01-01, before version 0.3.1: **68 of 71 pass**, 53 before the marked PDF was read back and
-repaired by it (`amentex/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 2
-papers a fault is reported, 18 before. The three that do not pass: 2603.01367 has deleted formulas with commands that only the
-old version defines, most of what 2603.01463 does not show is deleted listings of code, which are listed only, and 2603.02459
-has no list in the PDF.
+All papers were last run on 2027-01-01, before version 0.3.1: **67 of 71 pass**, 53 before the marked PDF was read back and
+repaired by it (`amentex/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 3
+papers a fault is reported, 18 before. The four that do not pass: 2603.01331 has a year at another place in two references,
+whose cause is not found in the trials allowed, 2603.01367 has deleted formulas with commands that only the old version defines,
+most of what 2603.01463 does not show is deleted listings of code, which are listed only, and 2603.02459 has no list in the PDF.
+The last repairs were followed by a run of ten of the papers, among them all whose result had changed by the repair before.
 
 The reading takes marks out, and what is not shown rose from 1.3% to 2.3% of all changes. The count of passes does not say so,
 since a paper may lose a tenth: with a fault in the reading 62 papers passed, and 4.1% was not shown. So two runs are compared

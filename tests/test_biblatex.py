@@ -200,12 +200,12 @@ class Pages(unittest.TestCase):
 @unittest.skipUnless(TOOLS, 'needs pdflatex and biber')
 class Random(unittest.TestCase):
     def test_a_made_up_list_holds_the_rules_or_the_place_is_told(self) -> None:
-        # 24: a mark that did not compile left the whole list without one. 106: a name was printed the other way round. 112: the
-        # style shortens a range of pages. Each run takes another document too.
-        for seed in (24, 106, 112, FRESH):
+        # 106: a name was printed the other way round. 112: the style shortens a range of pages. 236815: the capital that a style
+        # gives to "de la" did not compile in a mark. Each run takes another document too.
+        for seed in (106, 112, 236815, FRESH):
             with self.subTest(seed):
                 broken, said = refs.check(seed)
-                self.assertTrue(said or not broken, f'seed {seed}: {broken}')
+                self.assertEqual(refs.untold(broken, said) if seed == FRESH else broken, [], f'seed {seed}: {said}')
                 self.assertEqual([x for x in broken if x.startswith('marks')], [], f'seed {seed}')
 
 

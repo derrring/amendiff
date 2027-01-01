@@ -211,7 +211,7 @@ def against(rule: str, version: list[Word], marked: list[Word], entry: Callable[
                 break
             once, now = True, [s._replace(marked=unbroken(s.marked), other=unbroken(s.other)) for s in now]  # a line parts other words there
         spots = now
-    spots = [s for s in (*spots, *turned) if plain(s.marked).strip(BRACKETS) != plain(s.other).strip(BRACKETS)]
+    spots = [s for s in (*spots, *turned) if entry(s.at) >= 0 or plain(s.marked).strip(BRACKETS) != plain(s.other).strip(BRACKETS)]
     return [s._replace(first=spot(at[s.marked[0].spot] - 1), last=spot(at[s.marked[-1].spot] + 1)) if s.marked else s
             for s in sorted([*spots, *hyphen, *shift], key=lambda s: s.place)]
 
@@ -245,7 +245,7 @@ def is_label(s: Spot, marked: dict[tuple[int, int], Word], starts: Collection[tu
     the beginning of a line in round ones, with a dot, or raised."""
     then = marked.get(s.last)
     numbers = all(x.text.isdecimal() or x.text == '.' for x in [*s.marked, *s.other])
-    if s.marked and numbers:
+    if numbers and any(x.text.isdecimal() for x in s.marked):
         order, end = list(marked.values()), s.marked[-1]
         line = takewhile(lambda x: x.page == end.page and abs(x.y - end.y) < 1 and x.x <= end.x, reversed(order[:order.index(end) + 1]))
         if all(x.text.isdecimal() or x.text in '.([' for x in line):

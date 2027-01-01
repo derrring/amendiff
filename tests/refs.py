@@ -22,6 +22,7 @@ import re
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -35,7 +36,7 @@ from amentex.tex import BEFORE, CLEAN
 
 Entry = dict[str, str]  # the fields, and the type under ''
 STYLES = ('numeric', 'alphabetic', 'authoryear', 'apa', 'ieee', 'authortitle', 'numeric-comp', 'nature', 'mla', 'phys', 'trad-abbrv', 'chem-acs', 'verbose')
-BY_STYLE = {'and', 'online', 'available'}  # which a style prints with a name or an address, and the list does not tell
+BY_STYLE = {'and', 'online', 'available', 'https', 'org'}  # which a style prints with a name or an address, and the list does not tell
 OPTIONS = ('', 'giveninits=true', 'maxbibnames=2,minbibnames=1', 'sorting=none', 'doi=false', 'maxbibnames=99,giveninits=true')
 HOOKS = ('', '', '', '\\AtEveryBibitem{\\clearfield{month}\\clearfield{number}}', '\\AtEveryBibitem{\\clearlist{location}\\clearfield{note}}', '\\DeclareFieldFormat[article]{title}{#1}')
 MARGIN = 56  # of 2 cm, with the numbers of the lines
@@ -112,14 +113,15 @@ class Library:
     def value(self, name: str) -> str:
         rng = self.rng
         n = rng.randint(2, 400)
-        return {
+        ways: dict[str, Callable[[], str]] = {
             'author': self.names, 'editor': lambda: self.names(2), 'translator': lambda: self.names(1), 'date': self.date,
             'pages': lambda: rng.choice((f'{n}--{n + 17}', f'{n}', f'e{n}', f'{n}--{n + 3}, {n + 9}')), 'volume': lambda: str(n), 'number': lambda: rng.choice((str(n), f'{n}A')),
             'edition': lambda: rng.choice(('2', '3', 'Revised')), 'doi': lambda: f'10.1000/abc_{n}', 'url': lambda: f'https://example.org/a_{n}', 'urldate': lambda: f'2020-05-{n % 27 + 1:02}',
             'eprint': lambda: f'2001.{n:05}', 'isbn': lambda: f'978-0-00-{n:06}-0', 'issn': lambda: f'0000-{n:04}', 'pagetotal': lambda: str(n), 'chapter': lambda: str(n % 20 + 1),
             'publisher': lambda: rng.choice(('West Press', 'East Press', 'Smith {\\&} Sons', '{North and South}')), 'location': lambda: rng.choice(('Leeds', 'Bath', 'York and Oslo')),
             'language': lambda: rng.choice(('french', 'german')), 'type': lambda: rng.choice(('phdthesis', 'mathesis', 'techreport', 'Draft')), 'version': lambda: f'{n / 10}', 'pubstate': lambda: rng.choice(('inpress', 'submitted')),
-        }.get(name, self.title)()
+        }
+        return ways.get(name, self.title)()
 
     def entry(self) -> Entry:
         rng = self.rng
@@ -182,7 +184,7 @@ def words(glyphs: list[pdf.Glyph]) -> list[str]:
             out.append('')
         out[-1] += g.text
         last = g
-    return [x for w in out if not re.fullmatch(r'\[\w+\]', w) for x in re.findall(r'\d+|[^\W\d_]+', w)]
+    return [x for w in out if not re.fullmatch(r'\[\w+\+?\w*\]', w) for x in re.findall(r'\d+|[^\W\d_]+', w)]
 
 
 def check(seed: int, style: str | None = None, keep: Path | None = None) -> tuple[list[str], list[str]]:
@@ -210,6 +212,12 @@ def check(seed: int, style: str | None = None, keep: Path | None = None) -> tupl
         if found:
             out.append(f'{rule}: {", ".join(sorted(found))}')
     return out, r.pages
+
+
+def untold(broken: list[str], said: list[str]) -> list[str]:
+    """The broken rules that no message is about: none quotes a word of what shows it, or, for a sign, quotes anything."""
+    quoted = ' '.join(x for message in said for x in re.findall(r'"([^"]*)"', message)).lower()
+    return [x for x in broken if not (quoted if x.startswith('signs') else {*re.findall(r'\w+', quoted)} & {*re.findall(r'\w+', x.partition(':')[2].lower())})]
 
 
 if __name__ == '__main__':

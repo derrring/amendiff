@@ -54,8 +54,8 @@ MARKS = r'''\makeatletter
 \protected\def\TCplain#1{\color{tc#1}\let\color\TC@nocolor}
 \protected\def\TCwhole#1{\TCplain{#1}\TC@names{#1}}
 \def\TC@names#1{\letcs\TC@name{TC#1}\@for\TC@x:=family,given,prefix,suffix\do{\edef\TC@now{\noexpand\TC@inname{\TC@x}}\TC@now}}
-\def\TC@inname#1{\csletcs{TC@name@#1}{mkbibname#1}\csdef{mkbibname#1}##1{\TC@name{\csuse{TC@name@#1}{##1}}}}
-\protected\def\TCgone{\ifundef\bbx@lasthash{}{\global\let\TC@lasthash\bbx@lasthash\global\undef\bbx@lasthash}\def\TC@numcheck{\let\TCdel\@firstofone\let\TCdelbox\@firstofone}}
+\def\TC@inname#1{\csletcs{TC@name@#1}{mkbibname#1}\csdef{mkbibname#1}##1{\TC@name{\ifstrequal{#1}{prefix}{\mbox}{}{\csuse{TC@name@#1}{##1}}}}}
+\protected\def\TCgone{\ifundef\bbx@lasthash{\gdef\TC@lasthash{}}{\global\let\TC@lasthash\bbx@lasthash\global\undef\bbx@lasthash}\def\TC@numcheck{\let\TCdel\@firstofone\let\TCdelbox\@firstofone}}
 \protected\def\TCanchor#1{\ifdefined\hypertarget\raisebox{\baselineskip}[\z@][\z@]{\hypertarget{cite.\the\c@refsection @#1}{}}\fi}
 \def\TC@format#1#2{\csedef{TC@type@#1}{\thefield{entrytype}}\iffieldformatundef[\csuse{TC@type@#1}]{#1}{\csdef{TC@type@#1}{*}\iffieldformatundef{#1}{\DeclareFieldFormat{#1}{##1}}{}}{}%
 \savefieldformat[\csuse{TC@type@#1}]{#1}\edef\TC@now{\noexpand\DeclareFieldFormat[\csuse{TC@type@#1}]{#1}}\TC@now{{\restorefieldformat[\csuse{TC@type@#1}]{#1}#2}}}

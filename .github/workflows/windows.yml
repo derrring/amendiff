@@ -55,4 +55,4 @@ jobs:
         run: python -m unittest $(ls tests/test_*.py | grep -v test_build | sed 's#/#.#; s#[.]py$##')
       - name: The build tests, four at a time
         if: always()
-        run: grep -o 'def test_[A-Za-z0-9_]*' tests/test_build.py | cut -c5- | xargs -P 4 -I{} python -m unittest tests.test_build.Build.{}
+        run: grep -o 'def test_[A-Za-z0-9_]*' tests/test_build.py | cut -c5- | xargs -P 4 -I{} python -m unittest -k {} tests.test_build

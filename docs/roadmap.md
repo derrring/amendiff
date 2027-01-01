@@ -8,11 +8,11 @@ case occurs, counted on documents, before it is built.
 
 ## Next
 
-**CTAN**, with what it asks for and no more. Version 0.3.0 goes there: `ctan/make.py` makes the archive, and
-the upload is by hand.
+**CTAN**, with what it asks for and no more. Version 0.3.0 is submitted, and no later one goes there before it is accepted. Then
+GitHub Actions is set up for it first, and the newest version follows (decided 2027-01-01). Until then `ctan/make.py` makes the
+archive by hand.
 
-What changes the output or the command line comes before CTAN where it can, since a change after it reaches people who rely on
-the old form.
+What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
 ## What CTAN asks for
 

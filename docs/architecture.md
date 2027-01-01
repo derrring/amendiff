@@ -347,6 +347,7 @@ which is not tracked.
 
 ```bash
 python3 -m unittest discover -s tests        # the build tests need pdflatex, mutool, biber
+python3 -m unittest tests.test_build.Tables  # one subject: Marks, Listed, Lines, Tables, Pictures, Files, Numbers or Repair
 python3 tests/made.py 40                     # forty made-up papers through the whole tool
 uvx ruff check . && uvx mypy                 # settings in pyproject.toml; both are to end without a finding
 ```

@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amentex import engine, pdf, pipeline, proof
+from amentex import check, engine, pdf, pipeline, proof, repair
 from amentex.check import in_colour, running
 from amentex.marks import ADDED, DELETED
 from amentex.proof import (
@@ -36,7 +36,7 @@ from amentex.proof import (
 from amentex.tex import BEFORE, CLEAN, MARKED, Tex
 
 BLACK = (0.0, 0.0, 0.0)
-RED = tuple(x / 255 for x in DELETED)
+RED = (DELETED[0] / 255, DELETED[1] / 255, DELETED[2] / 255)
 WIDTH, SIZE = 5.0, 10.0
 
 
@@ -110,6 +110,10 @@ class Read(unittest.TestCase):
         self.assertEqual(against('new', new, marked), [])
         self.assertNotEqual(against('new', new, marked, lambda at: 0), [])
 
+    def test_brackets_that_a_deleted_number_leaves_in_a_reference_are_a_difference(self) -> None:
+        new, marked = words([page('Journal of Walks, 12, 4')]), words([page('Journal of Walks, 12(~3~), 4')], lambda g: in_colour(g, DELETED))
+        self.assertEqual([str(s) for s in against('new', new, marked, lambda at: 0)], ['p. 1: "( )" is too much'])
+
     def test_the_place_of_a_difference_is_that_of_its_mark(self) -> None:
         marked = words([page('one two three')])
         spot, = against('new', words([page('one three')]), marked)
@@ -172,7 +176,7 @@ class Read(unittest.TestCase):
 
     def test_the_number_of_an_entry_can_change_and_one_in_its_text_cannot(self) -> None:
         for new, marked, label in (('(7) Beck, Anna', '(6) Beck, Anna', True), ('[7] Beck, Anna', '[6] Beck, Anna', True), ('7. Beck, Anna', '6. Beck, Anna', True), ('7 Beck, Anna', '6 Beck, Anna', True),
-                                    ('Beck (73) 23', 'Beck (72) 23', False), ('Beck 73, 23', 'Beck 72, 23', False)):
+                                    ('Beck, Anna', '. Beck, Anna', False), ('Beck (73) 23', 'Beck (72) 23', False), ('Beck 73, 23', 'Beck 72, 23', False)):
             with self.subTest(new):
                 kept = words([page(marked)])
                 spot, = against('new', words([page(new)]), kept)
@@ -212,14 +216,14 @@ TEXT = r'''\documentclass{article}
 
 @unittest.skipUnless(shutil.which('pdflatex'), 'needs pdflatex')
 class Repaired(unittest.TestCase):
-    def marked(self, t: str, old: str, new: str, **how: bool) -> tuple[pipeline.Result, str]:
+    def marked(self, t: str, old: str, new: str, deletions: bool = True) -> tuple[pipeline.Result, str]:
         """The result, and what the marked pages print without the text in the colour of deletions."""
         d = Path(t)
         (d / 'own.sty').write_text(OWN, encoding='utf-8')
         (d / 'own.bib').write_text(''.join(f'@misc{{{k}, author = {{{name}}}, title = {{On {k}}}, year = 2001}}\n' for k, name in (('a', 'Adler'), ('b', 'Beck'))), encoding='utf-8')
         for name, text in (('old', old), ('new', new)):
             (d / f'{name}.tex').write_text(TEXT % text, encoding='utf-8')
-        r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False, **how)
+        r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False, deletions=deletions)
         return r, ' '.join(black(*pdf.read(d / 'work' / 'marked.pdf')))
 
     def test_a_mark_that_is_printed_by_its_name_goes_out(self) -> None:
@@ -258,20 +262,20 @@ class Repaired(unittest.TestCase):
         self.assertTrue(all(e.shown for e in r.marks))
 
     def test_the_cause_is_found_among_the_marks_around_it(self) -> None:
-        # Only one of the marks prints a word too many, in front of another mark. The others come back.
+        # One of the marks prints a word too many in front of two others, which come back. When the trials are used up before it is
+        # found, all come back and the words are told: 51 right marks of 99 went out (review of 2027-01-01).
         real = engine.render
 
         def render(new: str, marks: list[engine.Edit], extra: str = '', places: bool = False) -> str:
             text = real(new, marks, extra, places=places)
-            return text.replace('Birds sing', 'Birds stray sing') if any(e.shown and e.come == 'third' for e in marks) else text
+            return text.replace('Birds sing', 'Birds stray sing').replace('Snow falls', 'Snow stray falls') if any(e.shown and e.come == 'third' for e in marks) else text
 
         old = 'Rivers run in the first valley. Birds sing in the second valley. Snow falls in the last valley. Winds blow over the fourth valley.'
         new = 'Rivers run in the green valley. Birds sing in the wide valley. Snow falls in the third valley. Winds blow over the cold valley.'
-        with tempfile.TemporaryDirectory() as t, mock.patch('amentex.repair.render', render):
-            r, printed = self.marked(t, old, new)
-        self.assertEqual((r.errors, r.pages), ([], []))
-        self.assertNotIn('stray', printed)
-        self.assertEqual([e.come for e in r.marks if not e.shown], ['third'])
+        for trials, out, told in ((repair.SOUGHT, ['third'], []), (2, [], ['p. 1: "stray" is too much'])):
+            with self.subTest(trials=trials), tempfile.TemporaryDirectory() as t, mock.patch('amentex.repair.render', render), mock.patch.object(repair, 'SOUGHT', trials):
+                r, _ = self.marked(t, old, new)
+                self.assertEqual((r.errors, [e.come for e in r.marks if not e.shown], r.pages), ([], out, told))
 
     def test_what_no_mark_can_mend_is_told_and_costs_no_mark(self) -> None:
         real = engine.render
@@ -293,7 +297,7 @@ class Repaired(unittest.TestCase):
     def test_the_old_version_is_read_when_its_numbers_are_there(self) -> None:
         # Its last run goes beside the repair. Before it a citation prints [?], and the red numbers looked wrong (2603.04232).
         list_of = '\n\n\\bibliographystyle{plain}\\bibliography{own}'
-        read, run, count = proof.read_pages, Tex.run, itertools.count()
+        read, run, count = check.read_pages, Tex.run, itertools.count()
         asked, order = threading.Event(), []
 
         def late(self: Tex, job: str, *more: Any, **how: Any) -> Any:

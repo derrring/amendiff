@@ -26,10 +26,18 @@ document is written for. Without installing, `python3 -m amentex` does the same 
 amentex examples/old.tex examples/new.tex -o out
 ```
 
-writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. Without `-o` the folder is `amentex-out`. What an earlier run
-left there is replaced, and so is any other file of these names. The picture above is from these two files. If a picture
+writes `out/marked.pdf`, `out/marked.tex` and `out/changes.md`. Without `-o` the folder is `amentex-out`. A file
+of one of these names that is there already is replaced. The picture above is from these two files. If a picture
 changed or was deleted, there are also `out/pictures-old.pdf` and `out/pictures-new.pdf`, which `marked.tex` reads. With
 `biblatex` there is also `out/marked.bbl`, which has the old references beside the new ones: biber would write it without them.
+
+The results are in `examples/` as well, beside the two versions ([old](examples/old.pdf), [new](examples/new.pdf)):
+
+| PDF | options |
+|---|---|
+| [every change, and the list](examples/marked.pdf) | none |
+| [only what is new, without the list](examples/marked-only-new.pdf) | `--only-new --no-list` |
+| [also the changes that only the source shows](examples/marked-source-changes.pdf) | `--source-changes` |
 
 A version can be a file of a revision in git, by its path from the current folder:
 
@@ -130,7 +138,10 @@ Wrong without a message, or with one under *to check by eye*:
   command of these packages. It does not know those defined with `\newenvironment`, or in a package or class of your own,
   and in a line of text neither `\mint` nor the characters of `\MakeShortVerb`.
 - The label of an entry of `biblatex` is that of the new version. A deleted citation prints "et al." where the old one had all
-  names, when the entry was cited before.
+  names, when the entry was cited before. With the option `backref` a message can call the "(cit. on p. 1)" of an entry missing
+  or gone that is there.
+- A number that the document counts by itself, with `\newcount`, goes on over deleted text. No message names it, since it is
+  taken for the number of a page.
 
 Shown less well than one would like:
 

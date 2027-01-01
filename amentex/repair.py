@@ -38,7 +38,7 @@ from .tex import CLEAN, MARKED, Error, Numbers, Tex, labels, overfull, steady
 ROUNDS = 60
 BOX = '\\TCaddbox{'
 READINGS = 12  # after so many, a difference that is still there is left
-SOUGHT = 24  # so many trials of the marks around differences; then those that are out stay out
+SOUGHT = 24  # so many trials of the marks around differences; then no other is looked for, and the marks that were being tried come back
 NEAR = (4, 32)  # so many marks at each side are tried when those at the difference are not the cause
 SILENT = 8  # marks without a number of their own between two that have one
 Step = tuple[str, int, str]  # of the log: the file or the kind of step, a line or a count, and a message
@@ -195,7 +195,7 @@ class Repair:
             self.marks[n].drop()
         if not named and self.readings <= READINGS:
             self.references_read(self.left, starts)
-            stuck = []
+            stuck, seen = [], []
             for spot in self.left:
                 mark = mark_at(starts, spot.at)
                 if mark >= 0 and self.marks[mark].entry:
@@ -203,6 +203,7 @@ class Repair:
                 if not (trial := next((t for t in self.trials if t.meets(spot, mark)), None)):
                     trial = Trial(spot, mark, {n: self.marks[n].level for n in self.at_spot(spot, starts, mark)})
                     self.trials.append(trial)
+                seen.append(trial)
                 if trial.given_up:
                     continue
                 if live := [n for n in trial.levels if self.marks[n].shown]:
@@ -212,15 +213,16 @@ class Repair:
                 else:
                     stuck.append(trial)
             while stuck and before == [e.level for e in self.marks]:
-                self.seek(stuck[0])
+                self.seek(stuck[0], seen)
                 stuck = [t for t in stuck if not t.given_up]
         if changed := sum(a != e.level for a, e in zip(before, self.marks)):
             self.log.append(('pages', len(self.left), f'differences, {changed} marks changed: ' + '; '.join(map(str, self.left[:4]))))
         return changed > 0
 
-    def seek(self, trial: Trial) -> None:
+    def seek(self, trial: Trial, seen: list[Trial]) -> None:
         """Looks for the cause of a difference among the marks around it, since those at it are out and were not. When it is
-        none of these either, the difference is left, with all that differ in the same way, and their own marks come back."""
+        none of these either, the difference is left, with all that differ in the same way, and their own marks come back. seen: all
+        that the pages have now."""
         order = [e for e in self.live() if not e.entry]
         here = min((self.marks[n].at for n in [*trial.levels, *[trial.mark] * (trial.mark >= 0)]), default=0)
         k = bisect_left(order, here, key=lambda e: e.at)
@@ -238,9 +240,13 @@ class Repair:
             for e in group:
                 e.drop()
             if not fails():
+                spots, starts = self.read()
+                gone = [t for t in seen if not any(t.meets(s, mark_at(starts, s.at)) for s in spots)]  # others can have the same cause
                 self.halve(group, level, fails)
-                self.bring_back(trial)
-                return
+                if self.sought <= SOUGHT:  # or not every mark was tried, and those that are out can be right
+                    for t in gone:
+                        self.bring_back(t)
+                    return
             for e in group:
                 e.level = level[id(e)]
             if len(group) == len(order):

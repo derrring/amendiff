@@ -668,7 +668,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
             if runs == 1 and listed and not stayed(log, (d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'), length):
                 # The first run read the pages of the clean version, and a longer number moved a line: it is measured again.
                 (d / f'{MARKED}.tex').write_text(measured, errors='surrogateescape', encoding='utf-8')
-                return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, proof, spots, plainly)
+                return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, None, spots, plainly)  # without proof, whose pages are those before it
             if pictures and '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
                 found = tex.run(MARKED)
             if out := len(pictures) - tail.count('\\TCbeside'):
