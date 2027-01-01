@@ -184,8 +184,8 @@ class Repair:
         return self.proof.read(self.d / f'{MARKED}.pdf', told, (self.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'))
 
     def reads(self) -> bool:
-        """Step 5. Whether another round has to follow, since the file is not that of the levels: a mark changed, or the trials of
-        seek() left it with others."""
+        """Step 5. Whether another round has to follow: the levels are not those of this reading, or not those of the file, in
+        which the trials of seek() can have left others."""
         assert self.proof
         self.left, starts = self.read()
         if not self.live():
@@ -219,7 +219,7 @@ class Repair:
                 stuck = [t for t in stuck if not t.given_up]
         if changed := sum(a != e.level for a, e in zip(before, self.marks)):
             self.log.append(('pages', len(self.left), f'differences, {changed} marks changed: ' + '; '.join(map(str, self.left[:4]))))
-        return [e.level for e in self.marks] != self.levels
+        return not before == self.levels == [e.level for e in self.marks]
 
     def seek(self, trial: Trial, seen: list[Trial]) -> None:
         """Looks for the cause of a difference among the marks around it, since those at it are out and were not. When it is

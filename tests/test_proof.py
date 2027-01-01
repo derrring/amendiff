@@ -277,22 +277,32 @@ class Repaired(unittest.TestCase):
                 r, _ = self.marked(t, old, new)
                 self.assertEqual((r.errors, [e.come for e in r.marks if not e.shown], r.pages), ([], out, told))
 
-    def test_the_marks_that_are_reported_are_those_in_the_file(self) -> None:
-        # Deleted commands that set a word which is printed further down. With two causes, a right mark beside them stayed out. With
-        # three the trials are used up: 27 marks were reported, and the file was that of the last trial, without any.
-        old = ('The first hall is bright. \\setname{Baker}It is cold.\n\n\\setroom{South}Some plain text goes on.\n\nThe early talk by \\name{} is long.\n\n'
-               'The large hall \\room{} is old.\n\n\\setday{Friday}The sad end is near.\n\nThe last \\day{} is dry.')
-        new = ('The second hall is dark. It is warm.\n\nSome simple text goes on.\n\nThe late talk by \\name{} is short.\n\n'
-               'The small hall \\room{} is new.\n\nThe happy end is far.\n\nThe next \\day{} is wet.')
+    def test_the_file_the_reading_and_the_report_are_of_the_same_marks(self) -> None:
+        # Deleted commands that set a word which is printed further down, so that seek() has to find them. Its trials leave a file
+        # with other marks: 27 marks were reported, and none was in the file. And a difference that it had mended was told, when
+        # no mark came back with it. Judged by another reading of the file that is left.
+        real, seen = repair.Repair.run, []
+
+        def run(self: repair.Repair) -> None:
+            real(self)
+            there = {int(n) for n in re.findall(r'\\TC(?:add|del)(?:box)?(\d+)', (self.d / f'{MARKED}.tex').read_text(encoding='utf-8'))}
+            seen.append((len(there), sum(e.shown for e in self.marks), self.left, self.read()[0]))
+
         own = ''.join(f'\\newcommand\\set{x}[1]{{\\gdef\\{x}{{#1}}}}\\set{x}{{{y}}}' for x, y in (('name', 'Adams'), ('room', 'North'), ('day', 'Monday')))
-        for causes, trials in ((2, repair.SOUGHT), (3, 12)):
-            a, b = (own + (x if causes == 3 else x.partition('\n\n\\setday')[0].partition('\n\nThe happy')[0]) for x in (old, new))
-            with self.subTest(causes=causes), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'SOUGHT', trials):
-                r, _ = self.marked(t, a, b)
-                there = {int(n) for n in re.findall(r'\\TC(?:add|del)(?:box)?(\d+)', (Path(t) / 'work' / 'marked.tex').read_text(encoding='utf-8'))}
-                self.assertEqual((r.errors, len(there)), ([], sum(e.shown for e in r.marks)))
-                self.assertEqual([e.gone for e in r.marks if not e.shown and not e.gone.startswith('\\set')], [])
-                self.assertEqual(bool(r.pages), causes == 3)
+        apart = ('The first hall is bright. \\setname{Baker}It is cold.\n\n\\setroom{South}Some plain text goes on.\n\nThe early talk by \\name{} is long.\n\nThe large hall \\room{} is old.',
+                 'The second hall is dark. It is warm.\n\nSome simple text goes on.\n\nThe late talk by \\name{} is short.\n\nThe small hall \\room{} is new.')
+        text = ('We meet %sin a hall.\n\nWe go %sby the river.\n\nWe also %ssee a game.\n\nThe %s part is short. The rest is told by \\name{} on the line. '
+                'At the end we come to the \\room{} with many players. All of the last words come from \\day{} of low order.')
+        behind = text % ('\\setname{Baker}', '\\setroom{South}', '\\setday{Friday}', 'first'), text % ('', '', '', 'second')
+        for (old, new), trials in ((apart, 24), (behind, 24), (behind, 9)):
+            with self.subTest(new[:20], trials=trials), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'SOUGHT', trials), mock.patch.object(repair.Repair, 'run', run):
+                seen.clear()
+                r, _ = self.marked(t, own + old, own + new)
+                there, shown, left, now = seen[-1]
+                self.assertEqual((r.errors, there, left), ([], shown, now))
+                self.assertEqual(bool(r.pages), trials == 9)
+                if new == apart[1]:  # a mark comes back once, which is not enough where one stands behind three causes
+                    self.assertEqual([e.gone for e in r.marks if not e.shown and not e.gone.startswith('\\set')], [])
 
     def test_what_no_mark_can_mend_is_told_and_costs_no_mark(self) -> None:
         real = engine.render

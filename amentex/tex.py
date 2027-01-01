@@ -126,7 +126,7 @@ class Tex:
         if found or draft:
             return found
         # \pdfoutput=0 gives a DVI file, \nofiles no .aux file, which has the numbers of the labels.
-        needed = {'no PDF': re.search(r'Output written on .*\.pdf', log), 'no .aux file': (self.d / f'{job}.aux').exists()}
+        needed = {'no PDF': 'Output written' in log and (self.d / f'{job}.pdf').exists(), 'no .aux file': (self.d / f'{job}.aux').exists()}
         return [('?', 0, x, '') for x, there in needed.items() if not there][:1]
 
     def inputs(self, job: str) -> set[Path]:
