@@ -26,11 +26,24 @@ first to use (decided 2027-01-01). A fault that is met in use before then goes f
   test. Without `\blx@hook@bibitem` the marks in the references are gone without a word, so a run says which command is missing.
 - **A random test that failed once** (`test_a_change_that_is_neither_marked_nor_listed_is_found`, 2027-01-01): the document had no
   mark of one kind. About 10 000 others did not do so. It names its seed now, so the next failure can be run again.
-- **`report.entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines with
-  35 branches. The `changes.md` of all 71 papers has to stay the same, letter for letter.
 
 Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
 stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
+
+**0.4.2**, the same program in better parts, and only the parts that 0.5.0 works on (decided 2027-01-01). Nothing else goes into it,
+so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.4.1: they stay the same, letter for letter.
+Each item is a commit of its own, and one run of the papers follows the last. It gets a tag and is not sent to CTAN.
+
+- **`repair.py`: the repair by pages apart from the repair of errors.** One class does both. Of its 24 fields 7 belong to the pages
+  alone, and the faults that three reviews found in a row were there. The two should share the marks and their levels and little
+  else. If they turn out to need more of each other, the cut is in the wrong place, and it is not made. A review comes before the
+  merge.
+- **`engine.py`: `deletion()` in two steps**, what was deleted and where it goes. It is one function of about 120 lines.
+- **`report.py`: `entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines
+  with 35 branches.
+
+The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
+stand in the way of nothing.
 
 **0.5.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
 the same repair makes the result faster and more complete. 45 of the 71 papers need a repair. The 12 with the most runs have 44%
