@@ -15,6 +15,20 @@ another name, since the ending `tex` is kept for engines and distributions, and 
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
+**0.4.1**, repairs only, after CTAN has accepted 0.4.0 and the upload runs from GitHub Actions, which it is the first to use
+(decided 2027-01-01). A fault that is met in use before then goes first.
+
+- **Messages about text behind the references.** With `biblatex`, what follows the last entry, as an appendix, is read as part of
+  it, and words that are there are told as wrong: 13 messages on a made-up document. 19 of the 71 papers have text behind their
+  references. One of them uses `biblatex`, and it has no such message.
+- **Short deletions in Japanese with `luatexja`** have no mark and no message, and are in the list only: all 6 of a made-up
+  document. With XeLaTeX and with `CJKutf8` they are marked.
+- **A random test that failed once** (`test_a_change_that_is_neither_marked_nor_listed_is_found`, 2027-01-01): the document had no
+  mark of one kind. About 10 000 others did not do so. It names its seed now, so the next failure can be run again.
+
+Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
+stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
+
 ## What CTAN asks for
 
 Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/help/upload-pkg`, `ctan.org/license` and
