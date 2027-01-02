@@ -58,7 +58,8 @@ amendiff HEAD~3:paper.tex paper.tex -o out
   number. Its link leads to where the new version has that label, and there is none when the label is gone.
   In `beamer` it leads nowhere.
 - **Text that TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
-  behind `\end{document}`. In the preamble only a comment is left out.
+  behind `\end{document}`. In the preamble only a comment is left out. An accent or a letter that is only written in another
+  way, as `\"{e}` for `ë` or `\ss{}` for `ß`, is no change either.
 - **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page and the line of each change in
   the marked PDF, and a click opens the page. For this the lines of each page are numbered in the margin, in two columns
   at the left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move
@@ -131,6 +132,7 @@ Wrong without a message, or with one under *to check by eye*:
 - **The bibliography of `biblatex` is not marked** when each chapter has one of its own (`refsection`), or with the option
   `defernumbers`: a message names the entries that are new, gone or changed. A deleted citation of an entry that is gone prints
   its key there, and with `defernumbers` it turns every number into [0].
+- **A blank that came or went by itself**, as between `Oslo(N)` and `Oslo (N)`, is told nowhere.
 - **A change in the preamble** other than the title, the authors and the date has no mark. Its lines are in `changes.md`, and a
   message gives the words that print differently for it, but not the symbols.
 - Where a table or a figure follows a list of `biblatex`, a message can name words behind it that are there.
@@ -175,7 +177,7 @@ Shown less well than one would like:
 
 Tried little or not at all:
 
-- It was developed on macOS with TeX Live 2026. All tests also run on Linux at each push. On Windows they ran on 2026-12-31, all but
+- It was developed on macOS with TeX Live 2026. All tests also run on Linux at each push, and on Windows for each version, there all but
   the one with an `.eps` picture, which needs Ghostscript. No document of ours was compared there.
 - The evaluation is on papers in English for pdfLaTeX, most of them in mathematics. LuaLaTeX was tried on three documents of our
   own: a manuscript, lecture notes in eight files, and slides in `beamer`. XeLaTeX, and documents in Chinese or Japanese, were tried

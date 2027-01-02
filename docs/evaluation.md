@@ -13,6 +13,9 @@ it went past the number of a step or past a word that a line parts, and good mar
 a mark could part it. And the caption that the package `float` sets was red on a page that begins in a deleted passage. After their
 repair the papers that they can touch were run again, 17 and then 21 of them, and not the others.
 
+Version 0.5.1 changes the marks of ten of the papers, and these were run again on 2027-01-02: nine pass and 2603.01463 does not, as
+before. What the other 61 would give was not run, since their marks are the same.
+
 All three sets are development data: the tool was improved on them.
 
 ## Rules

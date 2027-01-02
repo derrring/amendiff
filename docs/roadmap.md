@@ -16,12 +16,16 @@ only when it is started by hand: a tag or a release on GitHub sends nothing. Whi
 
 Changes of the output or the command line are kept small from now on, since they reach people who rely on the old form.
 
-**0.5.0** is out on GitHub since 2027-01-02, as 0.4.1 is. Left as they are:
+**0.5.1** is out on GitHub since 2027-01-02, as 0.4.1 and 0.5.0 are. Since 0.5.1 an accent or a letter that is only written in another
+way is no change, and the manual has two statements corrected that were wrong. Left as they are:
 
 - A right mark that stays out where three causes meet, since a mark comes back once.
 - Numbers that a document counts with `\newcount`.
 - Where both sides of a break changed, only the marks show that there was one.
 - A `\\` that came or went by itself is told nowhere, 20 times in 12 of the 71 papers, most of them in the addresses of the authors.
+- The letters `\dh`, `\th`, `\dj`, `\ng` and their capitals are read as commands, so `\th{}` and `þ` are a change. Some
+  documents define `\th` as something else.
+- A document that defines `\o` or `\L` as a symbol can get a message about a word that did not change.
 
 The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
 stand in the way of nothing.
