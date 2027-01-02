@@ -21,7 +21,6 @@ import random
 import re
 import sys
 import tempfile
-import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +32,7 @@ sys.path[:0] = [str(ROOT)]
 from amendiff import pdf, pipeline
 from amendiff.check import in_colour
 from amendiff.marks import ADDED, DELETED
+from amendiff.reader import spelled
 from amendiff.tex import BEFORE, CLEAN
 
 Entry = dict[str, str]  # the fields, and the type under ''
@@ -197,8 +197,7 @@ def check(seed: int, style: str | None = None, keep: Path | None = None) -> tupl
         for name, text in zip(('old.tex', 'new.tex'), library.pages()):
             (d / name).write_text(text, encoding='utf-8')
         r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False)
-        listed = (d / 'work' / 'changes.md').read_text(encoding='utf-8').replace('{\\O}', 'Ø')
-        listed = re.sub(r'''\{?\\(["'])(\w)\}?''', lambda m: unicodedata.normalize('NFC', m[2] + {'"': '\u0308', "'": '\u0301'}[m[1]]), listed)  # as it prints
+        listed = spelled((d / 'work' / 'changes.md').read_text(encoding='utf-8'))
         old, new, marked = ([g for p in pdf.read(f)[1:] for g in p.glyphs if g.text.strip() and g.x > MARGIN] for f in (r.tex.d / BEFORE / f'{BEFORE}.pdf', r.tex.d / f'{CLEAN}.pdf', r.tex.d / 'marked.pdf'))
     out = [f'marks: {e}' for e in r.errors[:2]] + [f'marks: {e.entry} has none' for e in r.marks if e.entry and not e.shown]
     if not old or not new:

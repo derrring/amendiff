@@ -7,6 +7,7 @@ environments is in the tables below; a command that is in none of them is read b
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -57,7 +58,13 @@ LENGTH = re.compile(r'\s*=?\s*-?[\d.]*\s*(?:\\[A-Za-z]+|[a-z]{2})(?:\s*(?:plus|m
 DEFINE = re.compile(r'(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand|DeclarePairedDelimiter\w*|[egx]?def|let|newenvironment|renewenvironment|newcounter|newlength|newif')
 REFERENCE = re.compile(r'\w*cite\w*|\w*ref|url|href|gls\w*|ac[slfp]?')
 
-ACCENT = r'''\\[`'^"~=.](?:\{\\?[A-Za-z]\}|\\?[A-Za-z])|\\[cvuHkrbdt](?:\{\\?[A-Za-z]{1,2}\}|\s+[A-Za-z])'''
+# The letters that a command prints, and the accents with the sign of Unicode for each.
+LETTERS = {'ss': 'ß', 'ae': 'æ', 'AE': 'Æ', 'oe': 'œ', 'OE': 'Œ', 'aa': 'å', 'AA': 'Å', 'o': 'ø', 'O': 'Ø', 'l': 'ł', 'L': 'Ł', 'i': 'ı', 'j': 'ȷ',
+           'dh': 'ð', 'DH': 'Ð', 'dj': 'đ', 'DJ': 'Đ', 'ng': 'ŋ', 'NG': 'Ŋ', 'th': 'þ', 'TH': 'Þ'}
+ACCENTS = dict(zip('`\'^"~=.cvuHkrbd', '\u0300\u0301\u0302\u0308\u0303\u0304\u0307\u0327\u030c\u0306\u030b\u0328\u030a\u0331\u0323'))
+NAMED = rf'\\(?:{"|".join(LETTERS)})(?![A-Za-z])(?:\{{\}}|(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)(?=[^\W_]|\\["\'`^~=.]))?(?!\{{)'  # a blank ends the name only
+ONCE = rf'''\\[`'^"~=.](?:\{{(?:[A-Za-z]|{NAMED})\}}|[A-Za-z]|{NAMED})|\\[cvuHkrbd](?:\{{(?:[A-Za-z]|{NAMED})\}}|\s+[A-Za-z]|\s*{NAMED})|\\t\{{\w\w\}}'''
+ACCENT = rf'''\\[`'^"~=.]\{{(?:{ONCE})\}}|{ONCE}|{NAMED}'''  # a letter can have two
 # Chinese characters and Japanese kana, which are written without blanks between words: each is a word of its own.
 CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff'
 CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
@@ -102,6 +109,23 @@ class Atom:
 
 INLINE = {'word', 'math', 'call'}
 HOLDS = {'table', 'lines'}  # atoms that have others inside
+
+
+def letters(word: str) -> str:
+    """A word as it prints, however its accents are written: with a command, in braces, or as one sign."""
+    def one(m: re.Match[str]) -> str:
+        return unicodedata.normalize('NFC', {'ı': 'i', 'ȷ': 'j'}.get(m[2], m[2]) + ACCENTS[m[1]])
+
+    word = re.sub(rf'\\({"|".join(LETTERS)})(?![A-Za-z])(?:\{{\}}|\s+)?', lambda m: LETTERS[m[1]], word)
+    word = word.replace('{', '').replace('}', '')
+    while (new := re.sub(r'\\([`\'^"~=.cvuHkrbd])\s*([^\W_])', one, word)) != word:  # the inner one of two first
+        word = new
+    return unicodedata.normalize('NFC', word)
+
+
+def spelled(s: str) -> str:
+    """A source with each of its accents as letters() has it, for what reads words without atoms."""
+    return re.sub(rf'\{{(?:{ACCENT})\}}|{ACCENT}', lambda m: letters(m[0]), s)
 
 
 def weigh(s: str) -> int:
@@ -237,7 +261,7 @@ def symbolic(s: str) -> str:
 
 def with_formulas(s: str) -> str:
     """A text with formulas in it, such as a cell of a table, as the comparison sees it."""
-    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2])}$' if m[1] or m[2] else m[0], plain(s))
+    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2])}$' if m[1] or m[2] else m[0], spelled(plain(s)))
 
 
 def plain(s: str) -> str:
@@ -304,7 +328,7 @@ class Reader:
                     self.par = True
                 i = m.end()
             elif m := WORD.match(s, i, end):
-                self.add('word', i, m.end(), place, flow, m[0].replace('{', '').replace('}', ''))
+                self.add('word', i, m.end(), place, flow, letters(m[0]))
                 i = m.end()
             elif s[i] == '$':
                 mark = '$$' if s.startswith('$$', i) else '$'
@@ -581,7 +605,7 @@ class Reader:
             self.add('struct', b - 1, b, place, 'arg')
             self.par = bool(alone)
             return b
-        self.add('call', i, found[-1][1], place, flow)
+        self.add('call', i, found[-1][1], place, flow, spelled(plain(self.s[i:found[-1][1]])))
         self.par = bool(alone)
         return found[-1][1]
 

@@ -31,6 +31,17 @@ class Reading(unittest.TestCase):
             with self.subTest(one):
                 self.assertEqual(*([(a.kind, a.key) for a in atoms(f'The {x} here.')] for x in (one, two)))
         self.assertEqual([a.key for a in atoms('{KdV} is')], ['{', 'KdV', '}', 'is'])
+        for word, *ways in (('Zoë', r'Zo\"e', r'Zo\"{e}', r'Zo{\"e}'), ('naïve', r'na\"\i ve', r'na\"{\i}ve', r'na\"ive'), ('François', r'Fran\c cois', r'Fran\c{c}ois'), ('Čech', r'\v Cech', r'{\v C}ech'),
+                            ('Erdős', r'Erd\H os', r'Erd{\H{o}}s'), ('Øre', r'\O re', r'\O{}re', r'{\O}re'), ('Straße', r'Stra\ss e', r'Stra{\ss}e'), ('Nguyễn', r'Nguy\~{\^e}n'), ('Brazovskĭ', r'Brazovsk\u\i{}', r'Brazovsk\u{\i}'), ('Ångström', r'\r{A}ngstr\"om', r'\AA ngstr{\"o}m')):
+            for way in ways:
+                with self.subTest(way):
+                    self.assertEqual([a.key for a in atoms(f'The {way} here.')], ['The', word, 'here', '.'])
+                    self.assertEqual(check.words(way), check.words(word))
+                    for page in ('We met %s there.', 'We met \\mbox{%s} there, and \\bibinfo{author}{%s, K.} too.', '\\begin{tabular}{ll} %s & 1 \\\\ b & 2 \\end{tabular}'):
+                        old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n{page.replace("%s", x)}\n\\end{{document}}\n' for x in (way, word))
+                        self.assertEqual(engine.compare(old, new)[:2], ([], []))
+        # The blank behind a letter does not go past a paragraph, and a command of the document can have the name of a letter.
+        self.assertEqual([(a.key, a.par) for a in atoms('Gro\\ss\n\nNext \\O{n} \\i')], [('Groß', True), ('Next', True), ('\\O{n}', False), ('ı', False)])
 
     def test_blanks_and_needless_braces_make_no_other_formula(self) -> None:
         # \bar u and \bar{u} print the same.

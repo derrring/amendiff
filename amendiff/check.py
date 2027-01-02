@@ -27,6 +27,7 @@ from .reader import (
     begin_document,
     end_document,
     group_end,
+    spelled,
     title_commands,
     without_comments,
 )
@@ -82,10 +83,13 @@ NOT_WORDS = re.compile(r'\\csname[^\\{}]*\\endcsname|\\iffalse[\s\S]*?\\(?:fi|el
                        rf'{BIBITEM}|\\(?:{UNSEEN}|{DEFINED})|\\(?:begin|end|includegraphics|textcolor|colorbox)\b\*?(?:\[[^\]]*\])?(?:\([^)]*\))?(?:\{{[^}}]*\}})?|\\[A-Za-z@]+')
 
 
+LATIN = '[A-Za-z\u00c0-\u024f\u1e00-\u1eff]'  # with its accents
+
+
 def words(s: str) -> Counter[str]:
     """The words of a source, without commands and the names of environments, labels or lengths. {H}amiltonian is one word."""
-    s = NOT_WORDS.sub(' ', without_comments(s))
-    return Counter(re.findall(r'[A-Za-z]{3,}', re.sub(r'\{([A-Za-z]+)\}(?=[A-Za-z])|(?<=[A-Za-z])\{([A-Za-z]+)\}', r'\1\2', s)))
+    s = NOT_WORDS.sub(' ', spelled(without_comments(s)))
+    return Counter(re.findall(rf'{LATIN}{{3,}}', re.sub(rf'\{{({LATIN}+)\}}(?={LATIN})|(?<={LATIN})\{{({LATIN}+)\}}', r'\1\2', s)))
 
 
 def compared(s: str) -> str:
@@ -192,14 +196,19 @@ def unlike(here: list[Part], there: list[Part], known: set[str], told: set[str])
 LETTERS = re.compile(r'[^\W\d_]+')
 
 
+def printed(sources: list[str]) -> set[str]:
+    """The words of these sources as a page can have them: a font draws a letter with its accent, or the two apart."""
+    return {x for s in sources for x in LETTERS.findall(f'{s} {spelled(s)}')}
+
+
 def silent(old: list[pdf.Page], new: list[pdf.Page], marked: list[pdf.Page], sources: list[str], listed: list[str], colours: tuple[Colour, Colour] = (ADDED, DELETED)) -> tuple[Counter[str], Counter[str]]:
     """The words that only the PDF of one version prints, but for those that the marked PDF prints in the colour of a mark,
     and those of the texts in `listed`. Scripts without blanks between words are left out: a changed letter there makes
     another word of the whole passage."""
-    known = {x for s in sources for x in LETTERS.findall(s)}
+    known = printed(sources)
     ends = running(old, new, marked)
     here, there, coloured = (list(parts(pages, skip, ends)) for pages, skip in ((old, no), (new, no), (marked, lambda g: not in_colour(g, *colours))))
-    told = {x.lower() for x in [*whole(coloured, known), *(x for x, _ in coloured), *(x for s in listed for x in LETTERS.findall(s))]}
+    told = {x.lower() for x in [*whole(coloured, known), *(x for x, _ in coloured), *printed(listed)]}
     return unlike(here, there, known, told | {x.lower() for x, _ in here + there if re.search(f'[{CJK}]', x)})
 
 
