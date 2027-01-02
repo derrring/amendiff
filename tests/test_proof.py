@@ -253,7 +253,7 @@ class Repaired(unittest.TestCase):
         self.assertEqual([e.come for e in r.marks if e.shown and e.come], ['short'])  # the mark beside it stays
 
     def test_pages_that_cannot_be_read_are_told(self) -> None:
-        # Of the three files only the marked one is read during the repair. The program goes on, and tells it.
+        # The program goes on without any one of the three, and tells it.
         for file in (BEFORE, CLEAN, MARKED):
             def read(path: Path, file: str = file, real: Callable[[Path], list[pdf.Page]] = pdf.read) -> list[pdf.Page]:
                 if path.stem == file:

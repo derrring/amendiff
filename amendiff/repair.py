@@ -133,7 +133,7 @@ class Repair:
         if self.fault(last=True):
             self.runs = 0  # there is no PDF
         elif self.pages:
-            self.pages.read()
+            self.pages.left, _ = self.pages.read()
 
     def spares_macros(self, fault: Fault) -> bool:
         """Takes the macros of the old version out when TeX has an error in them alone. The marks that need them go down then. An

@@ -208,7 +208,7 @@ class Reading(unittest.TestCase):
         self.assertEqual([e.at > new.index('\\end{frame}') for e in marks if 'keeps' in e.gone], [True])
 
     def test_a_changed_command_around_text_that_stayed_is_listed(self) -> None:
-        # No text changes, and the command does not say that there are no changes.
+        # No mark shows it, and the command does not say that there are no changes.
         for old, new in (('\\section{', '\\subsection{'), ('\\textbf{', '\\emph{'), ('\\While{$k<10$}{', '\\While{$k<20$}{')):
             page = f'\\documentclass{{article}}\n\\begin{{document}}\n{old}Compute the next value of the solution.}}\n\\end{{document}}\n'
             marks, missing, _ = engine.compare(page, page.replace(old, new))

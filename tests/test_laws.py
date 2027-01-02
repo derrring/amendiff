@@ -113,7 +113,6 @@ class Laws(unittest.TestCase):
                 self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
 
     def test_a_deleted_algorithm_keeps_its_citations_in_the_list(self) -> None:
-        # They are listed when they change, for which the labels of both versions have to go together.
         page = '\\documentclass{article}\n\\begin{document}\nWe have it here in the text.\n%s\nAnd the last line stays.\n\\end{document}\n'
         old, new = page % '\n\\begin{algorithmic}\n\\State Take \\cite{gone, other} now\n\\State Stop\n\\end{algorithmic}\n', page % ''
         marks, missing, _ = engine.compare(old, new, entries={'gone', 'other'})
@@ -223,7 +222,7 @@ class Laws(unittest.TestCase):
             self.assertEqual([(e.kind, e.gone or e.come) for e in marks], [('del', old), ('add', new)])
 
     def test_a_label_says_which_formula_it_is(self) -> None:
-        # The new one is more like the one that went, and is no change of it.
+        # The new one is like the first, and is a change of it unless it has the label of the second.
         page = '\\documentclass{article}\n\\begin{document}\nWe take it from there.\n%s\n\\end{document}\n'
         went, was, now = '\\begin{equation}\\label{a}\nx = f(y) + g(y) + h(y)\n\\end{equation}', '\\begin{equation}\\label{b}\nE = m\n\\end{equation}', '\\begin{equation}\\label{%s}\nx = f(y) + \\int_0^1 k(z)\\,dz\n\\end{equation}'
         for label, found in (('b', [('del', went), ('del', was), ('add', now % 'b')]), ('c', [('change', went), ('del', was)]), ('a', [('change', went), ('del', was)])):

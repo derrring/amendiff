@@ -593,7 +593,7 @@ class Listed(unittest.TestCase):
                 self.assertIn('+ \\begin{enumerate}', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_a_changed_overlay_of_an_item_is_listed(self) -> None:
-        # No mark shows it, and the command counts it.
+        # No mark shows it.
         old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{description}\n\\item<2-> A point.\n\\item<2->[Name] A point.\n\\end{description}\n\\end{frame}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('<2->', '<4->'))
@@ -699,8 +699,8 @@ class Lines(unittest.TestCase):
                 self.assertNotIn('l.', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_what_is_one_line_and_what_is_more(self) -> None:
-        # A turned table has no numbers where its rows would stand if it were not turned, the rows of a scaled one have them at
-        # their places, a page that is nearly a table has some below it, and a large bracket has one and not one for each piece.
+        # A turned table has no numbers where its rows would stand if it were not turned, a scaled one counts as one line, a page
+        # that is nearly a table has some below it, and a matrix has one for each row and none for the pieces of its brackets.
         rows = ' \\\\\n'.join(f'Row {n} & {n}.5 & a longer cell {n}' for n in range(40))
         few = ' \\\\\n'.join(f'Row {n} & {n}.5' for n in range(12))
         matrix = ' \\\\ '.join(f'{n} & 0' for n in range(9))
@@ -938,8 +938,7 @@ class Pictures(unittest.TestCase):
                 self.assertEqual((len(side), all(x < min(g.x for g in pages[0].glyphs if g.text == 'F') for x, _ in side)), (2, True))
 
     def test_a_picture_in_a_cell_and_one_that_is_turned(self) -> None:
-        # A cell can hold only a picture. TeX tells the place of a turned picture as if it were not turned, and its bar has to
-        # stand beside it even so.
+        # A cell can hold only a picture. TeX tells the place of a turned picture as if it were not turned, so it has no bar.
         drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}'
         text = ('\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nWords.\n\n\\begin{tabular}{ll}\none & ' + drawn + ' \\\\\n\\end{tabular}\n\n'
                 '\\rotatebox{90}{' + drawn + '}\n\\end{document}\n')

@@ -75,7 +75,7 @@ class Pages:
         self.differ: dict[int, list[int]] = {}  # of a reference: how many differences it had at each level
         self.again: set[int] = set()  # the references whose level was counted again
         self.readings = 0
-        self.left: list[Spot] = []  # the differences of the last reading
+        self.left: list[Spot] = []  # the differences at the last reading, without those of the trials
 
     def read(self) -> tuple[list[Spot], list[tuple[tuple[int, int], int]]]:
         """The differences, and where each numbered mark begins, as page and glyph."""
@@ -83,13 +83,13 @@ class Pages:
             return set(re.findall(r'[^\W\d_]+|\d+', text.lower()))
 
         told = {n: (listed(e.gone), listed(e.come)) for n, e in enumerate(self.marks) if e.entry}
-        self.left, starts = self.proof.read(self.d / f'{MARKED}.pdf', told, wrote(self.d / f'{MARKED}.log'))
-        return self.left, starts
+        return self.proof.read(self.d / f'{MARKED}.pdf', told, wrote(self.d / f'{MARKED}.log'))
 
     def lower(self, compiles: Callable[[], bool]) -> bool:
         """Lowers the marks at the differences of the file as it is, and returns whether any has another level now.
         compiles() writes the file with the levels as they are and runs it, for the trials of seek()."""
         spots, starts = self.read()
+        self.left = spots
         if not any(e.shown for e in self.marks):
             return False
         self.readings += 1
