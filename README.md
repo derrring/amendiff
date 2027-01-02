@@ -6,7 +6,7 @@ amendiff compares two versions of a LaTeX document and writes a PDF of the new o
 marked document compiles, its equations, theorems and references keep the numbers of the new version, and a list of the
 changes stands at its end.
 
-![A marked document of three pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, formulas, an algorithm, a table and the references marked where they changed, and a picture that changed in its old and its new form](examples/marked.png)
+![A marked document of three pages, and the list of changes: added text in blue with a wavy line, deleted text in red and struck out, formulas, an algorithm, a table and the references marked where they changed, a bar where a paragraph was split or joined, and a picture that changed in its old and its new form](examples/marked.png)
 
 This is version 0.5. It does much and has been used by few: read [Known limits](#known-limits) before you
 send a marked PDF to somebody.
@@ -214,3 +214,5 @@ with latexdiff.
 ## Licence
 
 MIT, see [`LICENSE`](LICENSE). amendiff shares no code with latexdiff, which gave the idea.
+
+The code and the documents were written with the help of Claude Code (Anthropic).

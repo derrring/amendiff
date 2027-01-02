@@ -38,7 +38,9 @@ A jump from $u_L$ to $u_R$ on the line $x = \sigma t$ is a weak solution of \eqr
 \end{theorem}
 
 \begin{proof}
-Integrate \eqref{law} over a small rectangle that the line crosses. What the jump gains in the time $\dt$ is
+Integrate \eqref{law} over a small rectangle that the line crosses.
+
+What the jump gains in the time $\dt$ is
 $\sigma \dt (u_L - u_R)$, and what flows in is $\dt (f(u_L) - f(u_R))$.
 \end{proof}
 
@@ -102,6 +104,7 @@ The flux \eqref{flux} takes the value from the left, where the wind comes from. 
 
 \section{A test}
 
+The computation is on $[-1, 2]$, and the exact solution is taken by its mean value in each cell.
 Table~\ref{errors} has the error in $L^1$ at $t = 1$ for a shock. It is about
 halved with $\dx$.
 

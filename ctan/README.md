@@ -17,3 +17,5 @@ Contact: Jeremy Jiongyi Wang, <jiongyiwang@gmail.com>. Errors can also be report
 <https://github.com/derrring/amendiff/issues>, where the source with its tests is.
 
 Author: Jeremy Jiongyi Wang. Licence: MIT, see `LICENSE`.
+
+The code and the documents were written with the help of Claude Code (Anthropic).
