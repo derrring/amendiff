@@ -11,31 +11,22 @@ case occurs, counted on documents, before it is built.
 **CTAN**, with what it asks for and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
 another name, since the ending `tex` is kept for engines and distributions, and for a contact in the README (2027-01-01). Version
 0.4.0 is the same program as `amendiff`, and is there since 2027-01-02. The next one is sent by `.github/workflows/ctan.yml`, and
-only when it is started by hand: a tag or a release on GitHub sends nothing (decided 2027-01-02).
+only when it is started by hand: a tag or a release on GitHub sends nothing. Which version that is, and when, is decided then
+(2027-01-02).
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
-**0.4.1**, repairs and nothing new, is built. It has a tag and is not sent to CTAN, which gets the next version with new functions
-(decided 2027-01-02). What it repairs was found by reading all of the code again and trying what looked doubtful.
+**0.5.0** is out on GitHub since 2027-01-02, as 0.4.1 is. Left as they are:
 
-Left as they are: a right mark that stays out where three causes meet, since a mark comes back once; numbers that a document counts
-with `\newcount`.
-
-**0.5.0**, no mark on what did not change (decided 2027-01-02), is built. Words in a row that both versions
-have are not marked, whichever paragraphs they are in, a paragraph that was split or joined has a bar in the margin and a line in the
-list, and a label says which formula or table it is. It goes out after 0.4.1.
-
-Left as it is: where both sides of a break changed, only the marks show that there was one. A `\\` that came or went by itself is told
-nowhere, 20 times in 12 of the 71 papers, most of them in the addresses of the authors.
-
-**0.5.1**, the same program in better parts, and only the parts that 0.6.0 works on (decided 2027-01-01), is built: `marked.tex` and
-`changes.md` of all 71 papers are those of 0.5.0, letter for letter. The repair by pages is apart from the repair of errors, where the
-faults that three reviews found in a row were. A review comes before the merge. It gets a tag and is not sent to CTAN.
+- A right mark that stays out where three causes meet, since a mark comes back once.
+- Numbers that a document counts with `\newcount`.
+- Where both sides of a break changed, only the marks show that there was one.
+- A `\\` that came or went by itself is told nowhere, 20 times in 12 of the 71 papers, most of them in the addresses of the authors.
 
 The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
 stand in the way of nothing.
 
-**Two trials before 0.6.0**, once 0.5.1 is reviewed (decided 2027-01-02). Both come from a look at how other tools compare, and take their
+**Two trials before 0.6.0** (decided 2027-01-02). Both come from a look at how other tools compare, and take their
 ideas only, no code.
 
 - **Words before paragraphs.** Now the paragraphs are paired first (`match_blocks()`), and then the words that stayed while their
