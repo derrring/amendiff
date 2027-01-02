@@ -11,6 +11,7 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 
 from .reader import SWITCH, past, symbols, trimmed, without_comments
+from .table import chain
 
 NAME = re.compile(r'\\([A-Za-z@]+)\*?|\\(.)', re.DOTALL)
 BLANK = re.compile(r'(?:\s|~|%[^\n]*(?:\n|$))+')
@@ -371,24 +372,18 @@ def by_rows(old: str, new: str, P: tuple[Unit, ...], Q: tuple[Unit, ...], start:
     ends = [u for u in Q if u.key == '\\\\']
     first = [start, *(u.end for u in ends)]
     last = [*(u.start for u in ends), end]
-    gain = [[2 * common(p, q) / max(1, size(p) + size(q)) if p and q else 0 for q in B] for p in A]
-    best = [[0.0] * (len(B) + 1) for _ in range(len(A) + 1)]
-    for x in range(len(A) - 1, -1, -1):
-        for y in range(len(B) - 1, -1, -1):
-            best[x][y] = max(best[x + 1][y], best[x][y + 1], best[x + 1][y + 1] + gain[x][y] if gain[x][y] >= .4 else 0)
-    x = y = 0
+    like = [[g if p and q and (g := 2 * common(p, q) / max(1, size(p) + size(q))) >= .4 else 0.0 for q in B] for p in A]
     stop = ' \\nonumber' if numbered else ''
-    while x < len(A) or y < len(B):
-        if x < len(A) and y < len(B) and gain[x][y] >= .4 and best[x][y] == best[x + 1][y + 1] + gain[x][y]:
+    behind = 0  # the row of the new formula that comes next
+    for x, y in chain(like):
+        if x is not None and y is not None:
             sequence(old, new, A[x], B[y], first[y], last[y], False, inline, out, wide)
-            x, y = x + 1, y + 1
-        elif x < len(A) and (y == len(B) or best[x][y] == best[x + 1][y]):
+        elif x is not None:
             if out.cuts and size(A[x]):
                 row = cell(old, A[x], A[x][0].start - (len(old[:A[x][0].start]) - len(old[:A[x][0].start].rstrip(' \t\n&'))), A[x][-1].end, out)
-                out.put(first[y], f'{row}{stop} \\\\ ') if y < len(B) else out.put(end, f' \\\\ {row}{stop}')
+                out.put(first[behind], f'{row}{stop} \\\\ ') if behind < len(B) else out.put(end, f' \\\\ {row}{stop}')
                 out.steps.append((' '.join(out.gone[-1:]), ''))
-            x += 1
-        else:
+        elif y is not None:
             if any(u.kind == 'tag' for u in B[y]):
                 raise Unmarkable
             for i, j in segments(new, B[y], inline):
@@ -396,7 +391,7 @@ def by_rows(old: str, new: str, P: tuple[Unit, ...], Q: tuple[Unit, ...], start:
                 out.put(j, '}')
                 out.come.append(new[i:j])
                 out.steps.append(('', new[i:j]))
-            y += 1
+        behind = behind if y is None else y + 1
 
 
 def sequence(old: str, new: str, P: tuple[Unit, ...], Q: tuple[Unit, ...], start: int, end: int, numbered: bool, inline: bool, out: Change, wide: int = 10**6) -> None:
