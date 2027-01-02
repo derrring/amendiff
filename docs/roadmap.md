@@ -10,8 +10,8 @@ case occurs, counted on documents, before it is built.
 
 **CTAN**, with what it asks for and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
 another name, since the ending `tex` is kept for engines and distributions, and for a contact in the README (2027-01-01). Version
-0.4.0 is the same program as `amendiff`, and is there since 2027-01-02. GitHub Actions is set up before a later one goes there. Until
-then `ctan/make.py` makes the archive by hand.
+0.4.0 is the same program as `amendiff`, and is there since 2027-01-02. The next one is sent by `.github/workflows/ctan.yml`, and
+only when it is started by hand: a tag or a release on GitHub sends nothing (decided 2027-01-02).
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
