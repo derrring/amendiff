@@ -12,7 +12,6 @@ import tempfile
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
-from dataclasses import dataclass, field
 from functools import partial
 from itertools import product
 from pathlib import Path
@@ -37,18 +36,16 @@ from .files import (
     source,
 )
 from .marks import ADDED, DELETED, Colour, recoloured
-from .pages import Step
 from .proof import Proof
 from .reader import BODY, Failure, without_comments
 from .repair import Repair
-from .report import entries, finish, in_preamble, number
+from .report import Result, entries, finish, number
 from .tex import (
     BEFORE,
     CLEAN,
     LIMIT,
     MARKED,
     RERUN,
-    Error,
     Numbers,
     Tex,
     Undefined,
@@ -79,38 +76,6 @@ class How(TypedDict, total=False):
     colours: tuple[Colour, Colour] | None  # of what is new and of what was deleted; without them those of marks.MARKS
     engine: str | None  # a name of tex.ENGINES for both versions; without it each version tells (tex.engine_of)
     tell: Callable[[str], None]  # is called with what begins now, in a few words
-
-
-@dataclass
-class Result:
-    """The marks of one document and what became of them."""
-    tex: Tex  # its folder is the work folder
-    old_tex: Tex
-    old: str
-    new: str
-    marks: list[engine.Edit]
-    missing: list[engine.Missing]
-    extra: str
-    numbers: Numbers  # of the labels, which the marked file has to keep
-    old_again: bool  # the old version has to run once more to print its contents as they are
-    compare_sec: float
-    source_changes: bool = False  # as in How
-    with_list: bool = True  # as in How
-    rounds: int = 0
-    log: list[Step] = field(default_factory=list)
-    errors: list[Error] = field(default_factory=list)  # of the marked file as build() left it
-    deletions: bool = True  # as in How
-    faults: list[str] = field(default_factory=list)  # changes that no mark and no entry of the list tells, in words
-    flat: Flat | None = None  # the new source with the files that its places came from
-    colours: tuple[Colour, Colour] = (ADDED, DELETED)
-    references: Callable[[], str] | None = None  # what the marked file reads as its .bbl file, by the levels of the marks
-    pages: list[str] = field(default_factory=list)  # what is wrong on the pages of the marked PDF, in words
-    tell: Callable[[str], None] = lambda what: None  # as in How
-
-    @property
-    def unmarked(self) -> int:
-        """How many changes the PDF does not mark. In the preamble each line is one."""
-        return len(in_preamble(self.old, self.new, self.deletions)) + sum(x.kind != 'note' for x in self.missing) + sum(not e.told for e in self.marks)
 
 
 def left_beside(main: Path) -> dict[str, bytes]:
@@ -412,7 +377,7 @@ def build(r: Result) -> None:
                     whole.replace(r.tex.d / left.name)  # at once, since the log is read meanwhile
         return shots
 
-    found = entries(r.new, r.marks, r.missing, r.tex.d, r.flat, {})[0] if r.with_list else []
+    found = entries(r, {})[0] if r.with_list else []
     with ThreadPoolExecutor() as pool:
         old = pool.submit(old_version)
         if proof:
@@ -433,7 +398,7 @@ def build(r: Result) -> None:
         shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
     r.rounds, r.log = fix.rounds, fix.log
     r.tell('reading the pages, and compiling the list of changes')
-    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, proof, fix.pages.left if fix.pages else [], plainly)
+    r.errors, faults, r.pages = finish(r, fix.runs, proof, fix.pages.left if fix.pages else [], plainly)
     r.faults += faults
     if lacking := re.findall(r'(?m)^TCMISSING (\S+)$', wrote(r.tex.d / f'{MARKED}.log')):
         r.faults.append(f'biblatex has no command {", ".join(f"{chr(92)}{x}" for x in lacking)}, which the marks of the references need: they can be missing or wrong')

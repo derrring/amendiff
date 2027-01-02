@@ -52,7 +52,7 @@ BEFORE = r'It is bounded, as \textcite{beck} show, by the constant of \textcite{
 AFTER = r'It is bounded, as \textcite{beck} show. We follow \cite{hill} and \cite{young}, and also \cite{fresh}.'
 
 
-def compared(d: Path, name: str, old: str = PAGE, new: str = PAGE, deletions: bool = True) -> tuple[pipeline.Result, str, str, str]:
+def compared(d: Path, name: str, old: str = PAGE, new: str = PAGE, deletions: bool = True) -> tuple[report.Result, str, str, str]:
     """The result for a style, and what the pages print as deleted, as added, and in no colour of ours, without the blanks."""
     (d / 'old.tex').write_text(old % (name, OLD, BEFORE), encoding='utf-8')
     (d / 'new.tex').write_text(new % (name, NEW, AFTER), encoding='utf-8')

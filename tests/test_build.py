@@ -35,7 +35,7 @@ PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBASc
 OTHER = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
 
 
-def poisoned(d: Path, count: int, step: int) -> tuple[pipeline.Result, list[engine.Edit]]:
+def poisoned(d: Path, count: int, step: int) -> tuple[report.Result, list[engine.Edit]]:
     """A short document with this many marks compared in d/work. Every step-th one cannot compile at any level. It is run some
     forty times, so it loads no package: with a made-up paper this took a fifth of the time of all build tests."""
     for name, word in (('old.tex', ''), ('new.tex', ' green')):
@@ -48,7 +48,7 @@ def poisoned(d: Path, count: int, step: int) -> tuple[pipeline.Result, list[engi
     return r, victims
 
 
-def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> pipeline.Result:
+def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> report.Result:
     (d / 'old.tex').write_text(old, encoding='utf-8')
     (d / 'new.tex').write_text(new, encoding='utf-8')
     return pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', **how)

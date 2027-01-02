@@ -18,7 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amendiff import check, engine, pages, pdf, pipeline, proof, repair
+from amendiff import check, engine, pages, pdf, pipeline, proof, repair, report
 from amendiff.check import in_colour, running
 from amendiff.marks import ADDED, DELETED
 from amendiff.proof import (
@@ -231,7 +231,7 @@ TEXT = r'''\documentclass{article}
 
 @unittest.skipUnless(shutil.which('pdflatex'), 'needs pdflatex')
 class Repaired(unittest.TestCase):
-    def marked(self, t: str, old: str, new: str, deletions: bool = True, head: str = '') -> tuple[pipeline.Result, str]:
+    def marked(self, t: str, old: str, new: str, deletions: bool = True, head: str = '') -> tuple[report.Result, str]:
         """The result, and what the marked pages print without the text in the colour of deletions."""
         d = Path(t)
         (d / 'own.sty').write_text(OWN, encoding='utf-8')

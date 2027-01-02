@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from itertools import groupby
 from pathlib import Path
@@ -31,6 +32,7 @@ from .engine import (
 from .files import Flat
 from .formula import beginning
 from .marks import ADDED, DELETED, MARKS, Colour
+from .pages import Step
 from .proof import Proof, Spot
 from .reader import (
     CJK_LINE,
@@ -62,6 +64,38 @@ from .tex import (
     pages,
     wrote,
 )
+
+
+@dataclass
+class Result:
+    """The marks of one document and what became of them."""
+    tex: Tex  # its folder is the work folder
+    old_tex: Tex
+    old: str
+    new: str
+    marks: list[Edit]
+    missing: list[Missing]
+    extra: str
+    numbers: Numbers  # of the labels, which the marked file has to keep
+    old_again: bool  # the old version has to run once more to print its contents as they are
+    compare_sec: float
+    source_changes: bool = False  # as in pipeline.How
+    with_list: bool = True  # as in pipeline.How
+    rounds: int = 0
+    log: list[Step] = field(default_factory=list)
+    errors: list[Error] = field(default_factory=list)  # of the marked file as build() left it
+    deletions: bool = True  # as in pipeline.How
+    faults: list[str] = field(default_factory=list)  # changes that no mark and no entry of the list tells, in words
+    flat: Flat | None = None  # the new source with the files that its places came from
+    colours: tuple[Colour, Colour] = (ADDED, DELETED)
+    references: Callable[[], str] | None = None  # what the marked file reads as its .bbl file, by the levels of the marks
+    pages: list[str] = field(default_factory=list)  # what is wrong on the pages of the marked PDF, in words
+    tell: Callable[[str], None] = lambda what: None  # as in pipeline.How
+
+    @property
+    def unmarked(self) -> int:
+        """How many changes the PDF does not mark. In the preamble each line is one."""
+        return len(in_preamble(self.old, self.new, self.deletions)) + sum(x.kind != 'note' for x in self.missing) + sum(not e.told for e in self.marks)
 
 
 def own_lines(text: str, at: list[int]) -> str:
@@ -339,156 +373,186 @@ def without_number(log: Path) -> list[str]:
     return [f'references that are not defined, and printed as ? or by their key: {said(Counter((a or b).replace("TCold:", "") for a, b in found))}'] if found else []
 
 
-def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, flat: Flat | None, rows: Mapping[int, Mapping[int, int]]) -> tuple[list[Entry], list[Entry], list[tuple[str, str]]]:
-    """One entry for each changed paragraph, and one for each place with a change that is shown as source: one that the text
-    does not mark, or of which it marks only that the whole block changed. And the pictures that changed or went, each with
-    its title and its LaTeX, one line for the end of the marked file."""
-    new, begin = read(new_text)
-    starts = [new[b[0]].start for b in blocks(new)]
-    tables = {job: pages(d, job) for job in (NUMBERED, MARKED)}
-    order = {job: sorted(table) for job, table in tables.items()}
-    front = next((a.start for a in new if a.key == '\\maketitle'), begin)  # the title block ends here
-    numbered = own_lines(new_text, [e.at for e in marks])
-    parts = headings(new, new_text, wrote(d / f'{CLEAN}.aux'))
-    quotes = Quotes(d, new_text)
+class Locator:
+    """Where a position of the new source is: its page in both PDFs, its section, and its file and line."""
 
-    number_of = {id(e): n for n, e in enumerate(marks)}
-    single = [y for x in new for y in x.inner or (x,)]
-    places = [a.start for a in single]
+    def __init__(self, r: Result, new: list[Atom], begin: int) -> None:
+        self.text, self.flat = r.new, r.flat
+        self.tables = {job: pages(r.tex.d, job) for job in (NUMBERED, MARKED)}
+        self.order = {job: sorted(table) for job, table in self.tables.items()}
+        self.front = next((a.start for a in new if a.key == '\\maketitle'), begin)  # the title block ends here
+        self.numbered = own_lines(r.new, [e.at for e in r.marks])
+        self.parts = headings(new, r.new, wrote(r.tex.d / f'{CLEAN}.aux'))
+        self.put = sorted((p.at, a, b) for e in r.marks if e.shown for p, (a, b) in zip(e.pieces, e.lines))  # the lines of each piece of a mark
 
-    def between(last: int, at: int) -> tuple[str, str] | None:
-        """What parts two changes in the list: three dots for the text between them, without which "$n$ even" that became
-        "even $n$" is one word twice, nothing to see for a comma, and None where nothing is between them."""
-        kept = [a for a in single[bisect_left(places, last):bisect_left(places, at)] if a.kind in INLINE or a.kind == 'display']
-        words = any(a.kind in ('math', 'display') or re.search(r'\w', new_text[a.start:a.end]) for a in kept)
-        return DOTS if words else ('', '') if kept else None
-
-    def page(job: str, line: int, in_title: bool) -> str:
+    def page(self, job: str, line: int, in_title: bool) -> str:
         """The page of a line of a source. A line without a page of its own was taken as an argument before it was
         set, as a slide of beamer is, or a table inside \\resizebox{...}{!}{...}; it is set where the argument ends, at
         the next line that has a page. What the title block takes gets no page: the class prints it where it likes,
         an address often at the end."""
-        table, lines = tables[job], order[job]
+        table, lines = self.tables[job], self.order[job]
         if line in table:
             return str(table[line])
         if in_title or not lines:
             return ''
         return str(table[lines[min(bisect_left(lines, line), len(lines) - 1)]])
 
-    put = sorted((p.at, a, b) for e in marks if e.shown for p, (a, b) in zip(e.pieces, e.lines))  # the lines of each piece of a mark
+    def place(self, at: int, first: int = 0) -> Place:
+        """first: the line of the position in the marked file, when a mark knows it."""
+        text, in_title = self.text, at < self.front
+        if not first and self.put:
+            k = max(bisect_left(self.put, (at + 1,)) - 1, 0)
+            p, a, b = self.put[k]
+            first = b + text.count('\n', p, at) if p <= at else a - text.count('\n', at, p)
+        k = bisect_left([p for p, _ in self.parts], at) - 1
+        front_page = 'title' if in_title else ''
+        in_new = self.page(NUMBERED, self.numbered.count('\n', 0, at) + 1, in_title)
+        in_marked = self.page(MARKED, first, in_title) if first else in_new  # without any mark the pages are the same
+        return Place(in_new and f'p. {in_new}' or front_page, in_marked, front_page, self.parts[k][1] if k >= 0 else '', self.line(at))
 
-    def place(at: int, first: int = 0) -> Place:
-        """Where a position of the new source is. first: its line in the marked file, when a mark knows it."""
-        if not first and put:
-            k = max(bisect_left(put, (at + 1,)) - 1, 0)
-            p, a, b = put[k]
-            first = b + new_text.count('\n', p, at) if p <= at else a - new_text.count('\n', at, p)
-        k = bisect_left([p for p, _ in parts], at) - 1
-        front_page = 'title' if at < front else ''
-        in_new = page(NUMBERED, numbered.count('\n', 0, at) + 1, at < front)
-        in_marked = page(MARKED, first, at < front) if first else in_new  # without any mark the pages are the same
-        return Place(in_new and f'p. {in_new}' or front_page, in_marked, front_page, parts[k][1] if k >= 0 else '', line(at))
-
-    def line(at: int) -> str:
+    def line(self, at: int) -> str:
         """The file and the line, in a document that is in several files."""
-        return flat.place(at + len(new_text[at:]) - len(new_text[at:].lstrip())) if flat and flat.several else ''
+        return self.flat.place(at + len(self.text[at:]) - len(self.text[at:].lstrip())) if self.flat and self.flat.several else ''
 
-    # What was deleted before a paragraph is an entry of its own, and so is each file of a paragraph that is in several.
-    groups: dict[tuple[int, bool, str], list[Edit]] = {}
-    for e in sorted((e for e in marks if e.told or e.kind in PARTED), key=lambda e: e.at):
-        at = e.at
-        k = bisect_left(starts, at)
-        alone = e.kind == 'del' and k < len(starts) and starts[k] == at
-        groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0] + (e.entry or PARTED.get(e.kind, '') and str(at))), []).append(e)
-    out: list[Entry] = []
-    order_of: list[int] = []  # where each entry is
-    told: set[int] = set()  # the tables that have their entry
-    old = {e.table: 'changed in many places' + ('; its old form follows it' if e.shown else '') for e in marks if e.kind == 'del'}
-    old |= {at: f'changed in {n} cells' for at, n in Counter(e.table for e in marks if e.kind == 'cell').items()}
-    source = [(x.at, x.kind, x.text) for x in missing if x.kind != 'note'] + [(e.at, k, s) for e in marks if not e.told for k, s in (('del', e.gone), ('add', e.come)) if s]
-    for group in groups.values():
-        at = group[0].at
-        items: list[tuple[str, str]] = []
-        begins = at  # of the added words that the last item quotes
+
+class Teller:
+    """What the list says of the changes of a paragraph."""
+
+    def __init__(self, r: Result, new: list[Atom], starts: list[int], quotes: Quotes) -> None:
+        self.text, self.starts, self.quotes = r.new, starts, quotes  # starts: of the paragraphs
+        self.single = [y for x in new for y in x.inner or (x,)]
+        self.places = [a.start for a in self.single]
+        self.told: set[int] = set()  # the tables that have their entry
+        self.tables = {e.table: 'changed in many places' + ('; its old form follows it' if e.shown else '') for e in r.marks if e.kind == 'del'}
+        self.tables |= {at: f'changed in {n} cells' for at, n in Counter(e.table for e in r.marks if e.kind == 'cell').items()}
+        self.wordless: list[tuple[int, str, str]] = []  # place, kind and source of the changes without a word to quote
+
+    def between(self, last: int, at: int) -> Item | None:
+        """What parts two changes in the list: three dots for the text between them, without which "$n$ even" that became
+        "even $n$" is one word twice, nothing to see for a comma, and None where nothing is between them."""
+        kept = [a for a in self.single[bisect_left(self.places, last):bisect_left(self.places, at)] if a.kind in INLINE or a.kind == 'display']
+        words = any(a.kind in ('math', 'display') or re.search(r'\w', self.text[a.start:a.end]) for a in kept)
+        return DOTS if words else ('', '') if kept else None
+
+    def table(self, e: Edit) -> list[Item]:
+        """A table has one entry, however many of its cells changed."""
+        if e.table in self.told:
+            return []
+        self.told.add(e.table)
+        return [('note', f'{self.quotes.block(e.table)} {self.tables.get(e.table, "is new")}')]
+
+    def formula(self, e: Edit) -> list[Item]:
+        """The numbers of the rows that changed, and each change."""
+        a = self.single[bisect_right(self.places, e.at) - 1]
+        formula = self.text[a.start:a.end]
+        changed_rows = ''.join(formula[i:j] for i, j in rows_of(formula) if any(p.levels[0] and i <= p.at - a.start <= j for p in e.pieces))
+        out = [('formula', self.quotes.called('add', without_comments(changed_rows), every=True))]
+        for k, step in enumerate(dict.fromkeys(e.steps)):
+            out += [DOTS] * (k > 0) + [(kind, f'\ue002${" ".join(without_comments(s).split())}$\ue003' if len(s) <= 40 else '[a part]') for kind, s in zip(('del', 'add'), step) if s]
+        return out
+
+    def items(self, group: list[Edit]) -> list[Item]:
+        """The changes of a group of edits, in their order. Those without a word go to `wordless`."""
+        text, quotes = self.text, self.quotes
+        items: list[Item] = []
+        begins = group[0].at  # of the added words that the last item quotes
         last = -1  # where the last change ends that the items tell in words
         for before, e in zip([group[0], *group], group):
             n = len(items)
-            if e.table >= 0:
+            if e.table >= 0 or e.kind == 'picture':
+                items += self.table(e) if e.table >= 0 else [('picture' if e.old_shot else 'note', pictured(quotes, e))]
                 last = -1
-                if e.table not in told:
-                    told.add(e.table)
-                    items.append(('note', f'{quotes.block(e.table)} {old.get(e.table, "is new")}'))
                 continue
             if e.kind == 'entry':
                 items += referred(quotes, e)
                 continue
             if e.kind in PARTED:
-                items.append(('note', f'{PARTED[e.kind]}: ' + quotes.text('add', new_text[e.at:next(iter(starts[bisect_right(starts, e.at):]), None)], 5)))
+                items.append(('note', f'{PARTED[e.kind]}: ' + quotes.text('add', text[e.at:next(iter(self.starts[bisect_right(self.starts, e.at):]), None)], 5)))
                 continue
-            if e.kind == 'picture':
-                items.append(('picture' if e.old_shot else 'note', pictured(quotes, e)))
-                last = -1
-                continue
-            if items and ('cell' in (before.kind, e.kind) or None not in (before.said, e.said) and LINE.search(new_text[before.at:e.at]) or (before.kind, e.kind) == ('del', 'add') and '\\\\' in new_text[before.at:e.at]):
+            if items and ('cell' in (before.kind, e.kind) or None not in (before.said, e.said) and LINE.search(text[before.at:e.at]) or (before.kind, e.kind) == ('del', 'add') and '\\\\' in text[before.at:e.at]):
                 items.append(('', ''))  # two cells or lines, or a row that went and another one that came
             if e.kind == 'change':
-                a = single[bisect_right(places, e.at) - 1]
-                formula = new_text[a.start:a.end]
-                changed_rows = ''.join(formula[i:j] for i, j in rows_of(formula) if any(p.levels[0] and i <= p.at - a.start <= j for p in e.pieces))
-                items.append(('formula', quotes.called('add', without_comments(changed_rows), every=True)))
-                for k, step in enumerate(dict.fromkeys(e.steps)):
-                    items += [DOTS] * (k > 0) + [(kind, f'\ue002${" ".join(without_comments(s).split())}$\ue003' if len(s) <= 40 else '[a part]') for kind, s in zip(('del', 'add'), step) if s]
+                items += self.formula(e)
             elif e.kind == 'cell' and (both := [(kind, q) for kind, s in (('del', e.gone), ('add', e.come)) if (q := quotes.text(kind, s))]):
                 items += both
-            elif before is not e and before.kind == e.kind == 'add' and before.said is e.said is None and items and items[-1][0] == 'add' and not PRINTS.search(without_comments(new_text[before.pieces[-1].at:e.at])):
-                items[-1] = 'add', quotes.text('add', new_text[begins:e.pieces[-1].at])  # only commands stand between the two
+            elif before is not e and before.kind == e.kind == 'add' and before.said is e.said is None and items and items[-1][0] == 'add' and not PRINTS.search(without_comments(text[before.pieces[-1].at:e.at])):
+                items[-1] = 'add', quotes.text('add', text[begins:e.pieces[-1].at])  # only commands stand between the two
             elif e.said == '':  # the end of a block, which its beginning tells
                 continue
             elif e.kind != 'cell' and (q := quotes.text(e.kind, e.said or e.gone or e.come)):  # a cell without a word holds a picture or commands
-                if e.kind == 'add' and re.search(r'\\begin\{[^{}]*\}\s*\[$', new_text[max(e.at - 60, 0):e.at]) and new_text[e.pieces[-1].at] == ']':
+                if e.kind == 'add' and re.search(r'\\begin\{[^{}]*\}\s*\[$', text[max(e.at - 60, 0):e.at]) and text[e.pieces[-1].at] == ']':
                     q = f'({q})'  # the title of a theorem, as deleted ones have it
                 items.append((e.kind, q))
                 begins = e.at
             else:
-                source += [(e.at, kind, s) for kind, s in (('del', e.gone), ('add', e.come)) if s]
-            if len(items) > n and 'cell' not in (before.kind, e.kind) and 0 <= last < e.at and (parted := between(last, e.at)):
+                self.wordless += [(e.at, kind, s) for kind, s in (('del', e.gone), ('add', e.come)) if s]
+            if len(items) > n and 'cell' not in (before.kind, e.kind) and 0 <= last < e.at and (parted := self.between(last, e.at)):
                 items.insert(n, ('', '') if n and items[n - 1][1].endswith('...') else parted)
             last = max(last, e.pieces[-1].at)
-        if items:
-            where = place(at, first[0][0] if (first := group[0].lines) else 0)
-            if where.marked and (seen := next((rows[n] for e in group if (n := number_of[id(e)]) in rows), None)):
-                here = min(seen, key=lambda n: abs(n - int(where.marked)))  # a title is in the contents and in the head of a page too
-                where = where._replace(marked=str(here), row=seen[here])
-            if group[0].entry:  # biblatex prints all entries from one line of the source, which has only one page
-                where = where._replace(page='')
-            out.append(Entry(where, items))
-            order_of.append(at)
-    for x in missing:
-        if x.kind == 'note':
-            order_of.append(x.at if x.at >= 0 else len(new_text))
-            out.append(Entry(place(x.at) if x.at >= 0 else NOWHERE, [('note', x.text)]))
-    out = [x for _, x in sorted(zip(order_of, out), key=lambda y: y[0])]
-    changed: list[Entry] = []
+        return items
+
+
+def grouped(marks: list[Edit], starts: list[int], where: Locator) -> list[list[Edit]]:
+    """The edits that share an entry: those of a paragraph. What was deleted before a paragraph has one of its own, and so has each
+    file of a paragraph that is in several."""
+    groups: dict[tuple[int, bool, str], list[Edit]] = {}
+    for e in sorted((e for e in marks if e.told or e.kind in PARTED), key=lambda e: e.at):
+        at = e.at
+        k = bisect_left(starts, at)
+        alone = e.kind == 'del' and k < len(starts) and starts[k] == at
+        groups.setdefault((k if alone else bisect_right(starts, at), not alone, where.line(at).rpartition(':')[0] + (e.entry or PARTED.get(e.kind, '') and str(at))), []).append(e)
+    return [*groups.values()]
+
+
+def as_source(source: list[tuple[int, str, str]], where: Locator) -> list[Entry]:
+    """The entries of what is shown as source: place, kind and text of each change. A block stands by itself, under the name of its
+    environment; the rest of a place goes together."""
+    out: list[Entry] = []
     for at, found in groupby(sorted(source, key=lambda x: (x[0], x[1] == 'add')), key=lambda x: x[0]):
-        # Each block stands by itself, under the name of its environment; the rest of a place goes together.
-        parts_of: dict[str, list[tuple[str, str]]] = {'': []}
+        parts: dict[str, list[Item]] = {'': []}
         for _, kind, s in found:
             m = re.match(r'\s*\\begin\{([^{}]*)\}', s) if '\n' in s.strip() else None
-            parts_of.setdefault(m[1] if m else '', []).append((kind, s))
-        for name, texts in parts_of.items():
+            parts.setdefault(m[1] if m else '', []).append((kind, s))
+        for name, texts in parts.items():
             lines = in_lines(texts[0][1], texts[1][1]) if name and [kind for kind, _ in texts] == ['del', 'add'] else []
             items = lines or [(kind, s if len(s) <= 90 else s[:90] + ' ...') for kind, s in ((kind, ' '.join(s.split())) for kind, s in texts)]
-            if changed and not name and (changed[-1].place, changed[-1].name) == (place(at), ''):
-                changed[-1].items.extend(items)
+            if out and not name and (out[-1].place, out[-1].name) == (where.place(at), ''):
+                out[-1].items.extend(items)
             elif items:
-                changed.append(Entry(place(at), items, name))
+                out.append(Entry(where.place(at), items, name))
+    return out
+
+
+def entries(r: Result, rows: Mapping[int, Mapping[int, int]]) -> tuple[list[Entry], list[Entry], list[tuple[str, str]]]:
+    """One entry for each changed paragraph, and one for each place with a change that is shown as source: one that the text
+    does not mark, or of which it marks only that the whole block changed. And the pictures that changed or went, each with
+    its title and its LaTeX, one line for the end of the marked file. rows: the line in the margin of each page where a mark is."""
+    new, begin = read(r.new)
+    starts = [new[b[0]].start for b in blocks(new)]
+    where, quotes = Locator(r, new, begin), Quotes(r.tex.d, r.new)
+    teller = Teller(r, new, starts, quotes)
+    number_of = {id(e): n for n, e in enumerate(r.marks)}
+    out: list[tuple[int, Entry]] = []  # with the place in the source
+    for group in grouped(r.marks, starts, where):
+        if not (items := teller.items(group)):
+            continue
+        at, lines = group[0].at, group[0].lines
+        place = where.place(at, lines[0][0] if lines else 0)
+        if place.marked and (seen := next((rows[n] for e in group if (n := number_of[id(e)]) in rows), None)):
+            here = min(seen, key=lambda n: abs(n - int(place.marked)))  # a title is in the contents and in the head of a page too
+            place = place._replace(marked=str(here), row=seen[here])
+        if group[0].entry:  # biblatex prints all entries from one line of the source, which has only one page
+            place = place._replace(page='')
+        out.append((at, Entry(place, items)))
+    out += [(x.at, Entry(where.place(x.at), [('note', x.text)])) if x.at >= 0 else (len(r.new), Entry(NOWHERE, [('note', x.text)])) for x in r.missing if x.kind == 'note']
+    source = [(x.at, x.kind, x.text) for x in r.missing if x.kind != 'note'] + [(e.at, k, s) for e in r.marks if not e.told for k, s in (('del', e.gone), ('add', e.come)) if s]
     pictures = []
-    for e in sorted((e for e in marks if e.old_shot and e.told), key=lambda e: e.at):
+    for e in sorted((e for e in r.marks if e.old_shot and e.told), key=lambda e: e.at):
         name = quotes.block(e.at, True) if e.come else 'a picture that was deleted'
         sizes = ''.join(f'{{{s.page}}}{{{s.width}}}{{{s.height}}}' if s else '{0}{0}{0}' for s in (e.old_shot, e.new_shot))
-        title = f'{place(e.at, e.lines[0][0] if e.lines else 0).linked}: {name}'
+        title = f'{where.place(e.at, e.lines[0][0] if e.lines else 0).linked}: {name}'
         pictures.append((title, f'\\TCbeside{{{e.number}}}{{{title}}}{sizes}'))
-    return out, changed, pictures
+    return [x for _, x in sorted(out, key=lambda y: y[0])], as_source(source + teller.wordless, where), pictures
 
 
 def referred(quotes: Quotes, e: Edit) -> list[Item]:
@@ -626,20 +690,20 @@ def number(tex: Tex, new: str, marks: list[Edit], extra: str = '', found: Sequen
     return {}
 
 
-def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missing], numbers: Numbers, with_source: bool, with_list: bool, deletions: bool, flat: Flat | None = None, runs: int = 0, colours: tuple[Colour, Colour] = (ADDED, DELETED), proof: Proof | None = None, spots: Sequence[Spot] = (), plainly: Mapping[Item, int] = MappingProxyType({})) -> tuple[list[Error], list[str], list[str]]:
+def finish(r: Result, runs: int, proof: Proof | None, spots: Sequence[Spot], plainly: Mapping[Item, int]) -> tuple[list[Error], list[str], list[str]]:
     """The last runs: the marked file, unless the repair left it ready, after so many runs of it, and with the list at its end if it is wanted.
     The errors that are left, what no mark and no entry says, and what is wrong on the pages."""
-    d = tex.d
+    tex, d, marks = r.tex, r.tex.d, r.marks
     marked = (d / f'{MARKED}.tex').read_text(errors='surrogateescape', encoding='utf-8')
-    changed_before = in_preamble(old, new, deletions)
+    changed_before = in_preamble(r.old, r.new, r.deletions)
 
     def told(places_of: Mapping[int, Mapping[int, int]]) -> tuple[list[Entry], list[Entry], list[tuple[str, str]]]:
-        listed, source, pictures = entries(new, marks, missing, d, flat, places_of)
+        listed, source, pictures = entries(r, places_of)
         return listed, [Entry(NOWHERE._replace(page='preamble', title='preamble'), changed_before), *source] if changed_before else source, pictures
 
     if found := [] if runs else tex.run(MARKED, synctex=True):
         listed, source, pictures = told({})  # there is a list also when there is no PDF
-        write_list(listed, source, d / 'changes.md', with_source, Counter(), pictures, plainly)
+        write_list(listed, source, d / 'changes.md', r.source_changes, Counter(), pictures, plainly)
         return found, [], []
     measured, marked = marked, marked.replace('\\TClist\n', '')  # it is for the run that was measured only
     before = labels(d / f'{MARKED}.aux')
@@ -649,9 +713,9 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         length = int(m[1]) - 1
     try:
         clean, now_marked = (proof.new, proof.pages) if proof and proof.pages else (read_pages(d / f'{CLEAN}.pdf'), read_pages(d / f'{MARKED}.pdf'))
-        texts = [x.text for x in missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
+        texts = [x.text for x in r.missing if x.kind != 'note'] + [s for e in marks for s in (e.gone, e.come)]
         texts += ['algorithm'] if any(e.said is not None for e in marks) else []  # its caption begins with this word
-        faults, pages_wrong = unsaid(d, clean, now_marked, old, new, texts, deletions, colours, any(e.entry for e in marks)), look(clean, now_marked, list(spots))
+        faults, pages_wrong = unsaid(d, clean, now_marked, r.old, r.new, texts, r.deletions, r.colours, any(e.entry for e in marks)), look(clean, now_marked, list(spots))
     except pdf.Unreadable as e:
         now_marked, faults, pages_wrong = [], [], [f'the pages are not checked: {e}']
     # A document that prints four pages on one sheet, or throws one away, has other pages than it counts.
@@ -662,19 +726,19 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
     if listed:  # the numbers need no other run, and the marked file has them for whoever compiles it again
         marked = marked.replace(MARKS, MARKS + drawn(numbered), 1)
     faults += without_number(d / f'{MARKED}.log')
-    end = list_end(marked, len(marked.rsplit('\\end{document}', new[end_document(new):].count('\\end{document}'))[0]))  # the marked file has as many behind it
+    end = list_end(marked, len(marked.rsplit('\\end{document}', r.new[end_document(r.new):].count('\\end{document}'))[0]))  # the marked file has as many behind it
     # What does not compile in the list costs the entry it stands in, and all of them only when that does not help.
     level, first = Counter[int](), marked[:end].count('\n') + 1
     for trial in range(TRIALS):
-        tail = write_list(listed, source, d / 'changes.md', with_source, level, pictures, plainly)
-        tail = tail if with_list else ''
+        tail = write_list(listed, source, d / 'changes.md', r.source_changes, level, pictures, plainly)
+        tail = tail if r.with_list else ''
         (d / f'{MARKED}.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape', encoding='utf-8')
         found, now = tex.run(MARKED), labels(d / f'{MARKED}.aux')
-        if not found and not numbers.wrong(now, before):
+        if not found and not r.numbers.wrong(now, before):
             if runs == 1 and listed and not stayed(log, wrote(d / f'{MARKED}.log'), length):
                 # The first run read the pages of the clean version, and a longer number moved a line: it is measured again.
                 (d / f'{MARKED}.tex').write_text(measured, errors='surrogateescape', encoding='utf-8')
-                return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, None, spots, plainly)  # without proof, whose pages are those before it
+                return finish(r, 0, None, spots, plainly)  # without proof, whose pages are those before it
             if pictures and '\\TCnopicture{' in marked:  # it says on which page the picture is, which the .aux file tells since this run
                 found = tex.run(MARKED)
             if out := len(pictures) - tail.count('\\TCbeside'):
