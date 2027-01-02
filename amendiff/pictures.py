@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from typing import NamedTuple
 
 from .reader import begin_document
-from .tex import Tex
+from .tex import Tex, wrote
 
 # A page is thrown away by a hook of LaTeX, and \RawShipout has no hooks. The page is 2pt larger on each side, since a line of a
 # drawing can reach out of its box. What sets a picture twice, as a table that tries its widths, makes two pages of it, and the
@@ -101,5 +101,5 @@ def take(tex: Tex, text: str, version: str, like: str, wanted: Mapping[int, tupl
     tex.start(job, like)
     (tex.d / f'{job}.tex').write_text(text, errors='surrogateescape', encoding='utf-8')
     tex.run(job)
-    found = FOUND.findall((tex.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')) if (tex.d / f'{job}.pdf').exists() else []
+    found = FOUND.findall(wrote(tex.d / f'{job}.log')) if (tex.d / f'{job}.pdf').exists() else []
     return {int(n): Shot(page, width, height) for page, (n, width, height) in enumerate(found, 1)}

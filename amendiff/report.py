@@ -60,6 +60,7 @@ from .tex import (
     count,
     labels,
     pages,
+    wrote,
 )
 
 
@@ -119,9 +120,9 @@ class Quotes:
         self.known: dict[str, dict[str, str]] = {}
         self.names: dict[str, Names] = {}
         for kind, job in (('del', BEFORE), ('add', CLEAN)):
-            aux = (d / f'{job}.aux').read_text(errors='replace', encoding='utf-8') if (d / f'{job}.aux').exists() else ''
+            aux = wrote(d / f'{job}.aux')
             self.names[kind] = Names(aux, '', (d / f'{BEFORE}.tex').read_text(errors='replace', encoding='utf-8') if kind == 'del' else new_text)
-            bbl = (d / f'{job}.bbl').read_text(errors='replace', encoding='utf-8') if (d / f'{job}.bbl').exists() else ''
+            bbl = wrote(d / f'{job}.bbl')
             self.known[kind] = self.names[kind].known | {f'b:{k}': f'{{{v}}}' for k, v in (cited(d, job, new_text) or biblatex.labels(bbl)).items()}
         self.titles = dict(re.findall(r'\\newtheorem\*?\s*\{(\w+)\}\s*(?:\[\w*\]\s*)?\{([^{}\\]*)\}', new_text))
 
@@ -334,7 +335,7 @@ def in_preamble(old: str, new: str, deletions: bool) -> list[tuple[str, str]]:
 def without_number(log: Path) -> list[str]:
     """What the last run printed as a question mark or by its key: no label or entry has that name, or, for cleveref, the
     kind of what it names has none."""
-    found = re.findall(r"Warning: (?:(?:Reference|Citation) [`'](.*?)' on page .*? undefined|\S+ reference format for label type `(.*?)' undefined)", log.read_text(errors='replace', encoding='utf-8'))
+    found = re.findall(r"Warning: (?:(?:Reference|Citation) [`'](.*?)' on page .*? undefined|\S+ reference format for label type `(.*?)' undefined)", wrote(log))
     return [f'references that are not defined, and printed as ? or by their key: {said(Counter((a or b).replace("TCold:", "") for a, b in found))}'] if found else []
 
 
@@ -348,7 +349,7 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
     order = {job: sorted(table) for job, table in tables.items()}
     front = next((a.start for a in new if a.key == '\\maketitle'), begin)  # the title block ends here
     numbered = own_lines(new_text, [e.at for e in marks])
-    parts = headings(new, new_text, (d / f'{CLEAN}.aux').read_text(errors='replace', encoding='utf-8'))
+    parts = headings(new, new_text, wrote(d / f'{CLEAN}.aux'))
     quotes = Quotes(d, new_text)
 
     number_of = {id(e): n for n, e in enumerate(marks)}
@@ -571,7 +572,7 @@ def look(clean: list[pdf.Page], marked: list[pdf.Page], spots: list[Spot]) -> li
 def unsaid(d: Path, clean: list[pdf.Page], marked: list[pdf.Page], old: str, new: str, listed: list[str], deletions: bool, colours: tuple[Colour, Colour], in_list: bool = False) -> list[str]:
     """What the two versions print differently although no mark and no entry of the list says so. in_list: the
     references of biblatex are marked."""
-    bbl = [f.read_text(errors='replace', encoding='utf-8') if (f := d / f'{x}.bbl').exists() else '' for x in (BEFORE, CLEAN)]
+    bbl = [wrote(d / f'{x}.bbl') for x in (BEFORE, CLEAN)]
     written = ['\\begin{thebibliography}' in without_comments(s) for s in (old, new)]  # in the document, where it is marked
     first, second = (references(s if here else b) for s, b, here in zip((old, new), bbl, written))
     out = []
@@ -616,7 +617,7 @@ def number(tex: Tex, new: str, marks: list[Edit], extra: str = '', found: Sequen
         tex.start(NUMBERED)
         (tex.d / f'{NUMBERED}.tex').write_text(f'{text[:begin]}\\input{{"{tex.d.as_posix()}/{NUMBERED}-marks"}}{text[begin:end]}\n{TRY}\n{tail}\\typeout{{TCTRIED}}\n{text[end:]}', errors='surrogateescape', encoding='utf-8')
         wrong = {e[1] - first for e in tex.run(NUMBERED, synctex=True) if e[0].endswith(f'{NUMBERED}.tex')}
-        if '\nTCTRIED\n' in (tex.d / f'{NUMBERED}.log').read_text(errors='replace', encoding='utf-8') and (tex.d / f'{NUMBERED}.synctex.gz').exists():
+        if '\nTCTRIED\n' in wrote(tex.d / f'{NUMBERED}.log') and (tex.d / f'{NUMBERED}.synctex.gz').exists():
             fails = {(item, level) for k, (item, level, _) in enumerate(tries) if k in wrong}
             return {item: 2 if (item, 1) in fails else 1 for item, level in fails if level == 0}
     tex.start(NUMBERED)
@@ -642,7 +643,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         return found, [], []
     measured, marked = marked, marked.replace('\\TClist\n', '')  # it is for the run that was measured only
     before = labels(d / f'{MARKED}.aux')
-    log = (d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8')
+    log = wrote(d / f'{MARKED}.log')
     length = shipped = count(d / f'{MARKED}.log')
     if m := re.search(r'(?m)^TCLIST (\d+)', log):  # what a class prints behind the last page, as the notes of REVTeX, will come behind the list
         length = int(m[1]) - 1
@@ -670,7 +671,7 @@ def finish(tex: Tex, old: str, new: str, marks: list[Edit], missing: list[Missin
         (d / f'{MARKED}.tex').write_text(marked[:end] + tail + marked[end:], errors='surrogateescape', encoding='utf-8')
         found, now = tex.run(MARKED), labels(d / f'{MARKED}.aux')
         if not found and not numbers.wrong(now, before):
-            if runs == 1 and listed and not stayed(log, (d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'), length):
+            if runs == 1 and listed and not stayed(log, wrote(d / f'{MARKED}.log'), length):
                 # The first run read the pages of the clean version, and a longer number moved a line: it is measured again.
                 (d / f'{MARKED}.tex').write_text(measured, errors='surrogateescape', encoding='utf-8')
                 return finish(tex, old, new, marks, missing, numbers, with_source, with_list, deletions, flat, 0, colours, None, spots, plainly)  # without proof, whose pages are those before it

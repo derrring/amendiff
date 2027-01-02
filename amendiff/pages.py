@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .engine import Edit
 from .proof import Proof, Spot, mark_at
-from .tex import MARKED
+from .tex import MARKED, wrote
 
 READINGS = 12  # after so many, a difference that is still there is left
 SOUGHT = 24  # so many trials of the marks around differences; then no other is looked for, and the marks that were being tried come back
@@ -83,7 +83,7 @@ class Pages:
             return set(re.findall(r'[^\W\d_]+|\d+', text.lower()))
 
         told = {n: (listed(e.gone), listed(e.come)) for n, e in enumerate(self.marks) if e.entry}
-        self.left, starts = self.proof.read(self.d / f'{MARKED}.pdf', told, (self.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'))
+        self.left, starts = self.proof.read(self.d / f'{MARKED}.pdf', told, wrote(self.d / f'{MARKED}.log'))
         return self.left, starts
 
     def lower(self, compiles: Callable[[], bool]) -> bool:

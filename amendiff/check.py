@@ -31,6 +31,7 @@ from .reader import (
     without_comments,
 )
 from .ruler import POINT, TO_POINT
+from .tex import wrote
 
 # What may differ between a formula and its marked form without a mark: the order of scripts, spacing, braces, row ends.
 SAME_SYMBOLS = re.compile(r'\\(?:nonumber|notag|limits|nolimits|displaystyle|textstyle|quad|qquad|qedhere)(?![A-Za-z])|\\label\s*\{[^}]*\}|' + COMMENT + r'\n?|\\\\\*?(?:\[[^\]]*\])?|\\(?:begin|end)\{[^}]*\}(?:\{\d+\})?|\\[hv]space\*?\{[^}]*\}|\\[,;:!> \[\]()]|[&{}\s$~]|TCold:')
@@ -124,8 +125,7 @@ LOOSE = 3  # in points, since the last line of a page stands right at the limit
 
 def read_pages(file: Path) -> list[pdf.Page]:
     """The pages of a document. Between which heights the text stands on each, TeX writes into the log."""
-    log = file.with_suffix('.log')
-    limits = [tuple(int(x) / POINT / TO_POINT for x in m) for m in LIMITS.findall(log.read_text(errors='replace', encoding='utf-8'))] if log.exists() else []
+    limits = [tuple(int(x) / POINT / TO_POINT for x in m) for m in LIMITS.findall(wrote(file.with_suffix('.log')))]
     found = pdf.read(file)
     return [page._replace(text=(page.box[3] - end - LOOSE, page.box[3] - begin + LOOSE)) for page, (begin, end) in zip(found, limits)] + found[len(limits):]
 
@@ -216,7 +216,7 @@ def references(text: str) -> dict[str, str]:
 
 def cited(d: Path, job: str, text: str) -> dict[str, str]:
     """What biblatex printed for the citations of a run in this folder; {} when it did not, or numbers each list by itself."""
-    bbl, log = ((d / f'{job}{x}').read_text(errors='replace', encoding='utf-8') if (d / f'{job}{x}').exists() else '' for x in ('.bbl', '.log'))
+    bbl, log = (wrote(d / f'{job}{x}') for x in ('.bbl', '.log'))
     return {} if 'defernumbers' in text else biber_labels(bbl, log)
 
 

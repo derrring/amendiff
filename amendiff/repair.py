@@ -30,7 +30,17 @@ from .engine import FULL, WHOLE, Edit, Piece, definitions, render, without_macro
 from .pages import Pages, Step, halve
 from .proof import Proof
 from .reader import begin_document, end_document
-from .tex import CLEAN, MARKED, Error, Numbers, Tex, labels, overfull, steady
+from .tex import (
+    CLEAN,
+    MARKED,
+    Error,
+    Numbers,
+    Tex,
+    labels,
+    overfull,
+    steady,
+    wrote,
+)
 
 ROUNDS = 60
 BOX = '\\TCaddbox{'
@@ -148,7 +158,7 @@ class Repair:
         def plain(source: str) -> str:
             return re.sub(r'[\s#]', '', source)
 
-        empty = {plain(x) for x in re.findall(r'(?m)^TCEMPTY (.*)$', (self.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'))}
+        empty = {plain(x) for x in re.findall(r'(?m)^TCEMPTY (.*)$', wrote(self.d / f'{MARKED}.log'))}
         found = 0
         for e in self.marks if empty else ():
             for k in range(len(e.pieces) - 1):
@@ -224,7 +234,7 @@ class Repair:
 
     def printing(self) -> str:
         """The entry of biblatex that the last run was printing when it stopped."""
-        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', (self.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8'))
+        seen: list[str] = re.findall(r'(?m)^TCENTRY ?(.*)$', wrote(self.d / f'{MARKED}.log'))
         return seen[-1] if seen else ''
 
     def at_errors(self) -> list[Edit]:

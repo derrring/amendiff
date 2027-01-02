@@ -109,7 +109,7 @@ class Tex:
         except FileNotFoundError:
             raise Failure(f'{self.engine} was not found; amendiff needs a TeX installation') from None
         self.took = time.monotonic() - started
-        log = (self.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')
+        log = (self.d / f'{job}.log').read_text(errors='replace', encoding='utf-8')  # not by wrote(): a run without one is an error
         if (m := re.search(r"I can't write on file `\"?(.+)/[^/]*'", log)) and '..' not in m[1] and not (self.d / m[1]).exists():
             (self.d / m[1]).mkdir(parents=True)  # TeX makes no folder, and \\include writes beside the name of its file
             self.give(job, left)  # this run emptied the contents before it stopped
@@ -132,8 +132,7 @@ class Tex:
     def inputs(self, job: str) -> set[Path]:
         """The files of the document that a run read, without those that it writes itself, as the .aux file of a chapter, which the
         author's last run left. What TeX found in the installation has a full path in its record."""
-        record = self.d / f'{job}.fls'
-        lines = record.read_text(errors='surrogateescape', encoding='utf-8') if record.exists() else ''
+        lines = wrote(self.d / f'{job}.fls', exact=True)
         written = {self.home / Path(x).relative_to(self.d) for x in re.findall(r'(?m)^OUTPUT (.+)$', lines) if Path(x).is_relative_to(self.d)}
         return {f for x in set(re.findall(r'(?m)^INPUT (.+)$', lines)) if not (f := (self.home / x).resolve()).is_relative_to(self.d) and f not in written and f.is_file()  # and no program
                 and (not Path(x).is_absolute() or any(f.is_relative_to(y) for y in (self.home, *self.also)))}
@@ -141,19 +140,18 @@ class Tex:
     def shares(self, job: str) -> bool:
         """Whether a run wrote a file that has not the name of its job, as \\include and the package comment do. Another run of
         the document in this folder writes it too, so the two cannot go at the same time."""
-        record = self.d / f'{job}.fls'
-        written = re.findall(r'(?m)^OUTPUT (.+)$', record.read_text(errors='surrogateescape', encoding='utf-8')) if record.exists() else []
+        written = re.findall(r'(?m)^OUTPUT (.+)$', wrote(self.d / f'{job}.fls', exact=True))
         return any(Path(x).is_relative_to(self.d) and not Path(x).name.startswith(job) for x in written)
 
     def bibliography(self, job: str) -> bool:
         """Runs biber or BibTeX when the first run of a job asked for one and the job has no .bbl file. Whether there is
         a new .bbl file, which the next run reads."""
-        aux, bbl = self.d / f'{job}.aux', self.d / f'{job}.bbl'
+        bbl = self.d / f'{job}.bbl'
         if bbl.exists():
             return False
         if (self.d / f'{job}.bcf').exists():
             command = ['biber', '--quiet', f'--output-directory={self.d}', str(self.d / job)]
-        elif aux.exists() and '\\bibdata{' in aux.read_text(errors='replace', encoding='utf-8'):
+        elif '\\bibdata{' in wrote(self.d / f'{job}.aux'):
             command = ['bibtex', '-terse', str(self.d / job)]
         else:
             return False
@@ -202,15 +200,21 @@ def beside(main: Path) -> dict[str, bytes]:
     return {e: f.read_bytes() for e, f in found if e not in NOT_CARRIED and f.is_file() and f.stat().st_size < 1 << 22}
 
 
+def wrote(file: Path, exact: bool = False) -> str:
+    """What a run wrote into a file, and '' when it wrote none. A byte that is no UTF-8 is replaced, or kept with `exact`, as in the name
+    of a file and in what goes into a source again."""
+    return file.read_text(errors='surrogateescape' if exact else 'replace', encoding='utf-8') if file.exists() else ''
+
+
 def count(log: Path) -> int:
     """How many pages a run wrote."""
-    m = re.search(r'Output written on .*? \((\d+) page', log.read_text(errors='replace', encoding='utf-8'), re.DOTALL)
+    m = re.search(r'Output written on .*? \((\d+) page', wrote(log), re.DOTALL)
     return int(m[1]) if m else 0
 
 
 def labels(aux: Path) -> dict[str, str]:
     """The number of each label, without the entries that change with the line or repeat another one."""
-    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', aux.read_text(errors='replace', encoding='utf-8')) if aux.exists() else []
+    found = re.findall(r'\\newlabel\{([^}]+)\}\{\{((?:[^{}]|\{[^{}]*\})*)\}', wrote(aux))
     return {k: v for k, v in found if 'caption@xref' not in v and not k.endswith('@cref')}
 
 
@@ -263,7 +267,7 @@ def undefined(tex: Tex, asked: str) -> frozenset[str]:
         return frozenset()
     (tex.d / 'TCprobe.tex').write_text(asked, errors='surrogateescape', encoding='utf-8')
     tex.run('TCprobe', draft=True)
-    first, _, second = (tex.d / 'TCprobe.log').read_text(errors='replace', encoding='utf-8').partition('TCINSIDE')
+    first, _, second = wrote(tex.d / 'TCprobe.log').partition('TCINSIDE')
     found, there = (set(re.findall(r'(?m)^TCUNDEFINED (\S+)$', part)) for part in (first, second))
     found &= there if CONTROL in there else found
     return frozenset(found - {CONTROL}) if CONTROL in found else frozenset()
@@ -288,7 +292,7 @@ class Undefined:
 
 def overfull(log: Path) -> list[tuple[int, int, float]]:
     """The boxes that are too wide: first line, last line, and by how many points."""
-    found = re.findall(r'Overfull \\hbox \(([\d.]+)pt too wide\) (?:detected at line (\d+)|in \w+ at lines (\d+)--(\d+))', log.read_text(errors='replace', encoding='utf-8')) if log.exists() else []
+    found = re.findall(r'Overfull \\hbox \(([\d.]+)pt too wide\) (?:detected at line (\d+)|in \w+ at lines (\d+)--(\d+))', wrote(log))
     return [(int(a or b), int(a or c), float(x)) for x, a, b, c in found]
 
 

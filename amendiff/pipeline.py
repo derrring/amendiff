@@ -55,6 +55,7 @@ from .tex import (
     beside,
     engine_of,
     steady,
+    wrote,
 )
 
 RESULTS = ('marked.pdf', 'marked.tex', 'changes.md', 'pictures-old.pdf', 'pictures-new.pdf')  # marked.tex reads the last two
@@ -163,7 +164,7 @@ def look(v: Version, text: str, letters: bool = False) -> Look:
         shutil.copy(v.bbl, tex.d / f'{v.job}.bbl')
     (tex.d / f'{v.job}.tex').write_text(WATCH + text, errors='surrogateescape', encoding='utf-8')
     errors, files = len(tex.run(v.job)), tex.inputs(v.job) - {v.main.resolve()}
-    log = (tex.d / f'{v.job}.log').read_text(errors='surrogateescape', encoding='utf-8')
+    log = wrote(tex.d / f'{v.job}.log', exact=True)
     if (bbl := tex.d / f'{v.job}.bbl').exists() and bbl.name in log:
         files |= {bbl}
     seen, ended = reads(log), pdf_file.exists() and 'Output written' in log and 'Fatal error occurred' not in log and 'Emergency stop' not in log
@@ -267,9 +268,9 @@ def references(d: Path, new: str, deletions: bool) -> biblatex.References | None
     if not all((d / f'{job}.bbl').exists() for job in (BEFORE, CLEAN)):
         return None
     numbers = cited(d, BEFORE, new), cited(d, CLEAN, new)
-    if NUMBERS in (d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8') and not all(numbers):
+    if NUMBERS in wrote(d / f'{CLEAN}.log') and not all(numbers):
         return None  # each list has numbers of its own
-    old_bbl, new_bbl = ((d / f'{job}.bbl').read_text(errors='surrogateescape', encoding='utf-8') for job in (BEFORE, CLEAN))
+    old_bbl, new_bbl = (wrote(d / f'{job}.bbl', exact=True) for job in (BEFORE, CLEAN))
     return biblatex.compare(old_bbl, new_bbl, new, numbers, deletions)
 
 
@@ -333,10 +334,10 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
                     where = f'{file}:{line}' if line else ''
                 raise DoesNotCompile(f'{new}: the new version does not compile by itself with {tex.engine}: {where}{": " * bool(where)}{message.rstrip(".")}' + f', behind "{behind[-40:].strip()}"' * bool(behind.strip()))
             slowest = max(slowest, tex.took)
-            if not RERUN.search((d / f'{CLEAN}.log').read_text(errors='replace', encoding='utf-8')):
+            if not RERUN.search(wrote(d / f'{CLEAN}.log')):
                 break
     # What an error leaves of the old version is used too.
-    aux = (old_tex.d / f'{BEFORE}.aux').read_text(errors='replace', encoding='utf-8') if (old_tex.d / f'{BEFORE}.aux').exists() else ''
+    aux = wrote(old_tex.d / f'{BEFORE}.aux')
     tex.limit = max(LIMIT, SLACK * slowest)
     for left in [*old_tex.d.glob(f'{BEFORE}.*'), *old_tex.d.glob('*.pdf')]:
         if not (d / left.name).exists():
@@ -371,7 +372,7 @@ def prepare(old: Path, new: Path, d: Path, **how: Unpack[How]) -> Result:
     if refs:
         cited_old = {key for e in marks for p in e.pieces for key in re.findall(r'TCold:([^{},\]]+)', ' '.join(p.levels))} & refs.moved
         if refs.marks or cited_old:
-            printed_new = (d / f'{CLEAN}.bbl').read_text(errors='surrogateescape', encoding='utf-8')
+            printed_new = wrote(d / f'{CLEAN}.bbl', exact=True)
             written = partial(refs.written, printed_new, cited_old)
             tex.bbl[MARKED] = written()
             marks += refs.marks
@@ -434,7 +435,7 @@ def build(r: Result) -> None:
     r.tell('reading the pages, and compiling the list of changes')
     r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, proof, fix.pages.left if fix.pages else [], plainly)
     r.faults += faults
-    if lacking := re.findall(r'(?m)^TCMISSING (\S+)$', (r.tex.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8')):
+    if lacking := re.findall(r'(?m)^TCMISSING (\S+)$', wrote(r.tex.d / f'{MARKED}.log')):
         r.faults.append(f'biblatex has no command {", ".join(f"{chr(92)}{x}" for x in lacking)}, which the marks of the references need: they can be missing or wrong')
     if (r.faults or r.pages) and (changes := r.tex.d / 'changes.md').exists():
         with changes.open('a', encoding='utf-8') as f:

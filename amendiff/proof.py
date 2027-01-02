@@ -30,7 +30,7 @@ from . import pdf
 from .check import in_colour, no, read_pages, running
 from .marks import Colour
 from .ruler import AT, POINT, TO_POINT
-from .tex import BEFORE, CLEAN, MARKED, overfull
+from .tex import BEFORE, CLEAN, MARKED, overfull, wrote
 
 HYPHEN = '-\xad\u2010\u2011'  # the second one in fonts that have another for the end of a line
 SEPARATORS = frozenset(',;&') | {'and'}
@@ -315,7 +315,7 @@ class Proof:
         self.old = d / f'{BEFORE}.pdf' if deletions else None
         self.settled: Callable[[], object] = lambda: None
         # The references name the pages on which they are cited, with biblatex or with the package backref.
-        self.backref = '\\abx@aux@backref' in (d / f'{CLEAN}.aux').read_text(errors='replace', encoding='utf-8') or (brf := d / f'{CLEAN}.brf').exists() and brf.stat().st_size > 0
+        self.backref = '\\abx@aux@backref' in wrote(d / f'{CLEAN}.aux') or (brf := d / f'{CLEAN}.brf').exists() and brf.stat().st_size > 0
         self.seen: dict[tuple[bool, frozenset[int]], list[Word]] = {}
         self.pages: list[pdf.Page] = []  # the marked ones that were read last
 
