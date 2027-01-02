@@ -31,6 +31,7 @@ from .reader import (
     INLINE,
     LIST_ENV,
     NAME,
+    NAMES,
     OPENS,
     OVERLAID,
     STEP,
@@ -315,8 +316,8 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
 
 
 def side_by_side(texts: Iterable[str]) -> str:
-    """Pieces of a source with a blank between them, which a command at the end of a piece would take."""
-    return ' '.join(re.sub(r'(\\[A-Za-z]+)$', r'\1{}', x) for x in texts)
+    """Pieces of a source with a blank between them, which the name of a letter at the end of a piece would take."""
+    return ' '.join(re.sub(rf'(\\(?:{NAMES}))\s*$', r'\1{}', x) for x in texts)
 
 
 def words_of(atoms: list[Atom], block: Block) -> list[str]:
@@ -1142,7 +1143,7 @@ class Marker:
         # The words that a line without a block prints before its own can stand in a box, which sets the colour again.
         mark = '\\TCpush ' if block or self.lines == 'begin' and name.lower() in OPENS else '\\TCline '
         marks = [p for run in runs for p in self.marked(run)]
-        words = ' '.join(self.new_text[new[run[0]].start:new[run[-1]].end] for run in runs)
+        words = side_by_side(self.new_text[new[run[0]].start:new[run[-1]].end] for run in runs)
         self.out.append(Edit('add', [Piece(new[j].start, (mark,) * 2), *(Piece(p.at, (p.levels[0], '')) for p in marks), Piece(end, ('\\TCpop ',) * 2)],
                              sum(new[k].weight for run in runs for k in run), words, said='' if head.startswith('end') else f'{head} {words}'.strip()))
         return stop - 1 if full else j
@@ -1171,7 +1172,7 @@ class Marker:
                 opens = title_at is not None and not closes
                 said = '(' + raw if opens else raw
                 if out and out[-1].kind == kind and not a.par and not fresh:
-                    out[-1].source += gap + said
+                    out[-1].source = side_by_side([out[-1].source, said]) if gap else out[-1].source + said
                     out[-1].weight += a.weight
                 else:
                     out.append(Gone(kind, said, a.weight, a.par or fresh or kind == 'heading', item))
@@ -1227,7 +1228,7 @@ class Marker:
         if old[gone[0]].key.startswith('\\bibitem'):  # behind the definitions at the head of the bibliography
             before = next((x for x in new[seen + 1:] if x.kind != 'struct' or x.key.startswith(('\\bibitem', '\\end'))), before)
         if self.lines == 'end' and old[gone[0]].par and before and before.par and all(x.kind == 'text' for x in parts):
-            body = ' '.join(x.source for x in parts)
+            body = side_by_side(x.source for x in parts)
             out.append(Edit('del', [Piece(before.start, tuple(f'\\TColdend{{{x}}} ' for x in (struck(body), bare(body))))], sum(x.weight for x in parts), gone=bare(body)))
             return
         if parts[0].item and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
@@ -1309,10 +1310,10 @@ def unlabelled(source: str) -> str:
 def in_words(kind: str, body: str) -> str:
     """A deleted part as the list tells it: a table by what its cells print."""
     if kind == 'lines':
-        return ' '.join(body[a.start:a.end] for a in read_alone(body) if a.kind in INLINE)
+        return side_by_side(body[a.start:a.end] for a in read_alone(body) if a.kind in INLINE)
     if kind != 'table':
         return bare(body)
-    return ' '.join(body[c.start:c.end] for row in table.grid(body, table.body(body, 0), body.rindex('\\end')) for c in row.cells if c.key)
+    return side_by_side(body[c.start:c.end] for row in table.grid(body, table.body(body, 0), body.rindex('\\end')) for c in row.cells if c.key)
 
 
 def deleted_table(source: str) -> tuple[str, str]:

@@ -4,6 +4,7 @@ Each test names the reading and where it was seen. Run with: python3 -m unittest
 """
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -44,15 +45,26 @@ class Reading(unittest.TestCase):
         self.assertEqual([(a.key, a.par) for a in atoms('Gro\\ss\n\nNext \\O{n} \\i Last')], [('Groß', True), ('Next', True), ('\\O{n}', False), ('\\i', False), ('Last', False)])
 
     def test_what_prints_otherwise_stays_a_change(self) -> None:
-        # The dot of an i under some accents, a blank behind a letter, code, and two characters that Unicode calls the same.
-        for one, two in ((r'Brazovsk\u{i}', r'Brazovsk\u{\i}'), (r'Jok\k{\i}bas', r'Jok\k{i}bas'), (r'Troms\o Bod\o', r'Troms\o{} Bod\o'), ('神山', '\ufa19山'), (r'\verb|\"a|', r'\verb|\"{a}|')):
-            for page in ('We met %s there.', '\\begin{tabular}{ll} %s & 1 \\\\ b & 2 \\end{tabular}'):
+        # The dot of an i and a j, a blank behind a letter, the line behind a comment, code, and two characters that Unicode calls the same.
+        for one, two in ((r'Brazovsk\u{i}', r'Brazovsk\u{\i}'), (r'Jok\k{\i}bas', r'Jok\k{i}bas'), (r'wr\'{j}f', r'wr\'{\j}f'), (r'Troms\o Bod\o', r'Troms\o{} Bod\o'), (r'M\o \O re', r'M\o{} \O re'), (r'Wei\ss', r'Hei\ss'),
+                         ('% at Bod\\o\n12 ships', '% at Bod\\o\n13 ships'), ('at \\H\n\nNext', 'at \\H\nNext'), (r'c\t{oo}k', r'c\t{oo}ks'), ('神山', '\ufa19山'), (r'\verb|\"a|', r'\verb|\"{a}|'), (r'\lstinline[language=TeX]|\"a|', r'\lstinline[language=TeX]|\"{a}|')):
+            for page in ('We met %s there.', '\\begin{tabular}{lll}\na & %s & 1 \\\\ b & c & 2 \\end{tabular}'):
                 with self.subTest(two, page=page):
                     old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n{page.replace("%s", x)}\n\\end{{document}}\n' for x in (one, two))
                     self.assertTrue(engine.compare(old, new)[0])
-        # The words of a row are joined, and a letter at the end of a cell does not take the blank.
+
+    def test_words_put_together_again_keep_the_blank_behind_a_letter(self) -> None:
+        # Deleted words, cells and lines are joined with a blank, which TeX skips behind \o.
+        for there in ('Weierstra\\ss\\ theorem holds. ', '{\\bf Troms\\o} and more. ', '\\begin{tabular}{ll} Troms\\o & North \\\\ Bod\\o & South \\end{tabular} '):
+            whole, without = (f'\\documentclass{{article}}\n\\begin{{document}}\nIt is good. {x}It was good.\n\\end{{document}}\n' for x in (there, ''))
+            for old, new in ((whole, without), (without, whole)):
+                with self.subTest(there, old=old):
+                    edits, missing, _ = engine.compare(old, new)
+                    self.assertEqual([*map(dict, check.unexplained(old, new, edits, missing))], [{}, {}])
+                    self.assertFalse([x for e in edits for p in e.pieces for x in p.levels if re.search(r'\\(?:o|ss) \w', x)])
         old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n\\begin{{tabular}}{{ll}} a & b \\\\{x} c & d \\end{{tabular}}\n\\end{{document}}\n' for x in ('', ' Troms\\o & North \\\\'))
-        self.assertEqual([*map(dict, check.unexplained(old, new, *engine.compare(old, new)[:2]))], [{}, {}])
+        for one, two in ((old, new), (new, old)):
+            self.assertEqual([*map(dict, check.unexplained(one, two, *engine.compare(one, two)[:2]))], [{}, {}])
 
     def test_blanks_and_needless_braces_make_no_other_formula(self) -> None:
         # \bar u and \bar{u} print the same.

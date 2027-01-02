@@ -234,9 +234,10 @@ Three conventions have one definition each in `reader.py`, which the other modul
 written. `letters()` has one word for `Zo\"e`, `Zo\"{e}` and `Zoë`, and `spelled()` does it for a whole source. The
 keys of the atoms and the checks that count words use them, and the source keeps what the author wrote. `\u{i}` and
 `\u{\i}` stay two words, since the first prints a dot. `\i` by itself is a command, since documents give this name to
-`\item`. The first two were written out in several places before, and the copies disagreed: a percent sign after `\\`
-was not a comment in the patterns and was one in the scanners, and `\chapter` began a block for the list of changes
-and not for the comparison.
+`\item`. TeX skips the blank behind `\o`, so pieces of a source are put together by `engine.side_by_side()` only. The
+first two were written out in several places before, and the copies disagreed: a percent sign after `\\` was not a
+comment in the patterns and was one in the scanners, and `\chapter` began a block for the list of changes and not for
+the comparison.
 
 A command at `\` is read by the first of fourteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
 definition, a conditional, a command with arguments, and so on. Each form is a method that returns the position after

@@ -58,18 +58,20 @@ LENGTH = re.compile(r'\s*=?\s*-?[\d.]*\s*(?:\\[A-Za-z]+|[a-z]{2})(?:\s*(?:plus|m
 DEFINE = re.compile(r'(?:re|provide)?newcommand|providecommand|DeclareMathOperator|DeclareRobustCommand|DeclarePairedDelimiter\w*|[egx]?def|let|newenvironment|renewenvironment|newcounter|newlength|newif')
 REFERENCE = re.compile(r'\w*cite\w*|\w*ref|url|href|gls\w*|ac[slfp]?')
 
-# The letters that a command prints, and the accents with the sign of Unicode for each. A letter can have two accents. The blank behind
-# the name of a letter is not printed. \i is a letter under an accent only, since documents give this name to \item.
+# The letters that a command prints, and the accents with the sign of Unicode for each. A letter can have two accents. TeX skips the blanks
+# and one line end behind the name of a command. \i is a letter under an accent only, since documents give this name to \item.
 LETTERS = {'ss': 'ß', 'ae': 'æ', 'AE': 'Æ', 'oe': 'œ', 'OE': 'Œ', 'aa': 'å', 'AA': 'Å', 'o': 'ø', 'O': 'Ø', 'l': 'ł', 'L': 'Ł', 'i': 'ı', 'j': 'ȷ'}
 ACCENTS = dict(zip('`\'^"~=.cvuHkrbd', '\u0300\u0301\u0302\u0308\u0303\u0304\u0307\u0327\u030c\u0306\u030b\u0328\u030a\u0331\u0323'))
-NAMED = rf'\\(?:{"|".join(LETTERS)})(?![A-Za-z])(?:\{{\}}|(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)(?=[^\W_]|\\["\'`^~=.]))?(?!\{{)'
-SIGN = r'\\(?:["\'`^~=.]|[cvuHkrbd](?![A-Za-z])\s*)'
-ACCENT = rf'{SIGN}(?:\{{(?:[A-Za-z]|{NAMED})\}}|[A-Za-z]|{NAMED})'
-ACCENT = rf'{SIGN}\{{{ACCENT}\}}|{ACCENT}|(?!\\[ij]){NAMED}'
+NAMES = '|'.join(LETTERS)
+SKIPPED = r'(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)(?=\S)'
+NAMED = rf'\\(?:{NAMES})(?![A-Za-z])(?:\{{\}}|{SKIPPED}(?=[^\W_]|\\(?:["\'`^~=.]|(?:{NAMES}|[cvuHkrbd])(?![A-Za-z])))|(?!\{{))'
+OVER = rf'\\(?:["\'`^~=.]|[cvuHkrbd](?![A-Za-z])(?:{SKIPPED})?)'
+ACCENT = rf'{OVER}(?:\{{(?:[A-Za-z]|{NAMED})\}}|[A-Za-z]|{NAMED})'
+ACCENT = rf'{OVER}\{{{ACCENT}\}}|{ACCENT}|(?!\\[ij]){NAMED}'
 # Chinese characters and Japanese kana, which are written without blanks between words: each is a word of its own.
 CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff'
 CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
-LETTER = rf'(?![{CJK}])[^\W_]'
+LETTER = rf'(?:(?![{CJK}])[^\W_]|\\t\{{\w\w\}})'
 HELD = rf'\{{(?:{LETTER}|{ACCENT})+\}}'  # letters in braces, as a bibliography keeps its capitals
 SIGN = r'---?|``|\'\'|[?!]`|(?s:.)'  # with those that a font prints as one: a mark between the two would part them
 WORD = re.compile(rf"[{CJK}]|\d+(?:\.\d+)+(?!{LETTER})|(?:{LETTER}|{ACCENT}|{HELD}(?={LETTER}|{ACCENT}))(?:{LETTER}|{ACCENT}|{HELD}|['’-](?={LETTER}))*")
@@ -115,21 +117,26 @@ HOLDS = {'table', 'lines'}  # atoms that have others inside
 def letters(word: str) -> str:
     """A word as it prints, however its accents are written: with a command, in braces, or as one sign."""
     def one(m: re.Match[str]) -> str:
-        above, letter = m[1] not in 'ckbd', m[2]
-        if letter == 'j' or letter == 'i' and m[1] not in '`\'^"=.':
-            return letter + ACCENTS[m[1]]  # the dot is printed too
-        return unicodedata.normalize('NFC', ({'ı': 'i', 'ȷ': 'j'}.get(letter, letter) if above else letter) + ACCENTS[m[1]])
+        sign, letter = ACCENTS[m[1]], m[2]
+        if letter in 'ijıȷ' and not (letter == 'i' and m[1] in '`\'^"=.'):  # whether the dot is printed depends on the accent
+            whole = unicodedata.normalize('NFC', {'ı': 'i', 'ȷ': 'j'}.get(letter, '') + sign)
+            return whole if len(whole) == 1 and letter in 'ıȷ' and m[1] not in 'ckbd' else letter + sign
+        return unicodedata.normalize('NFC', letter + sign)
 
-    word = re.sub(rf'\\({"|".join(LETTERS)})(?![A-Za-z])(?:\{{\}}|\s+)?', lambda m: LETTERS[m[1]], word).replace('{', '').replace('}', '')
-    while (new := re.sub(r'\\([`\'^"~=.cvuHkrbd])\s*([^\W_])', one, word)) != word:  # the inner one of two first
+    word = re.sub(rf'\\({NAMES})(?![A-Za-z])(?:\{{\}}|\s+)?', lambda m: LETTERS[m[1]], word).replace('{', '').replace('}', '')
+    while (new := re.sub(r'\\([`\'^"~=.cvuHkrbd])\s*([^\W_])(?![\u0300-\u036f])', one, word)) != word:  # the inner one of two first
         word = new
     return word
 
 
 def spelled(s: str) -> str:
-    """A source with each of its accents as letters() has it, but for code in a line."""
-    code = rf'\\(?:{"|".join(sorted(VERBATIM))})(?![A-Za-z])\*?([^\w\s{{\[]).*?\1'
-    return re.sub(rf'{code}|\{{(?:{ACCENT})\}}|{ACCENT}', lambda m: m[0] if m[1] else letters(m[0]), s)
+    """A source with each of its accents as letters() has it, and without the blanks that TeX skips there. Code in a line stays."""
+    code = rf'\\(?:{"|".join(sorted(VERBATIM))})(?![A-Za-z])\*?(?:\[[^\]]*\]|\{{\w*\}})*(?:\{{(?:[^{{}}]|\{{[^{{}}]*\}})*\}}|(?P<end>[^\w\s{{\[]).*?(?P=end))'
+
+    def one(m: re.Match[str]) -> str:
+        return letters(m['word']) + ('' if re.search(rf'\\(?:{NAMES})$', m['word']) else m['blank'] or '') if m['word'] else m[0]
+
+    return re.sub(rf'{code}|(?P<word>\{{(?:{ACCENT})\}}|{ACCENT})(?P<blank>{SKIPPED})?', one, s)
 
 
 def weigh(s: str) -> int:
@@ -265,7 +272,12 @@ def symbolic(s: str) -> str:
 
 def with_formulas(s: str) -> str:
     """A text with formulas in it, such as a cell of a table, as the comparison sees it."""
-    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2])}$' if m[1] or m[2] else m[0], plain(spelled(s)))
+    return IN_LINE.sub(lambda m: f'${symbolic(m[1] or m[2])}$' if m[1] or m[2] else m[0], as_printed(s))
+
+
+def as_printed(s: str) -> str:
+    """plain() with each accent in one form. A comment goes first, since a command at its end would take the line behind it."""
+    return plain(spelled(without_comments(s, join=True)))
 
 
 def plain(s: str) -> str:
@@ -273,7 +285,7 @@ def plain(s: str) -> str:
     s = without_comments(s, join=True)
     s = re.sub(r'\\label\s*\{[^}]*\}|\\(?:nonumber|notag)\b', '', s)
     s = re.sub(r'\s+', ' ', s)
-    return re.sub(r' ?([^\w\\]) ?', r'\1', s).strip()
+    return re.sub(r' ?([^\w\\\u0300-\u036f]) ?', r'\1', s).strip()
 
 
 class Reader:
@@ -609,7 +621,7 @@ class Reader:
             self.add('struct', b - 1, b, place, 'arg')
             self.par = bool(alone)
             return b
-        self.add('call', i, found[-1][1], place, flow, plain(spelled(self.s[i:found[-1][1]])))
+        self.add('call', i, found[-1][1], place, flow, as_printed(self.s[i:found[-1][1]]))
         self.par = bool(alone)
         return found[-1][1]
 
