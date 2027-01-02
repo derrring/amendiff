@@ -1,0 +1,75 @@
+# The archive for CTAN. A tag or a release on GitHub does not start this: what goes to CTAN, and when, is decided by hand each time.
+# CTAN only checks the archive and keeps nothing, unless `send` is ticked, which needs the tag of the version, on any later day too.
+# The address of the uploader is the secret CTAN_EMAIL, the same as at the first upload.
+name: ctan
+
+on:
+  workflow_dispatch:
+    inputs:
+      announcement:
+        description: What is new in this version, in a few sentences. CTAN posts it. Empty for no announcement.
+        type: string
+      send:
+        description: Send it. Otherwise CTAN only checks it.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ctan:
+    runs-on: ubuntu-latest
+    container: texlive/texlive:latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: The programs that the archive needs
+        run: |
+          apt-get update -q && apt-get install -qy --no-install-recommends curl mupdf-tools python3-venv zip
+          python3 -m venv /opt/uv && /opt/uv/bin/pip install -q uv && echo /opt/uv/bin >> "$GITHUB_PATH"
+      - name: The archive
+        run: python3 ctan/make.py /tmp/ctan
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ctan
+          path: /tmp/ctan
+      - name: To CTAN
+        env:
+          ANNOUNCEMENT: ${{ inputs.announcement }}
+          EMAIL: ${{ secrets.CTAN_EMAIL }}
+          SEND: ${{ inputs.send }}
+          CTAN: https://www.ctan.org/submit
+          DESCRIPTION: >-
+            <p>amendiff compares two versions of a LaTeX document. It writes a PDF of the new version in which added and deleted text is
+            marked, with a list of the changes at its end. The marked document compiles, and its equations, theorems and references keep
+            the numbers of the new version.</p>
+            <p>Changes are marked in the text, in the part of a formula that changed, in tables, algorithms and the bibliography. A
+            picture that changed is shown in its old and its new form.</p>
+            <p>The program is written in Python. It needs Python 3.12 or later, which TeX Live does not bring, and no further Python
+            packages. It works with pdfLaTeX, XeLaTeX and LuaLaTeX.</p>
+        run: |
+          version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" amendiff/__init__.py)
+          if [ "$SEND" = true ] && [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            echo "Only the tag v$version can be sent, and this is $GITHUB_REF."
+            exit 1
+          fi
+          ask() {
+            curl -sS --fail-with-body --max-time 300 \
+              --form-string pkg=amendiff --form-string "version=$version" --form-string update=true \
+              --form-string 'author=Jeremy Jiongyi Wang' --form-string 'uploader=Jeremy Jiongyi Wang' --form-string "email=$EMAIL" \
+              --form-string ctanPath=/support/amendiff --form-string license=mit \
+              --form-string 'summary=Mark changes between LaTeX versions in a compiled PDF' --form-string "description=$DESCRIPTION" \
+              --form-string home=https://github.com/derrring/amendiff --form-string repository=https://github.com/derrring/amendiff \
+              --form-string bugtracker=https://github.com/derrring/amendiff/issues \
+              --form-string "announcement=$ANNOUNCEMENT" --form "file=@/tmp/ctan/amendiff.zip" "$CTAN/$1" | tee answer.json
+            echo
+          }
+          ask validate
+          if [ "$SEND" = true ]; then
+            ask upload
+            grep -q 'Upload succeeded' answer.json
+          fi
