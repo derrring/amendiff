@@ -26,7 +26,7 @@ temporary folder.
 | Ask which commands of the old text the new document does not define | `tex.py`, `undefined()` | yes, one run of the preamble |
 | Read both sources into atoms | `reader.py` | no |
 | Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part, `table.py` for a table and `biblatex.py` for its references | no |
-| Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a picture changed | no |
+| Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a bar stands in the margin | no |
 | Compile each version once more for its changed pictures, if there are any | `pictures.py` | yes |
 | Lower the edits until the file compiles with the right numbers and its pages hold two rules against those of the two versions | `repair.py`, with `proof.py` and `pdf.py` | yes |
 | Find the page and the line of each change, write the list of changes, run the last passes, and say what is left to check by eye | `report.py`, with `check.py`, `ruler.py` and `pdf.py` | yes |
@@ -84,6 +84,21 @@ at each level. Level 0 is the full mark, each further level is simpler, and at t
 formula marked in parts has the levels *in parts*, *as a whole*, *as a whole in colour only*, *out*. A deleted
 displayed formula has *one box crossed out*, *as it was, in colour*, *out*. `Edit.lower()` goes one level down and
 `Edit.drop()` to the last.
+
+**The pairing** goes from large to small (`engine.align()`): first the paragraphs, formulas and other blocks that each version has
+once, then the blocks between them by the words that they share, then the words of two blocks. It gives a paragraph to one
+paragraph at most, so it only says where to look. An author who splits a paragraph changes no word, and half of it was deleted and
+added again. So eight words in a row that each version has once are paired at last, whichever paragraphs they are in (`kept()`). A
+row that crosses more letters than it brings is text that moved, and so is one that went into a footnote, a caption or a heading, or out
+of it (`elsewhere()`). What is left between such rows is paired as two paragraphs are. A formula, a table, an algorithm or a picture that has a label,
+or stands in a float with one, goes with the one of the same label (`by_label()`), and with one of another label only when the two are
+nearly the same: an author can give a label to another formula (decided 2027-01-02).
+
+**A paragraph that was split or joined** has a bar in the margin, as high as a line, and an entry in the list (`breaks()`). A sign in
+the text would print what neither version has. The text on one side of the break has to be the old one. Where both sides changed, the
+marks show it: added text goes on in the next paragraph, and deleted text over two paragraphs is printed as two. The bar is that of the pictures
+(`pictures.BARS`), blue for a new paragraph and red for one that is gone. An empty line that came or went before a displayed formula
+or behind a list is in `missing`, as `\par`.
 
 A change that no edit can show goes to the list `missing`. An edit that the repair took out is no longer `shown`. Both
 are in the list of changes under *Other changes, shown as LaTeX source*, as source with `-` and `+`. So is a block

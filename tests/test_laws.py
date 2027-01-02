@@ -169,6 +169,65 @@ class Laws(unittest.TestCase):
                 edits, _, _ = engine.compare(text % f'Every river runs down {kept} until night falls.', text % f'Few old birds sing {kept} when morning comes.')
                 self.assertEqual([(e.kind, e.gone or e.come) for e in edits], [('del', 'Every river runs down'), ('add', 'Few old birds sing'), ('del', 'until night falls'), ('add', 'when morning comes')])
 
+    def test_words_do_not_change_with_their_paragraph(self) -> None:
+        page = '\\documentclass{article}\n\\begin{document}\nThe valley is wide and green in spring, and in summer it is dry.\n\n%s\n\\end{document}\n'
+        one, two = 'The first case is linear and has a solution in closed form.', 'For the second one only a weak solution is known so far.'
+        three = 'Both of them are solved with the same scheme on a grid.'
+        shown = '\\begin{equation}\na = b.\n\\end{equation}\n'
+        for old, new, found in (
+            (f'{one} {two}', f'{one}\n\n{two}', [('split', 'For')]),
+            (f'{one}\n\n{two}', f'{one} {two}', [('join', 'For')]),
+            (f'{one}\n\n({two})', f'{one} ({two})', [('join', '(For')]),
+            (f'{one} \\emph{{For}} {two[4:]}', f'{one}\n\n\\noindent\\emph{{For}} {two[4:]}', [('split', '\\emph')]),
+            (f'{one} {two} {three}', f'{one}\n\n{two}\n\n{three}', [('split', 'For'), ('split', 'Both')]),
+            (f'{one} {two} {three}', f'{one} {two}\n\nIn short: {three}', [('split', 'In'), ('add', 'In')]),
+            (f'{one}\n\nIn short: {two}', f'{one} {two}', [('join', 'For'), ('del', 'For')]),
+            (f'{one}\n\n{three}\n\n{two}', f'{one} {two}', [('del', 'For'), ('join', 'For')]),
+            (f'{one} {two}', f'{one}\n\n{three}\n\n{two}', [('add', 'Both'), ('split', 'For')]),
+            (f'{one}\\par {two}', f'{one}\n\n{two}', []),
+            (f'{one} {two}', f'\\textcolor{{red}}{{{one}}}\n\n\\textcolor{{red}}{{{two}}}', [('split', 'For')]),
+            (f'{one}\\footnote{{{two}}}', f'{one}\n\n{two}', [('del', 'For'), ('add', 'For')]),
+            (f'{two} {one} {two}', f'{two}\n\n{one} {two}', [('split', 'The')]),
+            (f'{two[:30]} {one} {three} {two[:30]}', f'{two[:30]} {one}\n\n{three} {two[:30]}', [('split', 'Both')]),
+            (f'{one}\n\n{two}', f'{one}\n\n{three}\n\n{two}', [('add', 'Both')]),
+            (f'{one}\n{shown}\n{two}', f'{one}\n{shown}{two}', [('join', 'For')]),
+            (f'{one}\n\n{two}', f'{one}\n{shown}{two}', [('add', '\\begin')]),
+            (f'{one}\n\n$x_1$ is {two}', f'{one} $-$ is {two}', [('join', '$-$'), ('del', '$-$'), ('add', '$-$')]),
+            (f'{one} {two}', f'{one} $-$ {two}', [('add', '$-$')]),
+            (f'\\section{{Cases}}\n\n{one}', f'\\section{{Cases}}\n{one}', []),
+        ):
+            with self.subTest(old=old, new=new):
+                marks, missing, _ = engine.compare(page % old, page % new)
+                self.assertEqual([(e.kind, (page % new)[e.at:].split()[0].split('{')[0]) for e in marks], found)
+                self.assertLessEqual({x.text for x in missing}, {'\\par', '\\noindent', '\\textcolor{red}{...}'})
+                self.assertNotIn('join', [e.kind for e in engine.compare(page % old, page % new, deletions=False)[0]])
+
+    def test_an_empty_line_beside_a_formula_or_a_list_is_listed(self) -> None:
+        page = '\\documentclass{article}\n\\begin{document}\nThe valley is wide and green in spring.%s\\begin{equation}\na = b.\n\\end{equation}\n\\begin{quote}It is dry.\\end{quote}%sAnd no one goes there.\n\\end{document}\n'
+        marks, missing, _ = engine.compare(page % ('\n', '\n\n'), page % ('\n\n', '\n'))
+        self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('add', '\\par'), ('del', '\\par')]))
+
+    def test_text_that_moved_is_deleted_and_added(self) -> None:
+        page = '\\documentclass{article}\n\\begin{document}\n%s\n\n%s\n\\end{document}\n'
+        first, second = 'The first case is linear and has a solution in closed form.', 'For the second one only a weak solution is known so far, and no proof.'
+        marks, _, _ = engine.compare(page % (first, second), page % (second, first))
+        self.assertEqual([(e.kind, e.gone or e.come) for e in marks], [('del', first), ('add', first)])
+
+    def test_a_sign_of_two_characters_is_marked_whole(self) -> None:
+        # With a mark between the two, a font prints two hyphens in place of a dash.
+        for old, new in (('-', '--'), ('--', '---'), ('``', '`'), ("''", "'"), ('!', '?`')):
+            page = '\\begin{document}See one %s two here.\\end{document}'
+            marks, _, _ = engine.compare(page % old, page % new)
+            self.assertEqual([(e.kind, e.gone or e.come) for e in marks], [('del', old), ('add', new)])
+
+    def test_a_label_says_which_formula_it_is(self) -> None:
+        # The new one is more like the one that went, and was marked as a change of it.
+        page = '\\documentclass{article}\n\\begin{document}\nWe take it from there.\n%s\n\\end{document}\n'
+        went, was, now = '\\begin{equation}\\label{a}\nx = f(y) + g(y) + h(y)\n\\end{equation}', '\\begin{equation}\\label{b}\nE = m\n\\end{equation}', '\\begin{equation}\\label{%s}\nx = f(y) + \\int_0^1 k(z)\\,dz\n\\end{equation}'
+        for label, found in (('b', [('del', went), ('del', was), ('add', now % 'b')]), ('c', [('change', went), ('del', was)]), ('a', [('change', went), ('del', was)])):
+            marks, _, _ = engine.compare(page % f'{went}\n{was}', page % (now % label))
+            self.assertEqual([(e.kind, e.before or e.gone or e.come) for e in marks], found)
+
     def test_only_new_shows_nothing_that_was_deleted(self) -> None:
         for seed in SEEDS:
             old, new = versions(seed)
@@ -178,7 +237,7 @@ class Laws(unittest.TestCase):
 
     def test_no_part_of_the_definitions_takes_a_name_of_another(self) -> None:
         # The code for links had a macro of the code for pictures, and the marks went out where a document had both (2026-12-29).
-        parts = (marks.MARKS, marks.FORMULA, marks.STYLES['line'], marks.SLANTED, pictures.PICTURES, engine.ENTRIES, engine.LINKS)
+        parts = (marks.MARKS, marks.FORMULA, marks.STYLES['line'], marks.SLANTED, pictures.BARS, pictures.PICTURES, engine.ENTRIES, engine.LINKS)
         names = [set(re.findall(r'\\(?:def|newcommand|newsavebox)\s*\{?(\\TC[A-Za-z@]*)', re.sub(r'.*pdfstringdefDisable.*', '', x))) for x in parts]
         self.assertTrue(all(names))
         self.assertEqual([x for x, n in Counter(x for found in names for x in found).items() if n > 1], [])

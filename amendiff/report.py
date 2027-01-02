@@ -263,6 +263,7 @@ LONG = 60  # letters of a command of the document that the list prints; of a lon
 ADDRESS = '\\href', '\\url'  # what tells two of these apart is no word
 COUNTED = {'algocf': 'Algorithm', 'AlgoLine': 'Line', 'enumi': 'Item', 'enumii': 'Item', 'enumiii': 'Item'}  # counters with a name of their own
 PRINTS = re.compile(r'(?<![\\A-Za-z@])[^\W_]|[^\w\s\\{}~@]|\\[^A-Za-z@]')  # what prints something, if it is not the name of a command
+PARTED = {'split': 'new paragraph', 'join': 'joined to the paragraph before'}  # the marks that say so, and the list
 DOTS = 'dots', '...'  # what the list has for the text between two changes
 LINE = re.compile(r'\\;|\\[a-z]?[A-Z]')  # between two lines of an algorithm
 TRIALS = 12  # how often the list is compiled at most; the last time with words only
@@ -392,11 +393,11 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
 
     # What was deleted before a paragraph is an entry of its own, and so is each file of a paragraph that is in several.
     groups: dict[tuple[int, bool, str], list[Edit]] = {}
-    for e in sorted((e for e in marks if e.told), key=lambda e: e.at):
+    for e in sorted((e for e in marks if e.told or e.kind in PARTED), key=lambda e: e.at):
         at = e.at
         k = bisect_left(starts, at)
         alone = e.kind == 'del' and k < len(starts) and starts[k] == at
-        groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0] + e.entry), []).append(e)
+        groups.setdefault((k if alone else bisect_right(starts, at), not alone, line(at).rpartition(':')[0] + (e.entry or PARTED.get(e.kind, '') and str(at))), []).append(e)
     out: list[Entry] = []
     order_of: list[int] = []  # where each entry is
     told: set[int] = set()  # the tables that have their entry
@@ -418,6 +419,9 @@ def entries(new_text: str, marks: list[Edit], missing: list[Missing], d: Path, f
                 continue
             if e.kind == 'entry':
                 items += referred(quotes, e)
+                continue
+            if e.kind in PARTED:
+                items.append(('note', f'{PARTED[e.kind]}: ' + quotes.text('add', new_text[e.at:next(iter(starts[bisect_right(starts, e.at):]), None)], 5)))
                 continue
             if e.kind == 'picture':
                 items.append(('picture' if e.old_shot else 'note', pictured(quotes, e)))

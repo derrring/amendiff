@@ -82,6 +82,7 @@ MARKS = r'''\makeatletter
 \newcommand{\TC@words}[4]{\TC@blank{#4}\ifvmode\leavevmode\fi{\color{#2}\TC@here{#1}#3{#4}}}
 \newcommand{\TC@math}[1]{\ifnum\mathcode`\.="8000 \mathcode`\.="13A \fi\ifnum\mathcode`\,="8000 \mathcode`\,="613B \fi$#1$}
 \newcommand{\TC@hold}{\begingroup\def\@elt##1{\global\csname c@##1\endcsname\the\csname c@##1\endcsname\relax}\xdef\TC@counts{\expandafter\@gobbletwo\cl@@ckpt}\endgroup}
+\AtBeginDocument{\ifdefined\float@makebox\let\TC@makebox\float@makebox\def\float@makebox#1{\vbox{\color@begingroup\normalcolor\setbox\z@\TC@makebox{#1}\unvbox\z@\color@endgroup}}\fi}
 \AtBeginDocument{\let\TC@eqnnum\@eqnnum}\def\TC@goingnum{{\let\normalcolor\relax\TC@eqnnum}}
 \protected\def\TCgoing{\TC@hold\global\let\TC@kept\TC@counts\aftergroup\TC@kept\color{tcdel}\let\@eqnnum\TC@goingnum}
 \protected\def\TCaddbox#1#{\TC@addbox{#1}}

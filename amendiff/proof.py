@@ -185,6 +185,13 @@ def unbroken(found: list[Word]) -> list[Word]:
     return out
 
 
+def all_there(a: list[Word], b: list[Word]) -> bool:
+    """Whether both have the same numbers and letters. Then nothing is missing and nothing too much: a float stands elsewhere, and
+    the number of its step is held against that of another, or a word against half of one that a line parts."""
+    one, two = (Counter(y for x in part if x.text not in HYPHEN for y in ([x.text] if x.text.isdecimal() else x.text)) for part in (a, b))
+    return one == two
+
+
 def against(rule: str, version: list[Word], marked: list[Word], entry: Callable[[tuple[int, int]], int] = lambda at: -1) -> list[Spot]:
     """The differences, but for what only moved: it went away at one place and came at another. entry: the number of the
     reference at a place, or -1. In one reference nothing moves, but a name can be printed the other way round."""
@@ -208,6 +215,9 @@ def against(rule: str, version: list[Word], marked: list[Word], entry: Callable[
         now = [s for s in now if s.marked or s.other]
         if now == spots:
             if once:
+                break
+            if all_there([x for s in (*now, *shift) for x in s.marked], [x for s in (*now, *shift) for x in s.other]):
+                spots, shift = [], []
                 break
             once, now = True, [s._replace(marked=unbroken(s.marked), other=unbroken(s.other)) for s in now]  # a line parts other words there
         spots = now

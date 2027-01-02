@@ -9,20 +9,20 @@ insertions, and render() writes the marked source.
 from __future__ import annotations
 
 import re
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import cached_property
-from itertools import count, pairwise
+from itertools import count, dropwhile, pairwise
 from types import MappingProxyType
 from typing import NamedTuple
 
 from . import formula, table
 from .files import MACRO
 from .marks import MARKS, for_formulas
-from .pictures import PICTURES, Shot
+from .pictures import BARS, PICTURES, Shot
 from .reader import (
     CJK_LINE,
     ENTRY,
@@ -76,15 +76,97 @@ def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None
     ca, cb = Counter(ka), Counter(kb)
     where = {k: j for j, k in enumerate(kb)}
     anchors = [(i, where[k]) for i, k in enumerate(ka) if ca[k] == 1 == cb.get(k, 0) and sum(old[x].weight for x in A[i]) >= 12]
+    names = by_label(old), by_label(new)
     out: list[tuple[int | None, int | None]] = []
     i = j = 0
     for x, y in [*increasing(anchors), (len(A), len(B))]:
-        for p, q in match_blocks([A[k] for k in range(i, x)], [B[k] for k in range(j, y)], old, new):
+        for p, q in match_blocks([A[k] for k in range(i, x)], [B[k] for k in range(j, y)], old, new, names):
             single = len(p) == 1 == len(q) and old[p[0]].kind == new[q[0]].kind in ('display', 'picture', 'table', 'lines')
             out += [(p[0], q[0])] if single else words(p, q, old, new)
         if x < len(A):
             out += zip(A[x], B[y])
         i, j = x + 1, y + 1
+    return kept(out, old, new)
+
+
+KEPT = 8  # so many words in a row, which each version has once, did not change, whichever paragraphs they are in
+
+
+ELSEWHERE = re.compile(rf'{HEADING.pattern}|\\[A-Za-z]*(?:note|caption|title|thanks|author|address|date|marginpar)[A-Za-z]*(?![A-Za-z])')  # what prints its text at another place, or in another way
+
+
+def elsewhere(atoms: list[Atom]) -> list[str]:
+    """For each atom the command that takes it out of the text, as \\footnote, or nothing. A colour does not, nor a macro that gives one."""
+    out, of = list[str](), dict[int, str]()
+    for i, a in enumerate(atoms):
+        if a.place not in of:
+            m = ELSEWHERE.match(atoms[i - 1].key) if i else None
+            of[a.place] = m[0] if m else of.get(atoms[i - 1].place, '')
+        out.append(of[a.place])
+    return out
+
+
+def kept(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None]]:
+    """Pairs the words that stayed in their place but not with their paragraph, as when it was split, joined or written anew.
+    Rows of words that cross more than they bring, or something else than words, are text that moved."""
+    rows = [[i for i, a in enumerate(atoms) if a.kind in INLINE] for atoms in (old, new)]
+    where = elsewhere(old), elsewhere(new)
+    once: list[dict[tuple[tuple[str, str], ...], int]] = []
+    for inline, atoms, out_of in zip(rows, (old, new), where):
+        found: dict[tuple[tuple[str, str], ...], int] = {}
+        for x, few in enumerate(zip(*([(atoms[i].key, out_of[i]) for i in inline[n:]] for n in range(KEPT)))):
+            found[few] = -1 if few in found else x
+        once.append(found)
+    same = {x: y for few, x in once[0].items() if x >= 0 and (y := once[1].get(few, -1)) >= 0}
+    runs: list[list[tuple[int, int]]] = []
+    for x in sorted(same):
+        row = [*zip(rows[0][x:x + KEPT], rows[1][same[x]:same[x] + KEPT])]
+        if same.get(x - 1) == same[x] - 1:
+            runs[-1].append(row[-1])
+        else:
+            runs.append(row)
+
+    def weight(some: Iterable[tuple[int, int]]) -> int:
+        return sum(old[i].weight for i, _ in some)
+
+    stay = {i: j for i, j in pairs if i is not None and j is not None}
+    moved: dict[int, int] = {}
+    for whole in sorted(runs, key=weight, reverse=True):
+        run = [*dropwhile(lambda pair: not old[pair[0]].weight, whole)]  # a full stop before the first word belongs to the text before it
+        brought = [(i, j) for i, j in run if stay.get(i) != j]
+        if not brought:
+            continue
+        olds, news = zip(*run)
+        crossed = [(a, b) for a, b in stay.items() if (bisect_left(olds, a), bisect_right(olds, a)) != (bisect_left(news, b), bisect_right(news, b))]
+        if all(old[a].kind in INLINE for a, _ in crossed) and weight(crossed) < weight(brought):
+            for a, _ in crossed:
+                del stay[a]
+            stay |= run
+            moved |= brought
+    if not moved:
+        return pairs
+    taken, touched = set(stay.values()), set(moved)
+    for i, j in moved.items():
+        for step in (1, -1):  # the signs and the commands that stand around these words in both versions
+            a, b = i + step, j + step
+            while 0 <= a < len(old) and 0 <= b < len(new) and a not in stay and b not in taken and old[a].key == new[b].key and not old[a].weight:
+                stay[a] = b
+                taken.add(b)
+                touched.add(a)
+                a, b = a + step, b + step
+    for (a, b), (i, j) in pairwise([(-1, -1), *sorted(stay.items()), (len(old), len(new))]):
+        if a in touched or i in touched:  # what is left between two words that stayed is paired as two paragraphs are
+            p, q = [*range(a + 1, i)], [*range(b + 1, j)]
+            if 2 * sum((Counter(old[x].key for x in p) & Counter(new[y].key for y in q)).values()) >= LIKE * (len(p) + len(q)) > 0:
+                stay |= {x: y for x, y in words(p, q, old, new) if x is not None and y is not None}
+    place = [{at: n for n, pair in enumerate(pairs) if (at := pair[side]) is not None} for side in (0, 1)]
+    out: list[tuple[int | None, int | None]] = []
+    i = j = 0
+    for a, b in [*sorted(stay.items()), (len(old), len(new))]:
+        alone = sorted([(place[0][x], 0, x) for x in range(i, a)] + [(place[1][x], 1, x) for x in range(j, b)])
+        out += [(None, x) if side else (x, None) for _, side, x in alone]
+        out += [(a, b)] * (a < len(old))
+        i, j = a + 1, b + 1
     return out
 
 
@@ -125,6 +207,7 @@ def increasing(pairs: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return out[::-1]
 
 
+LIKE = .4  # of the words of two paragraphs are in both, or they are no versions of each other
 PAIRS = 1_500_000  # with more pairs of blocks than this, it is not each one that is weighed
 
 
@@ -145,13 +228,36 @@ def alone(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom]) -> l
     return sorted(best.items())
 
 
-def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom]) -> list[tuple[Block, Block]]:
-    """Pairs the blocks between two anchors so that they share as much as possible; an unpaired block goes with an empty one."""
+def by_label(atoms: list[Atom]) -> dict[int, set[str]]:
+    """The formulas, tables, algorithms and pictures that have a label, or stand in a float that has one."""
+    found = {i: {*a.labels} for i, a in enumerate(atoms) if a.labels and a.kind != 'struct'}
+    floats: list[tuple[list[int], set[str]]] = []  # those that are open, each with what stands in it and has no label yet
+    for i, a in enumerate(atoms):
+        if m := FLOAT.match(a.key):
+            if m[1] == 'begin':
+                floats.append(([], set()))
+            elif floats:
+                inside, labels = floats.pop()
+                if labels:
+                    found |= dict.fromkeys(inside, labels)
+                elif floats:
+                    floats[-1][0].extend(inside)
+        elif floats and a.kind == 'struct':
+            floats[-1][1].update(a.labels)
+        elif floats and a.kind in ('display', 'picture', *HOLDS) and i not in found:
+            floats[-1][0].append(i)
+    return found
+
+
+def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom], names: tuple[dict[int, set[str]], dict[int, set[str]]]) -> list[tuple[Block, Block]]:
+    """Pairs the blocks between two anchors so that they share as much as possible; an unpaired block goes with an empty one.
+    names: the labels that each version has, by the atoms that they name."""
     if not P or not Q:
         return [(p, []) for p in P] + [([], q) for q in Q]
     bags = [[Counter(words_of(atoms, b)) for b in part] for part, atoms in ((P, old), (Q, new))]
     size = [[sum(c.values()) for c in bag] for bag in bags]
     keys = [{atoms[b[0]].key for b in part if atoms[b[0]].key.startswith('\\bibitem{')} for part, atoms in ((P, old), (Q, new))]
+    everywhere = [set().union(*x.values()) for x in names]
 
     def share(x: int, y: int) -> float:
         a, b = P[x], Q[y]
@@ -165,11 +271,16 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
             if single:
                 return .5 if old[a[0]].key == new[b[0]].key else 0
         n, m = size[0][x], size[1][y]
+        its, other = names[0].get(a[0], set()), names[1].get(b[0], set())
+        if ka == kb and its & other:
+            return max(sum((bags[0][x] & bags[1][y]).values()), 1)
         if min(n, m) * 4 < max(n, m) and max(n, m) > 12:
             return 0
         both = sum((bags[0][x] & bags[1][y]).values())
-        # Two entries have much in common even so, as the name of a journal; one that only got another key has nearly all.
-        return both if 2 * both >= (.8 if key.startswith('\\bibitem') else .4) * (n + m) or ka == kb and ka in ('block', 'picture') else 0
+        # Two entries have much in common even so, as the name of a journal; one that only got another key has nearly all. So it is
+        # with a formula or a table whose label names another one in the other version.
+        another = bool(its & everywhere[1] or other & everywhere[0])
+        return both if 2 * both >= (.8 if another or key.startswith('\\bibitem') else LIKE) * (n + m) or ka == kb and ka in ('block', 'picture') and not another else 0
 
     n, m = len(P), len(Q)
     if n * m > PAIRS:
@@ -178,7 +289,7 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
             return [(P[x] if x < n else [], Q[x] if x < m else []) for x in range(max(n, m))]
         ends = [(-1, -1), *sure, (n, m)]
         return [pair for (x, y), (u, v) in pairwise(ends)
-                for pair in [*([(P[x], Q[y])] if x >= 0 else []), *match_blocks(P[x + 1:u], Q[y + 1:v], old, new)]]
+                for pair in [*([(P[x], Q[y])] if x >= 0 else []), *match_blocks(P[x + 1:u], Q[y + 1:v], old, new, names)]]
     best = [[0.0] * (m + 1) for _ in range(n + 1)]
     gain = [[0.0] * m for _ in range(n)]
     for x in range(n - 1, -1, -1):
@@ -262,8 +373,8 @@ class Piece(NamedTuple):
 @dataclass
 class Edit:
     """One mark: 'add', 'del', 'cell' for a cell of a table with its old value, 'change' for a formula marked in parts,
-    'picture' for one that came, went or changed, which the end of the marked file shows, or 'entry' for a reference of
-    biblatex.
+    'picture' for one that came, went or changed, which the end of the marked file shows, 'entry' for a reference of
+    biblatex, 'split' where a paragraph begins that did not, or 'join' where one does no longer.
 
     Level 0 is the full mark, every further one is simpler, and at the last level nothing is inserted. The pieces of
     an edit all have the same levels.
@@ -736,6 +847,20 @@ class Marker:
         self.out.append(Edit('picture', [Piece(b.start, ('\\TCpicture{}',)), Piece(b.end, ('\\TCpictured{}',))], weight,
                              come=come, gone=gone, number=n, old_at=before.start if before and self.deletions else -1))
 
+    def paragraphs(self, pairs: list[tuple[int | None, int | None]]) -> None:
+        """The signs for the paragraphs that were split or joined. At a place with other marks the sign comes first, but behind
+        deleted paragraphs, which end the one that the sign stands in. An empty line before a displayed formula or behind a list moves
+        the text a little, and is in `missing`."""
+        before = set(pairs)
+        for kind, j in breaks(pairs, self.old, self.new):
+            at = self.new[j].start
+            if kind == 'split' or self.deletions:
+                behind = next((n for n, e in enumerate(self.out) if e.at > at or e.at == at and not e.pieces[0].levels[0].startswith('\\par')), len(self.out))
+                self.out.insert(behind, Edit(kind, [Piece(at, (f'\\TC{kind}{{}}',))], 0))
+        for x, y in pairs:
+            if x and y and (x - 1, y - 1) in before and self.old[x].par != self.new[y].par and (self.new[y].kind == 'display' or self.new[y - 1].key.startswith('\\end{')):
+                self.missing.append(Missing('add' if self.new[y].par else 'del', '\\par', 0, self.new[y].start))
+
     def arguments(self, a: Atom, b: Atom) -> None:
         """What two paired atoms hide in their keys: an argument of \\begin{...} that is not text, such as a width, the label of
         an entry of the bibliography, an overlay of beamer, and whether a displayed formula has a number. No mark shows a change in it. It is listed without a
@@ -926,7 +1051,7 @@ class Marker:
         lone = bare[-1] if bare and new[bare[-1]].key != new[come[0] - 1].key else -1
 
         def close() -> None:
-            if any(new[j].weight for j in run) or any(new[j].kind == 'word' for j in run):
+            if any(new[j].weight or new[j].kind in ('word', 'math') for j in run):  # a comma, or $+$, has no letter
                 out.append(Edit('add', self.marked(run), sum(new[j].weight for j in run), come=text[new[run[0]].start:new[run[-1]].end]))
             run.clear()
 
@@ -1228,6 +1353,50 @@ def opened(raw: str) -> str:
     return raw + {'{': '...}', '[': '...]'}.get(raw[-1], '')
 
 
+NO_TEXT = re.compile(rf'\\(?:begin|end|item|bibitem|caption)(?![A-Za-z])|{HEADING.pattern}|\\\\|[&^_#]')
+
+
+def breaks(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: list[Atom]) -> Iterator[tuple[str, int]]:
+    """Where a paragraph was split in two, or two were joined: 'split' or 'join', and the atom of the new version that the sign
+    goes before. The text on one side of the break has to be the old one: where both sides changed, their marks show the break.
+    Where a formula, a heading or the like came or went, no one can tell to which side the break belongs."""
+    def begun(atoms: list[Atom], out_of: list[str], first: int, last: int) -> list[int] | None:
+        """The atoms behind `first`, up to `last`, that begin a paragraph, or None if not all between the two is text."""
+        found, begins = [], False
+        for i in range(first + 1, last + 1):
+            a = atoms[i]
+            if a.kind not in INLINE and (a.kind != 'struct' or NO_TEXT.match(a.key)):
+                return None
+            if not out_of[i]:
+                begins = begins or a.par or a.key == '\\par'
+                if begins and in_line(a):
+                    found.append(i)
+                    begins = False
+        return found
+
+    def opening(j: int) -> int:
+        """What the word at j begins with: a bracket, or \\emph{ and the like."""
+        while j and in_line(new[j - 1]) and new[j - 1].end == new[j].start:
+            j -= 1
+        return j
+
+    where = elsewhere(old), elsewhere(new)
+    stayed = {i: j for i, j in pairs if i is not None and j is not None and old[i].weight and new[j].weight and old[i].kind == new[j].kind in (*INLINE, 'display')}
+    its_new = set(stayed.values())
+    for (a, b), (i, j) in pairwise((i, j) for i, j in stayed.items() if not where[0][i] and not where[1][j]):
+        before, now = (begun(old, where[0], a, i), begun(new, where[1], b, j)) if new[j].kind in INLINE else (None, None)
+        if before == [] and now:
+            if next(x for x in range(now[-1], j + 1) if new[x].weight and new[x].kind in INLINE) in its_new:
+                yield 'split', now[-1]
+            elif next(x for x in range(now[0] - 1, b - 1, -1) if new[x].weight) in its_new:
+                yield 'split', now[0]
+        elif now == [] and before:
+            if (y := next(x for x in range(before[-1], i + 1) if old[x].weight and old[x].kind in INLINE)) in stayed:
+                yield 'join', opening(stayed[y])
+            elif (y := next(x for x in range(before[0] - 1, a - 1, -1) if old[x].weight)) in stayed:
+                yield 'join', next(x for x in range(stayed[y] + 1, j + 1) if in_line(new[x]) and new[x].start > new[x - 1].end or x == j)
+
+
 def starts_block(atoms: list[Atom], i: int) -> bool:
     return atoms[i].par or atoms[i].kind in ('display', 'block', 'picture', 'struct')
 
@@ -1279,7 +1448,7 @@ def without_macros(extra: str) -> str:
     return extra[:extra.index(begin)] + extra[extra.index(end) + len(end):] if begin in extra else extra
 
 
-WITH_WORDS = re.compile(r'\\TC(?:(?:add|del)(?:box)?|cut|new|cell|block)(?=\{)|\\TCopen(?= )')
+WITH_WORDS = re.compile(r'\\TC(?:(?:add|del)(?:box)?|cut|new|cell|block|split|join)(?=\{)|\\TCopen(?= )')
 COLOURED = re.compile(r'\\color\{tcadd\}|\\TCgoing ')
 
 
@@ -1352,9 +1521,11 @@ def compare(old_text: str, new_text: str, style: str = 'line', old_aux: str = ''
     known = meanings(old_text, styles, undefined)
     (old, _), (new, _) = read(old_text), read(new_text)
     marker = Marker(old_text, new_text, old, new, Names(old_aux, new_text, old_text, undefined - {x[1:] for x in known}, entries), deletions, redrawn, count(1))
-    marker.run(align(old, new))
+    marker.run(pairs := align(old, new))
+    marker.paragraphs(pairs)
     macros = lost_macros(known, undefined, new_text, ' '.join(text for e in marker.out for p in e.pieces for text in p.levels if e.gone))
     for e in marker.out:
         e.gone, e.said = marker.names.source(e.gone), e.said and marker.names.source(e.said)
+    kinds = {e.kind for e in marker.out}
     unseen = UNSEEN[bool(OWN_COMMENT.search(old_text + new_text))]
-    return marker.out, [x for x in marker.missing if (deletions or x.kind == 'add') and not unseen.match(x.text)], for_formulas(style, new_text) + macros + marker.names.definitions() + (PICTURES if any(e.kind == 'picture' for e in marker.out) else '')
+    return marker.out, [x for x in marker.missing if (deletions or x.kind == 'add') and not unseen.match(x.text)], for_formulas(style, new_text) + macros + marker.names.definitions() + (BARS if kinds & {'picture', 'split', 'join'} else '') + (PICTURES if 'picture' in kinds else '')

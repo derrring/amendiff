@@ -18,20 +18,14 @@ What changes the output or the command line is kept small from now on, since it 
 **0.4.1**, repairs and nothing new, goes to CTAN after 0.4.0 is accepted, and is the first that GitHub Actions uploads. What it
 repairs was found by reading all of the code again and trying what looked doubtful (2027-01-01).
 
-Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
-stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
+Left as they are: a right mark that stays out where three causes meet, since a mark comes back once; numbers that a document counts
+with `\newcount`.
 
-**0.5.0**, no mark on what did not change (decided 2027-01-02). The comparison gives a paragraph to one paragraph at most. An author
-who splits one in two changes no word, and half of them are deleted and added again. In 43 of the 71 papers words that did
-not change are marked, 1.2% of the whole change, and more than a tenth in 4 papers, most of it where paragraphs were split or joined. No check saw it, since all of them ask whether a change is
-missing or printed wrongly. `bench/evaluate.py` measures it now (`unchanged()`).
+**0.5.0**, no mark on what did not change (decided 2027-01-02), is built and waits for its review. Words in a row that both versions
+have are not marked, whichever paragraphs they are in, a paragraph that was split or joined has a bar in the margin and a line in the
+list, and a label says which formula or table it is. It goes out after 0.4.1.
 
-- **The pairing of paragraphs only says where to look.** Words that stand in both versions, in the same order and many in a row, have
-  not changed, whichever paragraphs they are in.
-- **A paragraph that was split or joined is told** by a bar in the margin and a line in the list. A sign in the text would print what
-  the new version does not have. How it looks is shown on a page before it is built.
-- **A label says which formula or table it is**, as the key of an entry does. Of 2563 that both versions have, 133 are not paired
-  with themselves. 41 of these stand where they stood. One that moved stays deleted in one place and added in the other.
+Left as it is: where both sides of a break changed, only the marks show that there was one.
 
 **0.5.1**, the same program in better parts, and only the parts that 0.6.0 works on (decided 2027-01-01). Nothing else goes into it,
 so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.5.0: they stay the same, letter for letter.

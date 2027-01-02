@@ -140,8 +140,8 @@ def in_words(old: str, new: str, deletions: bool) -> tuple[str, Steps]:
     n = len(old.split()) + len(new.split()) + 3
     around = [' '.join(f'{x}{k}' for k in range(n)) for x in ('before', 'behind')]
     one, two = (f'\\documentclass{{article}}\n\\begin{{document}}\n{around[0]} {x} {around[1]}\n\\end{{document}}\n' for x in (old, new))
-    marks, _, _ = engine.compare(one, two, deletions=deletions)
-    if any(word in f'{e.gone} {e.come}' for e in marks for word in ('before0', 'behind0')):
+    marks, missing, _ = engine.compare(one, two, deletions=deletions)
+    if missing or any(e.kind in ('split', 'join') or word in f'{e.gone} {e.come}' for e in marks for word in ('before0', 'behind0')):
         return new, [(old, new)]  # as when a list of items came: it is told whole, and has no mark
     text = engine.render(two, marks)
     steps: Steps = []

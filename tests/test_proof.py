@@ -175,6 +175,20 @@ class Read(unittest.TestCase):
         new, marked = (words([page(*(x for line, n in zip(lines, numbers) for x in (line, f'y = x ({n})')))]) for numbers in ((4, 5, 6), (5, 6, 7)))
         self.assertEqual([str(s) for s in against('new', new, marked)], [f'p. 1: "{n + 1}" instead of "{n}"' for n in (4, 5, 6)])
 
+    def test_floats_that_stand_elsewhere_are_no_difference(self) -> None:
+        # The number of a step is held against that of another algorithm, and half a word against another half.
+        steps = 'Take a drift by the rule ;', 'Compute the first gradient ;', 'Estimate the whole matrix ;', 'Sum it up by points .'
+        one, two = ([f'Algorithm {x}', *(f'({n}) {s}' for n, s in enumerate(part, 1))] for x, part in (('A', steps), ('B', steps[1:])))
+        text = ['Some text that stands between the two of them', 'and is long enough to hold a page together .', 'Birds sing in the old trees while snow falls', 'over green hills far beyond our small river']
+        more = ['Here another part begins with words of its own ,', 'so nothing in it is like what was said before .', 'No wind has come from the north for days now ,', 'and every boat lies still beside that wharf']
+        new, marked = [*one, *text, *two, *more], [*text, *one, *more, *two]
+        self.assertEqual(differ(new, marked), [])
+        self.assertNotEqual(differ(new, [x.replace('(2)', '(3)') for x in marked]), [])
+        parted = ['they have been com-', 'pleted here', 'by the com-', 'parison of each'], ['by the comparison of each', 'they have been com-', 'pleted here']
+        for a, b in (parted, parted[::-1]):
+            self.assertEqual(differ(a, b), [])
+            self.assertNotEqual(differ(a, [*b, 'pleted']), [])
+
     def test_the_number_of_an_entry_can_change_and_one_in_its_text_cannot(self) -> None:
         for new, marked, label in (('(7) Beck, Anna', '(6) Beck, Anna', True), ('[7] Beck, Anna', '[6] Beck, Anna', True), ('7. Beck, Anna', '6. Beck, Anna', True), ('7 Beck, Anna', '6 Beck, Anna', True),
                                     ('Beck, Anna', '. Beck, Anna', False), ('Beck (73) 23', 'Beck (72) 23', False), ('Beck 73, 23', 'Beck 72, 23', False)):
@@ -217,13 +231,13 @@ TEXT = r'''\documentclass{article}
 
 @unittest.skipUnless(shutil.which('pdflatex'), 'needs pdflatex')
 class Repaired(unittest.TestCase):
-    def marked(self, t: str, old: str, new: str, deletions: bool = True) -> tuple[pipeline.Result, str]:
+    def marked(self, t: str, old: str, new: str, deletions: bool = True, head: str = '') -> tuple[pipeline.Result, str]:
         """The result, and what the marked pages print without the text in the colour of deletions."""
         d = Path(t)
         (d / 'own.sty').write_text(OWN, encoding='utf-8')
         (d / 'own.bib').write_text(''.join(f'@misc{{{k}, author = {{{name}}}, title = {{On {k}}}, year = 2001}}\n' for k, name in (('a', 'Adler'), ('b', 'Beck'))), encoding='utf-8')
         for name, text in (('old', old), ('new', new)):
-            (d / f'{name}.tex').write_text(TEXT % text, encoding='utf-8')
+            (d / f'{name}.tex').write_text((TEXT % text).replace('\\begin{document}', head + '\\begin{document}'), encoding='utf-8')
         r = pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', with_list=False, deletions=deletions)
         return r, ' '.join(black(*pdf.read(d / 'work' / 'marked.pdf')))
 
@@ -374,6 +388,15 @@ class Repaired(unittest.TestCase):
         self.assertEqual((r.errors, r.pages, {e.level for e in r.marks}), ([], [], {0}))
         self.assertEqual({in_colour(min(p.glyphs, key=lambda g: g.y), DELETED) for p in pages}, {False})
 
+    def test_a_float_behind_a_deleted_passage_keeps_its_colours(self) -> None:
+        # The package float sets the caption outside of the box that has its own colour.
+        float_ = '\\begin{algorithm}[!t]\\caption{Steps}\nOne step.\n\\end{algorithm}\n'
+        new = ''.join(f'This line {n} stays.\n\n' for n in range(30)) + 'Birds sing.\n\n' + float_ + 'Snow falls.'
+        old = new.replace('Birds', ' '.join(f'Old words of sentence {n} that are gone now and fill the page.' for n in range(60)) + '\n\nBirds')
+        with tempfile.TemporaryDirectory() as t:
+            r, _ = self.marked(t, old, new, head='\\usepackage{algorithm}\n')
+        self.assertEqual((r.errors, r.pages, {e.level for e in r.marks}), ([], [], {0}))
+
     def test_no_difference_is_told_that_is_repaired(self) -> None:
         # When the last mark went out, the message on what it had done stayed.
         code = '\\begin{mycode}\nprint %s\n\\end{mycode}'
@@ -383,15 +406,15 @@ class Repaired(unittest.TestCase):
 
     def test_the_lines_are_numbered_also_without_the_deleted_text(self) -> None:
         old, new = 'The walk is long. ' * 40, 'The walk is short. ' * 40
-        for how in ({'deletions': False}, {'deletions': True}):
-            with self.subTest(how), tempfile.TemporaryDirectory() as t:
-                self.marked(t, old, new, **how)
+        for deletions in (False, True):
+            with self.subTest(deletions=deletions), tempfile.TemporaryDirectory() as t:
+                self.marked(t, old, new, deletions)
                 first = pdf.read(Path(t) / 'work' / 'marked.pdf')[0]
                 left = min(g.x for g in first.glyphs if g.text.isalpha())
                 lines = {round(g.y) for g in first.glyphs if g.text.isalpha() and g.size > 8}
                 numbers = re.findall(r'\d+', ' '.join(''.join(g.text for g in first.glyphs if g.x < left - 3 and abs(g.y - y) < 2) for y in sorted(lines, reverse=True)))
                 self.assertEqual([int(x) for x in numbers], list(range(1, len(lines) + 1)))
-                self.assertEqual(any(in_colour(g, DELETED) for g in first.glyphs), how['deletions'])
+                self.assertEqual(any(in_colour(g, DELETED) for g in first.glyphs), deletions)
                 self.assertTrue(any(in_colour(g, ADDED) for g in first.glyphs))
 
 

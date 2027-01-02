@@ -63,6 +63,7 @@ CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-
 CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
 LETTER = rf'(?![{CJK}])[^\W_]'
 HELD = rf'\{{(?:{LETTER}|{ACCENT})+\}}'  # letters in braces, as a bibliography keeps its capitals
+SIGN = r'---?|``|\'\'|[?!]`|(?s:.)'  # with those that a font prints as one: a mark between the two would part them
 WORD = re.compile(rf"[{CJK}]|\d+(?:\.\d+)+(?!{LETTER})|(?:{LETTER}|{ACCENT}|{HELD}(?={LETTER}|{ACCENT}))(?:{LETTER}|{ACCENT}|{HELD}|['’-](?={LETTER}))*")
 # A percent sign begins a comment unless a backslash escapes it. After \\\\, which ends a row or a line, it begins one, so
 # the backslashes before it are counted in pairs. For use inside a larger pattern; without_comments() takes them out.
@@ -96,6 +97,7 @@ class Atom:
     par: bool    # a paragraph starts here
     weight: int  # letters and digits a reader would miss
     inner: tuple[Atom, ...] = ()  # of a 'table' and of the 'lines' of an algorithm: what it holds, from its \\begin to its \\end
+    labels: tuple[str, ...] = ()
 
 
 INLINE = {'word', 'math', 'call'}
@@ -221,6 +223,10 @@ def symbols(s: str) -> list[str]:
     return out
 
 
+def labels_in(s: str) -> tuple[str, ...]:
+    return tuple(re.findall(r'\\label\s*\{([^{}]*)\}', without_comments(s))) if '\\label' in s else ()
+
+
 def symbolic(s: str) -> str:
     """A formula as the comparison sees it, still one that can be read as a formula."""
     out = ''
@@ -265,7 +271,7 @@ class Reader:
         raw = self.s[start:end]
         if key is None:
             key = plain(OVERLAID.sub(r'\1', raw) if self.overlays and kind == 'struct' else raw)
-        self.atoms.append(Atom(kind, key, start, end, place, flow, self.par, weigh(raw) if weight is None else weight))
+        self.atoms.append(Atom(kind, key, start, end, place, flow, self.par, weigh(raw) if weight is None else weight, labels=labels_in(raw)))
         self.par = False
 
     def groups(self, i: int, most: int, address: bool = False) -> list[tuple[int, int]]:
@@ -322,8 +328,9 @@ class Reader:
                 else:
                     i += 1
             else:
-                self.add('struct' if s[i] in '}&#^_' else 'word', i, i + 1, place, flow, s[i])
-                i += 1
+                j = past(SIGN, s, i, end)
+                self.add('struct' if s[i] in '}&#^_' else 'word', i, j, place, flow, s[i:j])
+                i = j
 
     def command(self, i: int, end: int, place: int, flow: str) -> int:
         """Reads the command at i in the first of FORMS that fits, and returns the position after it."""
@@ -643,9 +650,9 @@ class Reader:
         # What has cells and rows is a table, whatever its name is.
         held = self.atoms[first_atom:]
         if algorithm:
-            self.atoms[first_atom:] = [Atom('lines', with_formulas(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
+            self.atoms[first_atom:] = [Atom('lines', with_formulas(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held), labels_in(s[j:stop]))]
         elif bare != 'tabbing' and {'&', '\\\\'} <= {a.key for a in held if a.place == home}:
-            self.atoms[first_atom:] = [Atom('table', with_formulas(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held))]
+            self.atoms[first_atom:] = [Atom('table', with_formulas(s[j:stop]), i, stop + len(name) + 6, place, flow, held[0].par, sum(a.weight for a in held), tuple(held), labels_in(s[j:stop]))]
         return stop + len(name) + 6
 
     def only_drawn(self, i: int, a: int, b: int, stop: int, place: int, flow: str) -> bool:

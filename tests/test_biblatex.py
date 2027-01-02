@@ -290,7 +290,7 @@ class Fields(unittest.TestCase):
                     'name': f'{{1}}{{}}{{%\n        {{{{hash=1}}{{%\n           family={{{value}}},\n           familyi={{X}}}}}}%\n      }}'}[how]
             return biblatex.Item('beck', kind, '', '      \\field{title}{Walks}\n' + f'      \\{how}{{{field}}}{body}\n' * (value is not None))
         for name, one, two in (('name editor', 'Beck', 'Moore'), ('list publisher', 'North', 'East'), ('list language', 'german', 'russian'), ('verb url', 'example.org/a_b%20c', 'example.org/d_e%20f'),
-                               ('field volume', '7', '8'), ('field label', 'Beck', 'Moore'), ('field usera', 'North', 'East'), ('field note', 'Old words.', 'Old \\begin{quote}words\\end{quote}'),
+                               ('field volume', '7', '8'), ('field label', 'Beck', 'Moore'), ('field usera', 'North', 'East'), ('field note', 'Old words.', 'Old \\begin{quote}words\\end{quote}'), ('field note', 'Old words. More.', 'Old words.\n\nMore.'),
                                ('field pagination', 'page', 'section'), ('field year', '2001', '2002'), ('field endyear', '2001', '')):
             for old, new in ((one, two), (None, two), (one, None)):
                 for kind in ('book', 'article'):

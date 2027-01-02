@@ -26,39 +26,49 @@ ALONE = r'''\makeatletter
 '''
 FOUND = re.compile(r'(?m)^TCPICTURE (\d+) ([\d.]+)pt ([\d.]+)pt$')
 
+# A bar in the margin stands beside a picture that came or changed, as high as it is, and beside the line where a paragraph was
+# split or joined. \TCplace is written to the .aux file with the sheet, the place on it, height and depth, the width of the column
+# and the colour, and the next run draws the bar when it ships that sheet. In two columns, or two minipages, the bar of the
+# right one is in the right margin.
+BARS = r'''\makeatletter
+\def\TC@factor{1}
+\def\TCplace#1#2#3#4#5#6#7{\ifdim\TC@factor\p@=\z@\else\TC@place{#1}{#2}{#3}{#4}{#5}{#6}{#7}\fi}
+\def\TC@place#1#2#3#4#5#6#7{\@ifundefined{TC@bars@#1}{\global\@namedef{TC@bars@#1}{}}{}\expandafter\xdef\csname TC@bars@#1\endcsname{\csname TC@bars@#1\endcsname
+\TC@bar{#2sp}{#3sp}{\the\dimexpr\TC@factor\dimexpr#4\relax\relax}{\the\dimexpr\TC@factor\dimexpr#5\relax\relax}{#6}{#7}}}
+\newcommand{\TC@tellplace}[3]{\pdfsavepos\edef\TC@n{\write\@auxout{\string\TCplace{\noexpand\the\TC@sheet}{\noexpand\the\pdflastxpos}{\noexpand\the\pdflastypos}{\the#1}{\the#2}{\the\columnwidth}{#3}}}\TC@n}
+\protected\def\TC@bar#1#2#3#4#5#6{\@tempdima\dimexpr1in+\hoffset+\if@twoside\ifodd\c@page\oddsidemargin\else\evensidemargin\fi\else\oddsidemargin\fi\relax\@tempswatrue
+\ifdim#5<.6\textwidth\ifdim#1>\dimexpr\@tempdima+.5\textwidth\relax\@tempswafalse\advance\@tempdima\textwidth\fi\fi
+\if@tempswa\ifdim#1<\@tempdima\@tempdima#1\fi\fi
+\@tempdimb\dimexpr\pdfpageheight-#2\relax
+\put(\strip@pt\@tempdima,-\strip@pt\@tempdimb){\color{#6}\setbox\z@\hbox{\vrule\@height#3\@depth#4\@width1.2\p@}\if@tempswa\llap{\box\z@\kern4\p@}\else\rlap{\kern4\p@\box\z@}\fi}}
+\ifdefined\AddToHook\AddToHook{shipout/foreground}{\TC@onpage{\csname TC@bars@\the\TC@sheet\endcsname}}\fi
+\protected\def\TCsplit#1#{\TC@parted{#1}{tcadd}}
+\protected\def\TCjoin#1#{\TC@parted{#1}{tcdel}}
+\newcommand{\TC@parted}[3]{\ifvmode\leavevmode\fi\TC@here{#1}{\TC@tellplace{\ht\strutbox}{\dp\strutbox}{#2}}}
+\makeatother
+'''
+
 # What the marked file needs for its pictures.
 #
-# A picture that came or changed has a bar in the margin, as high as it is; the words for one that went name the page at the end
-# of the file where it is. \TCpicture and \TCpictured stand around the picture. They write its place on the page to the .aux
-# file, and the next run draws the bar when it ships that page. In a scaled box TeX does not know how large the picture
+# The words for a picture that went name the page at the end of the file where it is. \TCpicture and \TCpictured stand around the
+# others, and tell their places. In a scaled box TeX does not know how large the picture
 # prints, so \Gscale@box, which all of these boxes use, writes its factor before and after. \Grot@box writes 0, since a picture that
-# is turned, alone or with its page, has no bar: TeX tells its place as if it were not. In two columns, or two
-# minipages, the bar of the right one is in the right margin.
+# is turned, alone or with its page, has no bar: TeX tells its place as if it were not.
 #
 # \TCbeside is for the end: number, title, and page, width and height of the old picture and of the new one; page 0 for none.
 # They stand one above the other when they would have to shrink much. None is made larger.
 PICTURES = r'''\makeatletter
-\def\TC@factor{1}\def\TC@outer{}
+\def\TC@outer{}
 \def\TCpage#1#2{\global\@namedef{TC@page@#1}{#2}}
 \def\TCscale#1{\xdef\TC@outer{{\TC@factor}\TC@outer}\xdef\TC@factor{\strip@pt\dimexpr#1\dimexpr\TC@factor\p@\relax\relax}}
 \def\TCscaled{\expandafter\TC@pop\TC@outer\@nil}
 \def\TC@pop#1#2\@nil{\gdef\TC@factor{#1}\gdef\TC@outer{#2}}
-\def\TCplace#1#2#3#4#5#6{\ifdim\TC@factor\p@=\z@\else\TC@place{#1}{#2}{#3}{#4}{#5}{#6}\fi}
-\def\TC@place#1#2#3#4#5#6{\@ifundefined{TC@bars@#1}{\global\@namedef{TC@bars@#1}{}}{}\expandafter\xdef\csname TC@bars@#1\endcsname{\csname TC@bars@#1\endcsname
-\TC@bar{#2sp}{#3sp}{\the\dimexpr\TC@factor\dimexpr#4\relax\relax}{\the\dimexpr\TC@factor\dimexpr#5\relax\relax}{#6}}}
 \let\TC@Gscale\Gscale@box
 \long\def\Gscale@box#1[#2]#3{\TC@Gscale{#1}[#2]{\protected@write\@auxout{}{\string\TCscale{#2}}#3\protected@write\@auxout{}{\string\TCscaled}}}
 \let\TC@Grot\Grot@box\def\Grot@box{\setbox\z@\hbox{\protected@write\@auxout{}{\string\TCscale{0}}\box\z@\protected@write\@auxout{}{\string\TCscaled}}\TC@Grot}
 \protected\def\TCpicture{\ifvmode\leavevmode\fi\begingroup\setbox\z@\hbox\bgroup\color@begingroup}
-\protected\def\TCpictured{\color@endgroup\egroup\pdfsavepos
-\edef\TC@n{\write\@auxout{\string\TCplace{\noexpand\the\TC@sheet}{\noexpand\the\pdflastxpos}{\noexpand\the\pdflastypos}{\the\ht\z@}{\the\dp\z@}{\the\columnwidth}}}\TC@n\box\z@\endgroup}
+\protected\def\TCpictured{\color@endgroup\egroup\TC@tellplace{\ht\z@}{\dp\z@}{tcadd}\box\z@\endgroup}
 \protected\def\TCnopicture#1{\ifvmode\leavevmode\fi{\color{tcdel}\scriptsize[picture deleted\ifcsname TC@page@#1\endcsname: p.~\csname TC@page@#1\endcsname\fi]}}
-\protected\def\TC@bar#1#2#3#4#5{\@tempdima\dimexpr1in+\hoffset+\if@twoside\ifodd\c@page\oddsidemargin\else\evensidemargin\fi\else\oddsidemargin\fi\relax\@tempswatrue
-\ifdim#5<.6\textwidth\ifdim#1>\dimexpr\@tempdima+.5\textwidth\relax\@tempswafalse\advance\@tempdima\textwidth\fi\fi
-\if@tempswa\ifdim#1<\@tempdima\@tempdima#1\fi\fi
-\@tempdimb\dimexpr\pdfpageheight-#2\relax
-\put(\strip@pt\@tempdima,-\strip@pt\@tempdimb){\color{tcadd}\setbox\z@\hbox{\vrule\@height#3\@depth#4\@width1.2\p@}\if@tempswa\llap{\box\z@\kern4\p@}\else\rlap{\kern4\p@\box\z@}\fi}}
-\ifdefined\AddToHook\AddToHook{shipout/foreground}{\TC@onpage{\csname TC@bars@\the\TC@sheet\endcsname}}\fi
 \protected\long\def\TC@half#1#2#3#4#5#6{\vtop{\hsize#6\relax\noindent{\scriptsize\color{#1}#2}\par\nobreak\kern2\p@
 \@tempdima#4\p@\ifdim\@tempdima>\hsize\@tempdima\hsize\fi\@tempdimb#5\p@\ifdim\@tempdimb>.38\textheight\@tempdimb.38\textheight\fi
 \noindent\includegraphics[page=#3,width=\@tempdima,height=\@tempdimb,keepaspectratio]{pictures-#2.pdf}}}

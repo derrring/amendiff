@@ -1,18 +1,17 @@
 # Evaluation
 
-All papers were last run on 2027-01-01, before version 0.4.1: **64 of 71 pass**. By the rules before 2027-01-02, which did not ask
-whether text is marked that did not change, it is 68, and was 53 before the marked PDF was read back and repaired by it
-(`amendiff/proof.py`). The marked file of all 71 compiles with every labelled number right. On the pages of 2
-papers a fault is reported, 18 before. Seven do not pass. In 2603.01352, 2603.01453,
-2603.01886 and 2603.01916 more than a tenth of what is marked did not change, most of it in paragraphs that were split or joined. 2603.01331 has a year at another place in two references,
-whose cause is not found in the trials allowed, most of what 2603.01463 does not show is deleted listings of code, which are
-listed only, and 2603.02459 has no list in the PDF.
+All papers were last run on 2027-01-02, before version 0.5.0: **69 of 71 pass**. Version 0.4.1 has 64 by the same rules. The marked
+file of all 71 compiles with every labelled number right. Two do not pass: most of what 2603.01463 does not show is deleted listings
+of code, which are listed only, and 2603.02459 has no list in the PDF.
 
-Of all changes 1.7% is not shown, and was 2.3% before 0.4.1: 2603.01367 has the macros of its old version in a style file, and the
-deleted formulas print with them now. The count of passes does not tell such a loss, since a paper may lose a tenth: with a
-fault in the reading 62 papers passed, and 4.1% was not shown. So two runs are compared by both numbers, and paper by paper.
-This run found a fault that no test had: old macros with `\relax` were not printed, which 2603.03933 has. After its repair the marks
-of all papers were made once more, and the two papers in which they had changed were run again.
+Of what is marked 0.2% did not change, in 23 papers, and was 1.2% in 43 papers. No paper has more than a tenth of it, where four had.
+Of all changes 1.7% is not shown, as before. The count of passes does not tell such a loss, since a paper may lose a tenth, so two runs
+are compared by both numbers, and paper by paper.
+
+The run found four faults that no test had. Two were in the check of the pages, which took a float that stands elsewhere for an error when
+it went past the number of a step or past a word that a line parts, and good marks went out for it. A dash was read as two signs, so that
+a mark could part it. And the caption that the package `float` sets was red on a page that begins in a deleted passage. After their
+repair the papers that they can touch were run again, 17 and then 21 of them, and not the others.
 
 All three sets are development data: the tool was improved on them.
 
@@ -63,9 +62,9 @@ paper.
 | the engine, first run (`engine-first-run.txt`) | 33 | 32 | 31 | 28 | | |
 | the engine, second set, first run (`fresh-first-run.txt`) | 18 | 16 | 16 | 16 | | |
 | the engine, third set, first run (`release-first-run.txt`) | 19 | 19 | 19 | 17 | | |
-| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 33 | 31 |
+| the engine now, first set (`engine-last-run.txt`) | 34 | 34 | 34 | 34 | 33 | 33 |
 | the engine now, second set (`fresh-last-run.txt`) | 18 | 18 | 18 | 18 | 18 | 18 |
-| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 17 | 15 |
+| the engine now, third set (`release-last-run.txt`) | 19 | 19 | 19 | 18 | 18 | 18 |
 
 An empty cell was not measured. The first runs were judged without the pages, and "pass" below means that rule where it is
 about them.
@@ -85,16 +84,17 @@ about them.
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
-  | first | 0.3% | 7.1% | 0.8% |
-  | second | 0.3% | 3.2% | 0.7% |
-  | third | 0.6% | 26.8% | 4.4% |
+  | first | 0.3% | 2.1% | 0.6% |
+  | second | 0.3% | 2.6% | 0.5% |
+  | third | 0.5% | 28.1% | 5.0% |
 
   One paper shows less than nine tenths, 2603.01463: most of what it does not show is deleted listings of code, which are listed only.
-  The repair takes 103 rounds for the 52 papers of the first two sets, 140 before, and gives up 12 of 27,366 edits. For the 19
-  of the third set it takes 79 in place of 265, and gives up 53 of 10,360 edits in place of 967. The aim was fewer than 100 rounds. 1732 formulas are marked in parts, and each gives its old formula back. The new source
-  comes back from all 71. The words differ by 247 of 487,090.
-  Definitions and names of colours are left out since 2026-12-28; the count was 705 before. The list of changes is at the end of 69 of the 71 PDFs:
-  2603.02459 and 2603.04190 have it only in `changes.md`.
+  The repair takes 138 rounds for the 52 papers of the first two sets and gives up 134 of 30,280 edits. For the 19 of the third set
+  it takes 95 in place of 265, and gives up 132 of 12,126 edits in place of 967. Before it read the pages back it gave up fewer, 65 in
+  all, and left what was wrong there. 1687 formulas are marked in parts, and each gives its old formula back. The new source
+  comes back from all 71. The words differ by 243 of 486,741.
+  Definitions and names of colours are left out since 2026-12-28; the count was 705 before. The list of changes is at the end of 70 of the 71 PDFs:
+  2603.02459 has it only in `changes.md`.
 - **What only a message says.** In 38 of the 71 papers the references from a `.bib` file changed, and in 51 the PDFs of the two
   versions differ in words that no mark and no entry has: dates, addresses, key words and headings that a class prints,
   and beside them pieces of broken or accented words. Before 2026-12-28 nothing said so.

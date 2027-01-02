@@ -46,7 +46,8 @@ A version can be a file of a revision in git, by its path from the current folde
 amendiff HEAD~3:paper.tex paper.tex -o out
 ```
 
-- **Text.** What was added is blue with a wavy line under it, what was deleted is red and struck out.
+- **Text.** What was added is blue with a wavy line under it, what was deleted is red and struck out. Where a paragraph was split
+  in two, a blue bar stands in the margin, and a red one where two were joined. The list says it too.
 - **Formulas.** Where a part of a formula changed, that part is marked. A deleted displayed formula is crossed by one
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
 - **Tables and algorithms.** They are marked cell by cell and line by line. Where the new one has no place for what is

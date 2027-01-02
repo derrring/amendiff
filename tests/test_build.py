@@ -757,6 +757,22 @@ class Lines(unittest.TestCase):
             self.assertRegex(listed, rf'p\.{n},l\.{line}:[^p]*{word}')
         self.assertIn('Anotethattheclassprints.', listed)
 
+    def test_a_paragraph_that_was_split_or_joined_has_a_bar_and_a_line(self) -> None:
+        one, two = 'The first plate cools within a minute, as the model says.', 'Nothing of the kind was seen on glass before.'
+        page = f'\\documentclass[twocolumn]{{article}}\n\\begin{{document}}\n{one}%s{two}\n\n\\newpage\nWords.\n\n{one.replace("plate", "sheet")}%s{two.replace("seen", "found")}\n\\end{{document}}\n'
+        with tempfile.TemporaryDirectory() as t:
+            r = marked(Path(t), page % (' ', '\n\n'), page % ('\n\n', ' '))
+            pages = pdf.read(file := r.tex.d / 'marked.pdf')
+            self.assertEqual((r.errors, r.faults, r.pages, [(e.kind, e.shown) for e in r.marks]), ([], [], [], [('split', True), ('join', True)]))
+            left, right = sorted(bars(file))
+        listed = ''.join(g.text for g in pages[-1].glyphs).replace(' ', '').partition('Changes')[2]
+        middle = pages[0].box[2] / 2
+        self.assertTrue(left[0] < 100 and right[0] > 500, (left, right))
+        for said, side in (('newparagraph:Nothingofthekind', False), ('joinedtotheparagraphbefore:Nothingofthekind', True)):
+            at = next(g for k, g in enumerate(pages[0].glyphs) if (g.x > middle) == side and ''.join(h.text for h in pages[0].glyphs[k:k + 7]) == 'Nothing')
+            line = min((n for n in numbers(pages[0]) if (n[1] > middle) == side), key=lambda n: abs(n[2] - at.y))[0]
+            self.assertIn(f'p.1,l.{line}:{said}', listed)
+
     def test_a_table_that_runs_out_of_the_left_column(self) -> None:
         # The lines beside it in the right column had the numbers of its rows (review of 2026-12-29).
         rows = '\\\\ '.join(f'Row {n} & words of a row & more of these words & x' for n in range(9))
