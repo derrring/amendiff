@@ -28,22 +28,9 @@ list, and a label says which formula or table it is. It goes out after 0.4.1.
 Left as it is: where both sides of a break changed, only the marks show that there was one. A `\\` that came or went by itself is told
 nowhere, 20 times in 12 of the 71 papers, most of them in the addresses of the authors.
 
-**0.5.1**, the same program in better parts, and only the parts that 0.6.0 works on (decided 2027-01-01). Nothing else goes into it,
-so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.5.0: they stay the same, letter for letter.
-Each item is a commit of its own, and one run of the papers follows the last. It gets a tag and is not sent to CTAN.
-
-- **`repair.py`: the repair by pages apart from the repair of errors.** Built: `pages.py` has it. The two share the marks with their
-  levels and the log. The pages get one function, which compiles the file with the marks as they are, and give back whether a mark
-  has another level now. A review comes before the merge.
-- **`engine.py`: `deletion()` in two steps**, what was deleted and where it goes. It is one function of about 120 lines.
-- **`report.py`: `entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines
-  with 35 branches. `finish()` takes the `Result` in place of 15 arguments, most of which are its fields.
-- **One pairing in order for the rows of a table and of a formula.** `table.chain()` and `formula.by_rows()` have the same one. That
-  of the blocks in `engine.py` weighs in another way and stays.
-- **One place reads what TeX wrote.** The same reading of a `.log`, `.aux` or `.bbl` file, with its encoding and with what a missing
-  file means, stands 26 times in seven modules.
-- **The comments of the tests say what holds.** About 100 of them tell when a fault was seen, and in which paper, which belongs in the
-  commit messages.
+**0.5.1**, the same program in better parts, and only the parts that 0.6.0 works on (decided 2027-01-01), is built: `marked.tex` and
+`changes.md` of all 71 papers are those of 0.5.0, letter for letter. The repair by pages is apart from the repair of errors, where the
+faults that three reviews found in a row were. A review comes before the merge. It gets a tag and is not sent to CTAN.
 
 The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
 stand in the way of nothing.
@@ -55,7 +42,7 @@ of all runs, and one of the 2 papers that fail is among them (the run of `docs/e
 - **A mark that is known to fail is lowered before the first run.** A deleted command that nothing can print as the old version
   did is printed by its name, and the check of the pages takes the mark out again, a round for each of its levels.
 - **No file is compiled twice.** Of 163 trials in six papers with many, 10 had a file that one before them had, and cost up to 19 s
-  of 111. Their results are kept, after `repair.py` is in two parts.
+  of 111. Their results are kept.
 - **Only the pages that changed are read again.** Outside of TeX the same papers take 10 to 35 s each, most of it for the reading.
 - **The causes of the repairs, in order of what they cost**, over the 45 papers that needed one before 0.5.0. Of 195
   steps 77 follow a page that reads wrong and 59 an error of TeX. Only a cause that several papers share is taken up. If each paper has
