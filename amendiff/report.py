@@ -28,6 +28,7 @@ from .engine import (
     definitions,
     fields,
     inside,
+    side_by_side,
 )
 from .files import Flat
 from .formula import beginning
@@ -193,7 +194,7 @@ class Quotes:
         while 0 <= i and (j := group_end(raw, i)) > 0:
             out.append(raw[i + 1:j - 1])
             i = past(r'\s*', raw, j) if raw[past(r'\s*', raw, j):][:1] == '{' else -1
-        said = self.text(kind, ' '.join(out))
+        said = self.text(kind, side_by_side(out))
         return said if re.search(r'[^\W\d_]', FORMULA.sub('', said)) else ''
 
     def called(self, kind: str, raw: str, every: bool = False) -> str:
@@ -247,8 +248,8 @@ class Quotes:
             gap = ' ' if re.search(r'[\s~]|\\\\', source[max(end, 0):a.start]) or a.start != end and raw[0].isalnum() and out[-1:] not in '([{-/' else ''
             count += 1 if gap or end < 0 else .5 * bool(CJK_LINE.match(raw))  # Chinese and Japanese have no blanks
             if count > most:
-                return ' '.join(out.split()) + ' ...'
-            out += gap + raw
+                return side_by_side([' '.join(out.split()), '...'])
+            out = side_by_side([out, raw]) if gap else out + raw
             end = a.end
         return ' '.join(out.split())
 

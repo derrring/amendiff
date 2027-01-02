@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amendiff import check, engine
-from amendiff.reader import Atom, Reader, end_document, plain, read
+from amendiff import check, engine, report
+from amendiff.reader import Atom, Reader, end_document, plain, read, spelled
+from amendiff.tex import BEFORE
 
 
 def atoms(source: str) -> list[Atom]:
@@ -53,18 +55,32 @@ class Reading(unittest.TestCase):
                     old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n{page.replace("%s", x)}\n\\end{{document}}\n' for x in (one, two))
                     self.assertTrue(engine.compare(old, new)[0])
 
-    def test_words_put_together_again_keep_the_blank_behind_a_letter(self) -> None:
-        # Deleted words, cells and lines are joined with a blank, which TeX skips behind \o.
-        for there in ('Weierstra\\ss\\ theorem holds. ', '{\\bf Troms\\o} and more. ', '\\begin{tabular}{ll} Troms\\o & North \\\\ Bod\\o & South \\end{tabular} '):
-            whole, without = (f'\\documentclass{{article}}\n\\begin{{document}}\nIt is good. {x}It was good.\n\\end{{document}}\n' for x in (there, ''))
-            for old, new in ((whole, without), (without, whole)):
-                with self.subTest(there, old=old):
-                    edits, missing, _ = engine.compare(old, new)
-                    self.assertEqual([*map(dict, check.unexplained(old, new, edits, missing))], [{}, {}])
-                    self.assertFalse([x for e in edits for p in e.pieces for x in p.levels if re.search(r'\\(?:o|ss) \w', x)])
-        old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n\\begin{{tabular}}{{ll}} a & b \\\\{x} c & d \\end{{tabular}}\n\\end{{document}}\n' for x in ('', ' Troms\\o & North \\\\'))
-        for one, two in ((old, new), (new, old)):
-            self.assertEqual([*map(dict, check.unexplained(one, two, *engine.compare(one, two)[:2]))], [{}, {}])
+    def test_letters_by_command_and_by_sign_give_the_same_marks(self) -> None:
+        # Marks, extracts and counts are put together from pieces of the source, and TeX skips the blank behind \o.
+        names = {'ø': r'\o', 'ß': r'\ss', 'Å': r'\AA', 'ö': r'\"o'}
+
+        def by_command(s: str) -> str:
+            return re.sub(r'([øßÅö])(\w?)( (?![&\\]))?', lambda m: names[m[1]] + ('' if m[1] == 'ö' else '{}' if m[2] else '\\' if m[3] else '') + m[2] + (m[3] or ''), s)
+
+        def printed(s: str) -> str:
+            return re.sub(r'\{\}|(?<!\\)\\(?= )|\s+(?=&|\\(?!TC(?:del|add)))', '', spelled(s))  # no blank is printed at the edge of a cell or a line
+
+        places = ['In Tromsø the radiation is 5 Å or more.', r'{\bf Tromsø} and \emph{by Gauß} too.', r'One\footnote{From Tromsø and Gauß here.} note.', r'\name{Gauß}{Carl Friedrich}', r'It is \lstinline{solve}. By Hölder, \verb|x|, and Gauß.',
+                  r'\begin{tabular}{ll} Tromsø & North \\ Gauß sum & 5 Å \end{tabular}', '\\begin{algorithm}\\begin{algorithmic}\n\\State go to Tromsø\n\\State then north\n\\end{algorithmic}\\end{algorithm}',
+                  '\\begin{algorithm}\ngo to Tromsø \\;\nthen north \\;\n\\end{algorithm}', '\\begin{itemize}\n\\item by Gauß\n\\item and Green\n\\end{itemize}', '\\begin{thebibliography}{9}\n\\bibitem{a} C. Gauß and S. Green.\n\\end{thebibliography}']
+        pairs = [*((x, '') for x in places), *(('', x) for x in places), ('By Gauß and Green, it is good.', 'By Gauß, it is good.'), *((places[n], places[n].replace(a, b)) for n, a, b in ((4, 'solve', 'x'), (5, 'North', 'South'), (5, '\\end', '\\\\ 7 Å & Weiß \\end'), (6, 'then', 'and')))]
+        for pair in pairs:
+            found = []
+            for way in (str, by_command):
+                old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\nIt is here.\n\n{way(x)}\n\nIt was there.\n\\end{{document}}\n' for x in pair)
+                edits, missing, _ = engine.compare(old, new)
+                with tempfile.TemporaryDirectory() as t:
+                    (Path(t) / f'{BEFORE}.tex').write_text(old, encoding='utf-8')
+                    quotes = report.Quotes(Path(t), new)
+                    said = [printed(quotes.text(kind, x)) for e in edits for kind, x in (('del', e.gone), ('add', e.come))]
+                found.append((printed(engine.render(new, edits)), said, [*map(dict, check.unexplained(old, new, edits, missing))]))
+            with self.subTest(pair):
+                self.assertEqual(*found)
 
     def test_blanks_and_needless_braces_make_no_other_formula(self) -> None:
         # \bar u and \bar{u} print the same.

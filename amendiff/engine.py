@@ -31,7 +31,6 @@ from .reader import (
     INLINE,
     LIST_ENV,
     NAME,
-    NAMES,
     OPENS,
     OVERLAID,
     STEP,
@@ -315,9 +314,16 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
     return out + [(p, []) for p in P[x:]] + [([], q) for q in Q[y:]]
 
 
+def closing(s: str) -> str:
+    """The braces that keep the blank behind a piece of source, which TeX skips when a command ends the piece."""
+    _, command, name = s.rpartition('\\')
+    return '{}' if command and name.rstrip().isalpha() else ''
+
+
 def side_by_side(texts: Iterable[str]) -> str:
-    """Pieces of a source with a blank between them, which the name of a letter at the end of a piece would take."""
-    return ' '.join(re.sub(rf'(\\(?:{NAMES}))\s*$', r'\1{}', x) for x in texts)
+    """Pieces of a source with a blank between them. All that put such pieces together do it here."""
+    *pieces, last = [*texts] or ['']
+    return ''.join(f'{x.rstrip()}{end} ' if (end := closing(x)) else f'{x} ' for x in pieces) + last
 
 
 def words_of(atoms: list[Atom], block: Block) -> list[str]:
@@ -1246,7 +1252,8 @@ class Marker:
                 body = parts[0].source
                 side = (self.new_text[spot.end - 1], bare(body)[0]) if spot is after else (bare(body)[-1], self.new_text[spot.start])
                 gap = '' if any(map(CJK_LINE.match, side)) else ' '
-                lead, trail = (gap, '') if spot is after else ('', gap)
+                ends = closing(self.new_text[spot.start:spot.end]) if gap and spot.kind == 'word' else ''  # other commands can read what follows them
+                lead, trail = (ends + gap, '') if spot is after else ('', gap)
                 out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}{struck(body)}{trail}', f'{lead}{{\\TCgoing {bare(body)}}}{trail}'))], parts[0].weight, gone=bare(body)))
                 return
         # What stood in the title goes below it.

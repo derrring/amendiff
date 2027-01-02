@@ -63,11 +63,12 @@ REFERENCE = re.compile(r'\w*cite\w*|\w*ref|url|href|gls\w*|ac[slfp]?')
 LETTERS = {'ss': 'ß', 'ae': 'æ', 'AE': 'Æ', 'oe': 'œ', 'OE': 'Œ', 'aa': 'å', 'AA': 'Å', 'o': 'ø', 'O': 'Ø', 'l': 'ł', 'L': 'Ł', 'i': 'ı', 'j': 'ȷ'}
 ACCENTS = dict(zip('`\'^"~=.cvuHkrbd', '\u0300\u0301\u0302\u0308\u0303\u0304\u0307\u0327\u030c\u0306\u030b\u0328\u030a\u0331\u0323'))
 NAMES = '|'.join(LETTERS)
-SKIPPED = r'(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)(?=\S)'
+SKIPPED = r'(?:[ \t]+|[ \t]*\n[ \t]*)(?=\S)'
 NAMED = rf'\\(?:{NAMES})(?![A-Za-z])(?:\{{\}}|{SKIPPED}(?=[^\W_]|\\(?:["\'`^~=.]|(?:{NAMES}|[cvuHkrbd])(?![A-Za-z])))|(?!\{{))'
 OVER = rf'\\(?:["\'`^~=.]|[cvuHkrbd](?![A-Za-z])(?:{SKIPPED})?)'
 ACCENT = rf'{OVER}(?:\{{(?:[A-Za-z]|{NAMED})\}}|[A-Za-z]|{NAMED})'
 ACCENT = rf'{OVER}\{{{ACCENT}\}}|{ACCENT}|(?!\\[ij]){NAMED}'
+SPELLED = re.compile(rf'\\(?P<code>{"|".join(sorted(VERBATIM))})(?![A-Za-z])\*?|(?P<word>\{{(?:{ACCENT})\}}|{ACCENT})(?P<blank>{SKIPPED})?')
 # Chinese characters and Japanese kana, which are written without blanks between words: each is a word of its own.
 CJK = r'\u2e80-\u2fdf\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff'
 CJK_LINE = re.compile(rf'[{CJK}\u3000-\u303f\uff00-\uffef]')  # these and their punctuation: no blank stands beside them
@@ -114,6 +115,19 @@ INLINE = {'word', 'math', 'call'}
 HOLDS = {'table', 'lines'}  # atoms that have others inside
 
 
+def code_end(s: str, name: str, j: int, end: int | None = None) -> int:
+    r"""The position after code in a line, \verb|...|, \lstinline[...]{...} or \mintinline{language}|...|, whose name ends at j, or 0."""
+    end = len(s) if end is None else end
+    if name != 'verb':
+        j = past(r'(?:\[[^\]]*\])?', s, j, end)
+    if name == 'mintinline' and s.startswith('{', j):
+        j = group_end(s, j)
+    if not 0 < j < end:
+        return 0
+    stop = group_end(s, j, comments=False) if s[j] == '{' else s.find(s[j], j + 1, end) + 1
+    return stop if j < stop <= end else 0
+
+
 def letters(word: str) -> str:
     """A word as it prints, however its accents are written: with a command, in braces, or as one sign."""
     def one(m: re.Match[str]) -> str:
@@ -131,12 +145,13 @@ def letters(word: str) -> str:
 
 def spelled(s: str) -> str:
     """A source with each of its accents as letters() has it, and without the blanks that TeX skips there. Code in a line stays."""
-    code = rf'\\(?:{"|".join(sorted(VERBATIM))})(?![A-Za-z])\*?(?:\[[^\]]*\]|\{{\w*\}})*(?:\{{(?:[^{{}}]|\{{[^{{}}]*\}})*\}}|(?P<end>[^\w\s{{\[]).*?(?P=end))'
-
-    def one(m: re.Match[str]) -> str:
-        return letters(m['word']) + ('' if re.search(rf'\\(?:{NAMES})$', m['word']) else m['blank'] or '') if m['word'] else m[0]
-
-    return re.sub(rf'{code}|(?P<word>\{{(?:{ACCENT})\}}|{ACCENT})(?P<blank>{SKIPPED})?', one, s)
+    out, i = '', 0
+    while m := SPELLED.search(s, i):
+        stop = code_end(s, m['code'], m.end()) or m.end() if m['code'] else m.end()
+        bare = m['word'] and re.search(rf'\\(?:{NAMES})$', m['word'])  # the blank behind it is not printed
+        out += s[i:m.start()] + (letters(m['word']) + (m['blank'] or '') * (not bare) if m['word'] else s[m.start():stop])
+        i = stop
+    return out + s[i:]
 
 
 def weigh(s: str) -> int:
@@ -446,20 +461,10 @@ class Reader:
         return k
 
     def verbatim(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
-        r"""\verb|...|, \lstinline[...]{...}, \mintinline{language}|...|. A percent sign in it is a character."""
-        if name not in VERBATIM:
+        """Code in a line. A percent sign in it is a character."""
+        if name not in VERBATIM or not (stop := code_end(self.s, name, after, end)):
             return 0
-        s, j = self.s, after
-        if name != 'verb':
-            j = past(r'(?:\[[^\]]*\])?', s, j, end)
-        if name == 'mintinline' and s.startswith('{', j):
-            j = group_end(s, j)
-        if not 0 < j < end:
-            return 0
-        stop = group_end(s, j, comments=False) if s[j] == '{' else s.find(s[j], j + 1, end) + 1
-        if not j < stop <= end:
-            return 0
-        self.add('call', i, stop, place, flow, s[i:stop])
+        self.add('call', i, stop, place, flow, self.s[i:stop])
         return stop
 
     def conditional(self, name: str, i: int, after: int, end: int, place: int, flow: str) -> int:
