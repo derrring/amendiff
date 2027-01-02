@@ -97,8 +97,8 @@ nearly the same: an author can give a label to another formula (decided 2027-01-
 **A paragraph that was split or joined** has a bar in the margin, as high as a line, and an entry in the list (`breaks()`). A sign in
 the text would print what neither version has. The text on one side of the break has to be the old one. Where both sides changed, the
 marks show it: added text goes on in the next paragraph, and deleted text over two paragraphs is printed as two. The bar is that of the pictures
-(`pictures.BARS`), blue for a new paragraph and red for one that is gone. An empty line that came or went before a displayed formula
-or behind a list is in `missing`, as `\par`.
+(`pictures.BARS`), blue for a new paragraph and red for one that is gone. An empty line that came or went before a displayed formula,
+behind a list or in a footnote is in `missing`, as `\par`. One beside a figure or a table that stands within a paragraph is told nowhere.
 
 A change that no edit can show goes to the list `missing`. An edit that the repair took out is no longer `shown`. Both
 are in the list of changes under *Other changes, shown as LaTeX source*, as source with `-` and `+`. So is a block

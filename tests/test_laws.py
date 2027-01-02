@@ -185,7 +185,9 @@ class Laws(unittest.TestCase):
             (f'{one}\n\n{three}\n\n{two}', f'{one} {two}', [('del', 'For'), ('join', 'For')]),
             (f'{one} {two}', f'{one}\n\n{three}\n\n{two}', [('add', 'Both'), ('split', 'For')]),
             (f'{one}\\par {two}', f'{one}\n\n{two}', []),
-            (f'{one} {two}', f'\\textcolor{{red}}{{{one}}}\n\n\\textcolor{{red}}{{{two}}}', [('split', 'For')]),
+            (f'{one}\\\\\n{two}', f'{one}\n\n{two}', [('split', 'For')]),
+            ('第一个问题是线性的，它有封闭形式的解。\n\n「第二个」问题目前只知道弱解的存在。', '第一个问题是线性的，它有封闭形式的解。「第二个」问题目前只知道弱解的存在。', [('join', '「第二个」问题目前只知道弱解的存在。')]),
+            (f'{one} {two}', f'\\updated{{{one}}}\n\n\\updated{{{two}}}', [('split', '\\updated')]),
             (f'{one}\\footnote{{{two}}}', f'{one}\n\n{two}', [('del', 'For'), ('add', 'For')]),
             (f'{two} {one} {two}', f'{two}\n\n{one} {two}', [('split', 'The')]),
             (f'{two[:30]} {one} {three} {two[:30]}', f'{two[:30]} {one}\n\n{three} {two[:30]}', [('split', 'Both')]),
@@ -199,13 +201,13 @@ class Laws(unittest.TestCase):
             with self.subTest(old=old, new=new):
                 marks, missing, _ = engine.compare(page % old, page % new)
                 self.assertEqual([(e.kind, (page % new)[e.at:].split()[0].split('{')[0]) for e in marks], found)
-                self.assertLessEqual({x.text for x in missing}, {'\\par', '\\noindent', '\\textcolor{red}{...}'})
+                self.assertLessEqual({x.text for x in missing}, {'\\par', '\\noindent', '\\updated{...}'})
                 self.assertNotIn('join', [e.kind for e in engine.compare(page % old, page % new, deletions=False)[0]])
 
-    def test_an_empty_line_beside_a_formula_or_a_list_is_listed(self) -> None:
-        page = '\\documentclass{article}\n\\begin{document}\nThe valley is wide and green in spring.%s\\begin{equation}\na = b.\n\\end{equation}\n\\begin{quote}It is dry.\\end{quote}%sAnd no one goes there.\n\\end{document}\n'
-        marks, missing, _ = engine.compare(page % ('\n', '\n\n'), page % ('\n\n', '\n'))
-        self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('add', '\\par'), ('del', '\\par')]))
+    def test_an_empty_line_in_a_footnote_or_beside_a_formula_or_a_list_is_listed(self) -> None:
+        page = '\\documentclass{article}\n\\begin{document}\nThe valley\\footnote{It is far.%sNo road goes there.} is wide and green in spring.%s\\begin{equation}\na = b.\n\\end{equation}\n\\begin{quote}It is dry.\\end{quote}%sAnd no one goes there.\n\\end{document}\n'
+        marks, missing, _ = engine.compare(page % ('\n', '\n', '\n\n'), page % ('\n\n', '\n\n', '\n'))
+        self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('add', '\\par'), ('add', '\\par'), ('del', '\\par')]))
 
     def test_text_that_moved_is_deleted_and_added(self) -> None:
         page = '\\documentclass{article}\n\\begin{document}\n%s\n\n%s\n\\end{document}\n'

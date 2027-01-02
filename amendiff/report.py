@@ -33,6 +33,7 @@ from .formula import beginning
 from .marks import ADDED, DELETED, MARKS, Colour
 from .proof import Proof, Spot
 from .reader import (
+    CJK_LINE,
     COMMENT,
     HEADING,
     HEADINGS,
@@ -196,7 +197,7 @@ class Quotes:
         reader = Reader(source)
         reader.read(0, len(source), 0, 'arg')
         out = ''
-        end, count = -1, 0
+        end, count = -1, 0.
         for a in (y for x in reader.atoms for y in x.inner or (x,)):
             if a.kind not in INLINE and a.kind != 'display':
                 continue
@@ -209,7 +210,7 @@ class Quotes:
                 raw = self.reference(kind, raw) or len(raw) > LONG and not raw.startswith(ADDRESS) and self.held(kind, raw) or f'\ue000{raw}\ue001'
             # A footnote can stand at a word without a blank.
             gap = ' ' if re.search(r'[\s~]|\\\\', source[max(end, 0):a.start]) or a.start != end and raw[0].isalnum() and out[-1:] not in '([{-/' else ''
-            count += bool(gap) or end < 0
+            count += 1 if gap or end < 0 else .5 * bool(CJK_LINE.match(raw))  # Chinese and Japanese have no blanks
             if count > most:
                 return ' '.join(out.split()) + ' ...'
             out += gap + raw

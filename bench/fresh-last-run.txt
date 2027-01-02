@@ -12,7 +12,7 @@
 2603.03713 left out: no source, PDF only
 2603.03943 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) unchanged 0.0% runs 20 rounds 3 edits 298 lowered 8 given up 0 formulas in parts 10 (0 off) list 100 words off 4/6634 faults on the pages 0 source kept True 4.2+76 s
 2603.04065 pass errors 0 wrong 0 not shown 0.3% (never tried 0.3%) unchanged 0.0% runs 17 rounds 2 edits 1990 lowered 0 given up 1 formulas in parts 25 (0 off) list 1199 words off 0/15471 faults on the pages 0 source kept True 12.5+87 s
-2603.04190 pass errors 0 wrong 0 not shown 0.4% (never tried 0.3%) unchanged 0.3% runs 26 rounds 6 edits 964 lowered 10 given up 1 formulas in parts 59 (0 off) list 461 words off 2/5872 faults on the pages 0 source kept True 2.4+65 s
+2603.04190 pass errors 0 wrong 0 not shown 0.4% (never tried 0.3%) unchanged 0.3% runs 26 rounds 6 edits 964 lowered 10 given up 1 formulas in parts 59 (0 off) list 458 words off 2/5872 faults on the pages 0 source kept True 1.9+50 s
 2603.04365 pass errors 0 wrong 0 not shown 2.0% (never tried 0.3%) unchanged 0.0% runs 29 rounds 8 edits 855 lowered 13 given up 6 formulas in parts 40 (0 off) list 435 words off 0/9985 faults on the pages 0 source kept True 12.9+185 s
 2603.04832 pass errors 0 wrong 0 not shown 0.2% (never tried 0.2%) unchanged 0.0% runs 12 rounds 1 edits 89 lowered 0 given up 0 formulas in parts 6 (0 off) list 29 words off 0/9588 faults on the pages 0 source kept True 15.2+55 s
 2603.05174 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 13 rounds 2 edits 157 lowered 2 given up 0 formulas in parts 12 (0 off) list 83 words off 0/19190 faults on the pages 0 source kept True 10.4+64 s

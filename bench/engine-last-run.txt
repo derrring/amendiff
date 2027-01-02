@@ -37,10 +37,10 @@
 2603.03245 pass errors 0 wrong 0 not shown 0.7% (never tried 0.7%) unchanged 0.0% runs 9 rounds 2 edits 804 lowered 3 given up 0 formulas in parts 23 (0 off) list 418 words off 0/4321 faults on the pages 0 source kept True 1.7+29 s
 2603.03622 pass errors 0 wrong 0 not shown 0.0% (never tried 0.0%) unchanged 0.0% runs 7 rounds 1 edits 115 lowered 0 given up 0 formulas in parts 10 (0 off) list 36 words off 0/1839 faults on the pages 0 source kept True 1.2+12 s
 2603.03974 pass errors 0 wrong 0 not shown 0.4% (never tried 0.4%) unchanged 0.0% runs 11 rounds 2 edits 1117 lowered 4 given up 0 formulas in parts 107 (0 off) list 384 words off 176/5908 faults on the pages 0 source kept True 3.5+44 s
-2603.04104 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 0.0% runs 11 rounds 2 edits 436 lowered 1 given up 0 formulas in parts 17 (0 off) list 205 words off 0/3970 faults on the pages 0 source kept True 4.4+26 s
+2603.04104 pass errors 0 wrong 0 not shown 0.1% (never tried 0.1%) unchanged 0.0% runs 11 rounds 2 edits 437 lowered 1 given up 0 formulas in parts 17 (0 off) list 206 words off 0/3970 faults on the pages 0 source kept True 2.0+14 s
 
 40 papers, 34 used, 0 crashed; compiles 34, numbers right too 34, shown too 34, pages right too 33, unchanged text left alone too: PASS 33 of 34
 not shown: median 0.3%, largest 2.1%; all papers together 0.6%
 unchanged: median 0.0%, largest 2.5%; all papers together 0.4%
 new source kept in 34; words off 198 of 220285; formulas in parts 798, off 0; lists put into the marked source 34
-runs of TeX: 560, most 64; repair: 83 rounds, 65 edits lowered, 73 given up of 19048; most rounds 7
+runs of TeX: 560, most 64; repair: 83 rounds, 65 edits lowered, 73 given up of 19049; most rounds 7

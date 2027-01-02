@@ -21,11 +21,12 @@ repairs was found by reading all of the code again and trying what looked doubtf
 Left as they are: a right mark that stays out where three causes meet, since a mark comes back once; numbers that a document counts
 with `\newcount`.
 
-**0.5.0**, no mark on what did not change (decided 2027-01-02), is built and waits for its review. Words in a row that both versions
+**0.5.0**, no mark on what did not change (decided 2027-01-02), is built. Words in a row that both versions
 have are not marked, whichever paragraphs they are in, a paragraph that was split or joined has a bar in the margin and a line in the
 list, and a label says which formula or table it is. It goes out after 0.4.1.
 
-Left as it is: where both sides of a break changed, only the marks show that there was one.
+Left as it is: where both sides of a break changed, only the marks show that there was one. A `\\` that came or went by itself is told
+nowhere, 20 times in 12 of the 71 papers, most of them in the addresses of the authors.
 
 **0.5.1**, the same program in better parts, and only the parts that 0.6.0 works on (decided 2027-01-01). Nothing else goes into it,
 so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.5.0: they stay the same, letter for letter.
@@ -49,19 +50,22 @@ The definitions of the marks stay in Python strings, and the rest of `Marker` an
 stand in the way of nothing.
 
 **0.6.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
-the same repair makes the result faster and more complete. 45 of the 71 papers need a repair. The 12 with the most runs have 43%
-of all runs, and 2 of the 3 papers that fail are among them (the run of `docs/evaluation.md`).
+the same repair makes the result faster and more complete. 42 of the 71 papers need a repair. The 12 with the most runs have 40%
+of all runs, and one of the 2 papers that fail is among them (the run of `docs/evaluation.md`).
 
 - **A mark that is known to fail is lowered before the first run.** A deleted command that nothing can print as the old version
   did is printed by its name, and the check of the pages takes the mark out again, a round for each of its levels.
 - **No file is compiled twice.** Of 163 trials in six papers with many, 10 had a file that one before them had, and cost up to 19 s
   of 111. Their results are kept, after `repair.py` is in two parts.
 - **Only the pages that changed are read again.** Outside of TeX the same papers take 10 to 35 s each, most of it for the reading.
-- **The causes of the repairs, in order of what they cost**, over the 45 papers. Of 195 steps 77 follow a page that reads wrong and
-  59 an error of TeX. Only a cause that several papers share is taken up. If each paper has its own, this item is dropped.
+- **The causes of the repairs, in order of what they cost**, over the 45 papers that needed one before 0.5.0. Of 195
+  steps 77 follow a page that reads wrong and 59 an error of TeX. Only a cause that several papers share is taken up. If each paper has
+  its own, this item is dropped.
+- **A long text in which every sentence changed** is compared in 13 s when it has 50,000 words, and in 1 s before 0.5.0: `kept()` holds each
+  row of words against all pairs. In the papers it does not show.
 
-Three numbers tell whether it helped: the runs of TeX for all papers (about 1520), the part of the change that is not shown (1.67%) and
-the papers that pass (64). More than half of what is not shown is in 2603.01463, most of it deleted code, which is meant to be
+Three numbers tell whether it helped: the runs of TeX for all papers (about 1410), the part of the change that is not shown (1.69%) and
+the papers that pass (69). More than half of what is not shown is in 2603.01463, most of it deleted code, which is meant to be
 in the list only.
 
 **When TeX Live 2027 is out**, all tests run with it once on Linux and on Windows, and the 71 papers once. The weekly run is on Linux

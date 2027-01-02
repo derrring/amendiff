@@ -92,7 +92,7 @@ def align(old: list[Atom], new: list[Atom]) -> list[tuple[int | None, int | None
 KEPT = 8  # so many words in a row, which each version has once, did not change, whichever paragraphs they are in
 
 
-ELSEWHERE = re.compile(rf'{HEADING.pattern}|\\[A-Za-z]*(?:note|caption|title|thanks|author|address|date|marginpar)[A-Za-z]*(?![A-Za-z])')  # what prints its text at another place, or in another way
+ELSEWHERE = re.compile(rf'{HEADING.pattern}|\\[A-Za-z]*(?:note|caption|title|thanks|author|address|marginpar)[A-Za-z]*(?![A-Za-z])|\\date(?![A-Za-z])')  # what prints its text at another place, or in another way
 
 
 def elsewhere(atoms: list[Atom]) -> list[str]:
@@ -849,16 +849,17 @@ class Marker:
 
     def paragraphs(self, pairs: list[tuple[int | None, int | None]]) -> None:
         """The signs for the paragraphs that were split or joined. At a place with other marks the sign comes first, but behind
-        deleted paragraphs, which end the one that the sign stands in. An empty line before a displayed formula or behind a list moves
-        the text a little, and is in `missing`."""
-        before = set(pairs)
+        deleted paragraphs, which end the one that the sign stands in. An empty line before a displayed formula, behind a list or in a
+        footnote is in `missing`."""
+        before, out_of = set(pairs), elsewhere(self.new)
         for kind, j in breaks(pairs, self.old, self.new):
             at = self.new[j].start
             if kind == 'split' or self.deletions:
                 behind = next((n for n, e in enumerate(self.out) if e.at > at or e.at == at and not e.pieces[0].levels[0].startswith('\\par')), len(self.out))
                 self.out.insert(behind, Edit(kind, [Piece(at, (f'\\TC{kind}{{}}',))], 0))
         for x, y in pairs:
-            if x and y and (x - 1, y - 1) in before and self.old[x].par != self.new[y].par and (self.new[y].kind == 'display' or self.new[y - 1].key.startswith('\\end{')):
+            if x and y and (x - 1, y - 1) in before and self.old[x].par != self.new[y].par and (
+                    self.new[y].kind == 'display' or in_line(self.new[y]) and (out_of[y] or self.new[y - 1].key.startswith('\\end{'))):
                 self.missing.append(Missing('add' if self.new[y].par else 'del', '\\par', 0, self.new[y].start))
 
     def arguments(self, a: Atom, b: Atom) -> None:
@@ -1353,7 +1354,7 @@ def opened(raw: str) -> str:
     return raw + {'{': '...}', '[': '...]'}.get(raw[-1], '')
 
 
-NO_TEXT = re.compile(rf'\\(?:begin|end|item|bibitem|caption)(?![A-Za-z])|{HEADING.pattern}|\\\\|[&^_#]')
+NO_TEXT = re.compile(rf'\\(?:begin|end|item|bibitem|caption)(?![A-Za-z])|{HEADING.pattern}|[&^_#]')
 
 
 def breaks(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: list[Atom]) -> Iterator[tuple[str, int]]:
@@ -1374,14 +1375,9 @@ def breaks(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: lis
                     begins = False
         return found
 
-    def opening(j: int) -> int:
-        """What the word at j begins with: a bracket, or \\emph{ and the like."""
-        while j and in_line(new[j - 1]) and new[j - 1].end == new[j].start:
-            j -= 1
-        return j
-
     where = elsewhere(old), elsewhere(new)
-    stayed = {i: j for i, j in pairs if i is not None and j is not None and old[i].weight and new[j].weight and old[i].kind == new[j].kind in (*INLINE, 'display')}
+    paired = {i: j for i, j in pairs if i is not None and j is not None}
+    stayed = {i: j for i, j in paired.items() if old[i].weight and new[j].weight and old[i].kind == new[j].kind in (*INLINE, 'display')}
     its_new = set(stayed.values())
     for (a, b), (i, j) in pairwise((i, j) for i, j in stayed.items() if not where[0][i] and not where[1][j]):
         before, now = (begun(old, where[0], a, i), begun(new, where[1], b, j)) if new[j].kind in INLINE else (None, None)
@@ -1392,7 +1388,7 @@ def breaks(pairs: list[tuple[int | None, int | None]], old: list[Atom], new: lis
                 yield 'split', now[0]
         elif now == [] and before:
             if (y := next(x for x in range(before[-1], i + 1) if old[x].weight and old[x].kind in INLINE)) in stayed:
-                yield 'join', opening(stayed[y])
+                yield 'join', next(paired[x] for x in range(before[-1], y + 1) if x in paired)  # with the bracket or the \emph{ that it begins with
             elif (y := next(x for x in range(before[0] - 1, a - 1, -1) if old[x].weight)) in stayed:
                 yield 'join', next(x for x in range(stayed[y] + 1, j + 1) if in_line(new[x]) and new[x].start > new[x - 1].end or x == j)
 

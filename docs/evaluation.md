@@ -89,7 +89,7 @@ about them.
   | third | 0.5% | 28.1% | 5.0% |
 
   One paper shows less than nine tenths, 2603.01463: most of what it does not show is deleted listings of code, which are listed only.
-  The repair takes 138 rounds for the 52 papers of the first two sets and gives up 134 of 30,280 edits. For the 19 of the third set
+  The repair takes 138 rounds for the 52 papers of the first two sets and gives up 134 of 30,281 edits. For the 19 of the third set
   it takes 95 in place of 265, and gives up 132 of 12,126 edits in place of 967. Before it read the pages back it gave up fewer, 65 in
   all, and left what was wrong there. 1687 formulas are marked in parts, and each gives its old formula back. The new source
   comes back from all 71. The words differ by 243 of 486,741.
