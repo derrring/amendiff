@@ -743,6 +743,17 @@ BOXES = ('math', 'call')  # ulem makes one box of each
 CLOSER = re.compile(r'[{}\]&]|\\end(?![A-Za-z])|\\\\|\\label(?![A-Za-z])')
 
 
+@dataclass
+class Gone:
+    """A part of what was deleted at one place: text that runs on, a heading, a displayed formula, a picture or one of HOLDS."""
+    kind: str
+    source: str
+    weight: int
+    starts: bool = False  # a paragraph
+    item: bool = False  # it begins an item of a list
+    picture: tuple[int, int, str] | None = None  # its number, place and source; `source` is what stands for it
+
+
 class Marker:
     """Turns the pairing into edits, and keeps a list of the changes that no edit shows."""
 
@@ -1131,24 +1142,13 @@ class Marker:
                              sum(new[k].weight for run in runs for k in run), words, said='' if head.startswith('end') else f'{head} {words}'.strip()))
         return stop - 1 if full else j
 
-    def deletion(self, gone: list[int], seen: int) -> None:
-        """Puts what was deleted at one place of the new source: in the line where the change is inside a paragraph, else between paragraphs."""
-        text, old, new, out, missing = self.old_text, self.old, self.new, self.out, self.missing
-        parts: list[tuple[str, str, int, bool]] = []  # kind, source, weight, starts a paragraph
-        here = new[seen + 1].start if seen + 1 < len(new) else new[-1].end
+    def parts(self, gone: list[int], here: int) -> list[Gone]:
+        """What was deleted at one place of the new source, in the parts that print apart from each other. What prints nothing by
+        itself, or cannot be printed, goes to the list with the place `here`."""
+        text, old, missing = self.old_text, self.old, self.missing
+        out: list[Gone] = []
         heading = None  # the place of the heading that the atoms belong to
         fresh = False
-        items: set[int] = set()  # the parts that begin an item of a list
-        pictures: dict[str, tuple[int, int, str]] = {}  # number, place and source of each, by what stands for it
-
-        def went(piece: Piece, kind: str, body: str, weight: int) -> None:
-            if kind == 'picture':
-                number, start, raw = pictures[body]
-                out.append(Edit('picture', [piece], weight, gone=raw, number=number, old_at=start))
-            else:
-                words = in_words(kind, self.names.source(body) if kind == 'lines' else body)
-                out.append(Edit('del', [piece], weight, gone=words, said=words if kind == 'lines' else None))
-
         last, item = None, False
         title_at, closes = None, False  # the place of the title of a deleted environment, and whether it has words
         spaced = False  # whether a blank stood before this atom, or before the braces that precede it
@@ -1163,28 +1163,26 @@ class Marker:
                 raw = f'\ue000{raw}\ue001' if a.kind in BOXES else raw
                 gap, spaced = ' ' if spaced else '', False
                 kind = 'text' if heading is None else 'heading'
-                position = len(parts)
-                if parts and parts[-1][0] == kind and not a.par and not fresh:
-                    parts[-1] = (kind, parts[-1][1] + gap + raw, parts[-1][2] + a.weight, parts[-1][3])
+                opens = title_at is not None and not closes
+                said = '(' + raw if opens else raw
+                if out and out[-1].kind == kind and not a.par and not fresh:
+                    out[-1].source += gap + said
+                    out[-1].weight += a.weight
                 else:
-                    parts.append((kind, raw, a.weight, a.par or fresh or kind == 'heading'))
-                    if item:
-                        items.add(position)
-                if title_at is not None and not closes:
-                    parts[-1], closes = (kind, parts[-1][1].removesuffix(raw) + '(' + raw, *parts[-1][2:]), True
+                    out.append(Gone(kind, said, a.weight, a.par or fresh or kind == 'heading', item))
+                closes = closes or opens
                 item = False
                 fresh = False
             elif a.kind in ('display', *HOLDS):
                 item = False
-                parts.append((a.kind, self.names.rename(raw), a.weight, False))
+                out.append(Gone(a.kind, self.names.rename(raw), a.weight))
                 if a.kind == 'table':
                     missing.append(Missing('del', raw[:table.body(raw, 0)], 0, here))
             elif a.kind == 'block':
                 missing.append(Missing('del', raw, a.weight, here))
             elif a.kind == 'picture':
                 n = next(self.numbers)
-                parts.append(('picture', f'\\TCnopicture{{{n}}}', a.weight, False))
-                pictures[parts[-1][1]] = n, a.start, raw
+                out.append(Gone('picture', f'\\TCnopicture{{{n}}}', a.weight, picture=(n, a.start, raw)))
             else:
                 if a.weight or a.key.startswith('\\begin') or SHORT.match(a.key) or a.key.startswith('\\item') and all(old[k].kind == 'struct' for k in gone if k > i):
                     missing.append(Missing('del', opened(raw) if SHORT.match(a.key) else raw, lost(a), here))
@@ -1193,7 +1191,7 @@ class Marker:
                     title_at, closes = a.place, False
                 elif a.key == ']' and a.place == title_at:  # in brackets, as every theorem has it, or it runs into the text
                     if closes:
-                        parts[-1] = (parts[-1][0], parts[-1][1] + ')', *parts[-1][2:])
+                        out[-1].source += ')'
                     title_at = None
                 if HEADING.match(a.key):
                     heading = a.place
@@ -1202,34 +1200,48 @@ class Marker:
                 fresh = fresh or bool(HEADING.match(a.key)) or a.key.startswith(('\\begin', '\\end', '\\item', '\\bibitem', '\\caption', '\\footnote'))
             last = a.end if a.kind in INLINE or a.key in ('{', '}') else None
         if title_at is not None and closes:  # the title of another environment ends behind it
-            parts[-1] = (parts[-1][0], parts[-1][1] + ')', *parts[-1][2:])
+            out[-1].source += ')'
+        return out
+
+    def went(self, x: Gone, piece: Piece) -> None:
+        if x.picture:
+            number, start, raw = x.picture
+            self.out.append(Edit('picture', [piece], x.weight, gone=raw, number=number, old_at=start))
+        else:
+            words = in_words(x.kind, self.names.source(x.source) if x.kind == 'lines' else x.source)
+            self.out.append(Edit('del', [piece], x.weight, gone=words, said=words if x.kind == 'lines' else None))
+
+    def deletion(self, gone: list[int], seen: int) -> None:
+        """Puts what was deleted at one place of the new source: in the line where the change is inside a paragraph, else between paragraphs."""
+        old, new, out = self.old, self.new, self.out
+        parts = self.parts(gone, new[seen + 1].start if seen + 1 < len(new) else new[-1].end)
         if not parts:
             return
         after = new[seen] if seen >= 0 else None
         before = new[seen + 1] if seen + 1 < len(new) else None
         if old[gone[0]].key.startswith('\\bibitem'):  # behind the definitions at the head of the bibliography
             before = next((x for x in new[seen + 1:] if x.kind != 'struct' or x.key.startswith(('\\bibitem', '\\end'))), before)
-        if self.lines == 'end' and old[gone[0]].par and before and before.par and all(kind == 'text' for kind, *_ in parts):
-            body = ' '.join(x for _, x, *_ in parts)
-            out.append(Edit('del', [Piece(before.start, tuple(f'\\TColdend{{{x}}} ' for x in (struck(body), bare(body))))], sum(x[2] for x in parts), gone=bare(body)))
+        if self.lines == 'end' and old[gone[0]].par and before and before.par and all(x.kind == 'text' for x in parts):
+            body = ' '.join(x.source for x in parts)
+            out.append(Edit('del', [Piece(before.start, tuple(f'\\TColdend{{{x}}} ' for x in (struck(body), bare(body))))], sum(x.weight for x in parts), gone=bare(body)))
             return
-        if 0 in items and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
-            for n, (kind, body, weight, _) in enumerate(parts):
-                lead = '\\par ' if n not in items else '\\TColdstep' if self.lines else '\\item[] '
-                texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), bare(body))
-                went(Piece(before.start, tuple(f'{lead}{{\\TCgoing {x}}} ' for x in texts)), kind, body, weight)
+        if parts[0].item and before and re.match(rf'\\(?:item|bibitem)(?![A-Za-z])|\\end\{{(?:{"|".join(LIST_ENV)})\}}', before.key):
+            for x in parts:
+                lead = '\\par ' if not x.item else '\\TColdstep' if self.lines else '\\item[] '
+                texts = SHOWN[x.kind](x.source) if x.kind in SHOWN else (struck(x.source), bare(x.source))
+                self.went(x, Piece(before.start, tuple(f'{lead}{{\\TCgoing {y}}} ' for y in texts)))
             return
         # The rest of a paragraph whose beginning went stays with it; one that went whole is a paragraph here too.
         begins = gone[0] > 0 and old[gone[0]].par
         within = gone[-1] + 1 < len(old) and not old[gone[-1] + 1].par and in_line(old[gone[-1] + 1]) and before is not None and before.flow == 'text' and in_line(before)
-        if len(parts) == 1 and parts[0][0] == 'text' and (self.lines or not (parts[0][3] and begins) or within):
+        if len(parts) == 1 and parts[0].kind == 'text' and (self.lines or not (parts[0].starts and begins) or within):
             spot = after if after and after.kind in INLINE and not (begins and within and not self.lines) else before if before and (before.kind in INLINE or within) else None
             if spot:
-                body, weight = parts[0][1], parts[0][2]
+                body = parts[0].source
                 side = (self.new_text[spot.end - 1], bare(body)[0]) if spot is after else (bare(body)[-1], self.new_text[spot.start])
                 gap = '' if any(map(CJK_LINE.match, side)) else ' '
                 lead, trail = (gap, '') if spot is after else ('', gap)
-                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}{struck(body)}{trail}', f'{lead}{{\\TCgoing {bare(body)}}}{trail}'))], weight, gone=bare(body)))
+                out.append(Edit('del', [Piece(spot.end if spot is after else spot.start, (f'{lead}{struck(body)}{trail}', f'{lead}{{\\TCgoing {bare(body)}}}{trail}'))], parts[0].weight, gone=bare(body)))
                 return
         # What stood in the title goes below it.
         title = gone[0] <= self.front and old[gone[0]].flow == 'arg'
@@ -1237,21 +1249,22 @@ class Marker:
         loose = not all(self.floats[0][i] for i in gone if old[i].weight)
         j = next((j for j in range(max(seen, self.behind if title else -1) + 1, len(new)) if self.allowed[j] and not (loose and self.floats[1][j])), None)
         at = new[j].start if j is not None else new[-1].end
-        for n, (kind, body, weight, starts) in enumerate(parts):
-            shut = '\\par ' if n + 1 == len(parts) and not (within and j == seen + 1) or n + 1 < len(parts) and parts[n + 1][3] or kind == 'heading' else ' '
+        for n, x in enumerate(parts):
+            kind, body = x.kind, x.source
+            shut = '\\par ' if n + 1 == len(parts) and not (within and j == seen + 1) or n + 1 < len(parts) and parts[n + 1].starts or kind == 'heading' else ' '
             if kind == 'display':
                 shut = '\\par ' if n + 1 == len(parts) and j is not None and new[j].par else ''
-                levels = [f'\\begingroup\\TCgoing {x}\\endgroup {shut}' for x in deleted_display(body)]
+                levels = [f'\\begingroup\\TCgoing {y}\\endgroup {shut}' for y in deleted_display(body)]
             elif kind == 'table':
-                levels = [f'\\par\\noindent {x}\\par ' for x in deleted_table(body)]
+                levels = [f'\\par\\noindent {y}\\par ' for y in deleted_table(body)]
             elif kind == 'lines':
                 levels = [*deleted_lines(body, caption=True)]
             elif kind == 'heading':
-                levels = [f'\\par\\noindent{{\\bfseries {x}}}{shut}' for x in (struck(body), f'\\TCgoing {bare(body)}')]
+                levels = [f'\\par\\noindent{{\\bfseries {y}}}{shut}' for y in (struck(body), f'\\TCgoing {bare(body)}')]
             else:
                 texts = SHOWN[kind](body) if kind in SHOWN else (struck(body), f'{{\\TCgoing {bare(body)}}}')
-                levels = [f'{chr(92) + "par " if starts or n == 0 else ""}{x}{shut}' for x in texts]
-            went(Piece(at, tuple(levels)), kind, body, weight)
+                levels = [f'{chr(92) + "par " if x.starts or n == 0 else ""}{y}{shut}' for y in texts]
+            self.went(x, Piece(at, tuple(levels)))
 
 
 def opening(kind: str, body: str) -> str:
