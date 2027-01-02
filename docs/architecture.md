@@ -231,10 +231,12 @@ Chinese characters and Japanese kana are written without blanks between words, s
 
 Three conventions have one definition each in `reader.py`, which the other modules use: where a comment begins
 (`COMMENT`, with `without_comments()`), which commands are headings (`HEADINGS`), and how a letter with an accent is
-written. `letters()` has one word for `Zo\"e`, `Zo\"{e}` and `Zoë`, as `spelled()` has for a whole source; only the
-comparison sees it, and the source keeps what the author wrote. The first two were written out in several places
-before, and the copies disagreed: a percent sign after `\\` was not a comment in the patterns and was one in the
-scanners, and `\chapter` began a block for the list of changes and not for the comparison.
+written. `letters()` has one word for `Zo\"e`, `Zo\"{e}` and `Zoë`, and `spelled()` does it for a whole source. The
+keys of the atoms and the checks that count words use them, and the source keeps what the author wrote. `\u{i}` and
+`\u{\i}` stay two words, since the first prints a dot. `\i` by itself is a command, since documents give this name to
+`\item`. The first two were written out in several places before, and the copies disagreed: a percent sign after `\\`
+was not a comment in the patterns and was one in the scanners, and `\chapter` began a block for the list of changes
+and not for the comparison.
 
 A command at `\` is read by the first of fourteen forms that fits (`reader.FORMS`): `\begin`, a closing command, a
 definition, a conditional, a command with arguments, and so on. Each form is a method that returns the position after
@@ -333,9 +335,10 @@ level, each with the text around it, and is where such a cause is looked for.
 | Marked passages of real papers are printed in their colour | the same as the planted words, on other people's classes | `bench/visible.py` | yes |
 | The exit status, what is printed, and what each option passes on | an option without effect, an error that ends with status 0 | `tests/test_cli.py` | no |
 
-Of these, only the second uses the pairing of the engine, and it takes from it only which old
-formula belongs to which new one. The word count reads the sources with a few patterns of its own. From the reader it takes
-only where the body and the title commands stand, and the names of the commands whose arguments are not printed.
+Of these, only the second uses the pairing of the engine, and it takes from it only which old formula belongs to which
+new one. The word count reads the sources with a few patterns of its own. From the reader it takes only where the body
+and the title commands stand, the names of the commands whose arguments are not printed, and the one form of an
+accent.
 
 Those that run every time name no class and no package. A finding that no simpler mark repairs is no error: it is
 printed on the command line and stands at the end of `changes.md`, and the exit status stays 0. `pdf.py` reads the PDFs

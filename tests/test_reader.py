@@ -32,7 +32,7 @@ class Reading(unittest.TestCase):
                 self.assertEqual(*([(a.kind, a.key) for a in atoms(f'The {x} here.')] for x in (one, two)))
         self.assertEqual([a.key for a in atoms('{KdV} is')], ['{', 'KdV', '}', 'is'])
         for word, *ways in (('Zoë', r'Zo\"e', r'Zo\"{e}', r'Zo{\"e}'), ('naïve', r'na\"\i ve', r'na\"{\i}ve', r'na\"ive'), ('François', r'Fran\c cois', r'Fran\c{c}ois'), ('Čech', r'\v Cech', r'{\v C}ech'),
-                            ('Erdős', r'Erd\H os', r'Erd{\H{o}}s'), ('Øre', r'\O re', r'\O{}re', r'{\O}re'), ('Straße', r'Stra\ss e', r'Stra{\ss}e'), ('Nguyễn', r'Nguy\~{\^e}n'), ('Brazovskĭ', r'Brazovsk\u\i{}', r'Brazovsk\u{\i}'), ('Ångström', r'\r{A}ngstr\"om', r'\AA ngstr{\"o}m')):
+                            ('Erdős', r'Erd\H os', r'Erd{\H{o}}s'), ('Øre', r'\O re', r'\O{}re', r'{\O}re'), ('Straße', r'Stra\ss e', r'Stra{\ss}e'), ('Nguyễn', r'Nguy\~{\^e}n'), ('Việt', r'Vi\d{\^e}t'), ('Brazovskĭ', r'Brazovsk\u\i{}', r'Brazovsk\u{\i}'), ('Ångström', r'\r{A}ngstr\"om', r'\AA ngstr{\"o}m')):
             for way in ways:
                 with self.subTest(way):
                     self.assertEqual([a.key for a in atoms(f'The {way} here.')], ['The', word, 'here', '.'])
@@ -40,8 +40,19 @@ class Reading(unittest.TestCase):
                     for page in ('We met %s there.', 'We met \\mbox{%s} there, and \\bibinfo{author}{%s, K.} too.', '\\begin{tabular}{ll} %s & 1 \\\\ b & 2 \\end{tabular}'):
                         old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n{page.replace("%s", x)}\n\\end{{document}}\n' for x in (way, word))
                         self.assertEqual(engine.compare(old, new)[:2], ([], []))
-        # The blank behind a letter does not go past a paragraph, and a command of the document can have the name of a letter.
-        self.assertEqual([(a.key, a.par) for a in atoms('Gro\\ss\n\nNext \\O{n} \\i')], [('Groß', True), ('Next', True), ('\\O{n}', False), ('ı', False)])
+        # The blank behind a letter does not go past a paragraph. A command of the document can have the name of a letter, and \i is often \item.
+        self.assertEqual([(a.key, a.par) for a in atoms('Gro\\ss\n\nNext \\O{n} \\i Last')], [('Groß', True), ('Next', True), ('\\O{n}', False), ('\\i', False), ('Last', False)])
+
+    def test_what_prints_otherwise_stays_a_change(self) -> None:
+        # The dot of an i under some accents, a blank behind a letter, code, and two characters that Unicode calls the same.
+        for one, two in ((r'Brazovsk\u{i}', r'Brazovsk\u{\i}'), (r'Jok\k{\i}bas', r'Jok\k{i}bas'), (r'Troms\o Bod\o', r'Troms\o{} Bod\o'), ('神山', '\ufa19山'), (r'\verb|\"a|', r'\verb|\"{a}|')):
+            for page in ('We met %s there.', '\\begin{tabular}{ll} %s & 1 \\\\ b & 2 \\end{tabular}'):
+                with self.subTest(two, page=page):
+                    old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n{page.replace("%s", x)}\n\\end{{document}}\n' for x in (one, two))
+                    self.assertTrue(engine.compare(old, new)[0])
+        # The words of a row are joined, and a letter at the end of a cell does not take the blank.
+        old, new = (f'\\documentclass{{article}}\n\\begin{{document}}\n\\begin{{tabular}}{{ll}} a & b \\\\{x} c & d \\end{{tabular}}\n\\end{{document}}\n' for x in ('', ' Troms\\o & North \\\\'))
+        self.assertEqual([*map(dict, check.unexplained(old, new, *engine.compare(old, new)[:2]))], [{}, {}])
 
     def test_blanks_and_needless_braces_make_no_other_formula(self) -> None:
         # \bar u and \bar{u} print the same.

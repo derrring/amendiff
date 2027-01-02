@@ -314,6 +314,11 @@ def match_blocks(P: list[Block], Q: list[Block], old: list[Atom], new: list[Atom
     return out + [(p, []) for p in P[x:]] + [([], q) for q in Q[y:]]
 
 
+def side_by_side(texts: Iterable[str]) -> str:
+    """Pieces of a source with a blank between them, which a command at the end of a piece would take."""
+    return ' '.join(re.sub(r'(\\[A-Za-z]+)$', r'\1{}', x) for x in texts)
+
+
 def words_of(atoms: list[Atom], block: Block) -> list[str]:
     if len(block) == 1 and atoms[block[0]].kind in HOLDS:
         return [a.key for a in atoms[block[0]].inner]
@@ -973,7 +978,7 @@ class Marker:
         part.run(pairs)
         if a and whole:
             source, weight = self.names.rename(self.old_text[a.start:a.end]), sum(x.weight for x in gone)
-            text = ' '.join(self.old_text[x.start:x.end] for x in gone if x.kind != 'struct')
+            text = side_by_side(self.old_text[x.start:x.end] for x in gone if x.kind != 'struct')
             lines = sum(x.par for x in (*inner, *b.inner))
             if part.lines == 'begin' and lines <= table.TALL:
                 piece = Piece(b.end, tuple(f'%\n{x}' for x in deleted_lines(source)))
@@ -1016,7 +1021,7 @@ class Marker:
             line = ' & '.join(shown)
             levels.append(f' {line} \\\\ ' if closed else f' \\\\ {line}')
         gone = [text[c.start:c.end] for c in row.cells]
-        self.out.append(Edit('del', [Piece(at, tuple(levels))], sum(map(weigh, gone)), gone=' '.join(gone)))
+        self.out.append(Edit('del', [Piece(at, tuple(levels))], sum(map(weigh, gone)), gone=side_by_side(gone)))
 
     def added(self, cells: list[table.Cell], whole: int) -> None:
         """New cells, in colour. In a table that the list tells as one change, whole is where it begins."""
@@ -1024,7 +1029,7 @@ class Marker:
         pieces = [p for c in cells for p in (Piece(c.start, ('{' + opening('add', self.new_text[c.start:c.end]), '{{\\color{tcadd}')), Piece(c.end, ('}}', '}}')))]
         come = [self.new_text[c.start:c.end] for c in cells]
         if weight := sum(map(weigh, come)):
-            self.out.append(Edit('add', pieces, weight, ' '.join(come), table=whole))
+            self.out.append(Edit('add', pieces, weight, side_by_side(come), table=whole))
 
     def cell(self, a: Atom, b: Atom, c: table.Cell, d: table.Cell) -> None:
         """One cell with its old value."""
@@ -1046,7 +1051,7 @@ class Marker:
     def beside(self, a: Atom, j: int, gone: list[table.Cell], rows: int) -> None:
         """The old table, crossed out: below the new one, or in a paragraph of its own when the two do not fit on a page."""
         b, source = self.new[j], self.names.rename(self.old_text[a.start:a.end])
-        text, weight = ' '.join(self.old_text[c.start:c.end] for c in gone), sum(weigh(self.old_text[c.start:c.end]) for c in gone)
+        text, weight = side_by_side(self.old_text[c.start:c.end] for c in gone), sum(weigh(self.old_text[c.start:c.end]) for c in gone)
         if rows <= table.TALL and not table.BREAKS.match(self.old_text, a.start) and not table.BREAKS.match(self.new_text, b.start):
             pieces = [Piece(b.start, ('\\TCtables ',)), Piece(b.end, (f'\\TCunder{{{unlabelled(source)}}}',))]
         else:
