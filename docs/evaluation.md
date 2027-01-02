@@ -15,7 +15,9 @@ repair the papers that they can touch were run again, 17 and then 21 of them, an
 
 All three sets are development data: the tool was improved on them.
 
-## Rules, fixed before the first run of the engine
+## Rules
+
+They were fixed before the first run of the engine. Later changes have their date.
 
 - A paper **passes** when the marked file compiles without an error, every labelled number is that of the clean new
   version, at most a tenth of the change is not shown, and, since 2026-12-28, the pages are right. Since 2027-01-02 at most a
@@ -74,13 +76,13 @@ about them.
 - **First run, second set.** The two failures, 2603.04365 and 2603.04065, used up the 60 rounds of the repair with
   errors left. In both, one cause sat in many edits: a package that the new version no longer loads, and `\proof ...
   \endproof` read as two commands. The repair now ends for any input (`docs/architecture.md`, § *The repair*).
-- **First run, third set.** What is not shown is 1.6% of the change in the median paper, against 0.4% and 0.3% in the
+- **First run, third set.** The share of the change that is not shown is 1.6% in the median paper, against 0.4% and 0.3% in the
   other two sets, and the repair takes 265 rounds for the 19 papers. In 2603.01463 every edit was given up. Its new version has
   the class `acmart` in place of `llncs`, so addresses, `CCSXML` and `\ccsdesc` are new, and no mark can stand in them. TeX
   reports most of these errors at `\maketitle`, where no edit is, and the 60 rounds were used up there. In 2603.01381
   16.2% is not shown: the Korean package `kotex` has a reading of its own for labels, which wants the five entries that
   LaTeX writes today, and the old references got two. Both were repaired after this run, in version 0.1.1.
-- **Now.** What is not shown, as a share of the change:
+- **Now.** Share of the change that is not shown:
 
   | set | median paper | worst paper | all papers together |
   |---|---|---|---|
@@ -131,7 +133,7 @@ taken out. Four were traced in its output with default options:
 The count of unmarked changes for latexdiff reads its own output, so its share of changes not shown is not comparable
 with that of the engine and is not in the table.
 
-## Made-up papers
+## Synthetic papers
 
 `python3 tests/made.py 40` builds forty papers and marks them: 843 of 846 planted changes are printed in the colour of
 their mark (2026-12-28). The other three are in formulas of papers 20 and 26 that are wider than the page or the column in the new
@@ -140,7 +142,7 @@ version without marks as well. This page said 846 before, when the check took th
 23,174 letters are coloured in these papers, and the words in which the two versions differ have 18,053. The rest is
 what is marked beyond the change itself, mostly formulas marked whole.
 
-## Running it
+## Reproduction
 
 `bench/papers.json`, `bench/fresh.json` and `bench/release.json` are the three sets, as `bench/select_papers.py` picked
 them.

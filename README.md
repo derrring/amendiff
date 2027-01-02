@@ -11,7 +11,7 @@ changes stands at its end.
 This is version 0.5. It does much and has been used by few: read [Known limits](#known-limits) before you
 send a marked PDF to somebody.
 
-## Install
+## Installation
 
 ```bash
 uv tool install git+https://github.com/derrring/amendiff    # or: pipx install git+https://github.com/derrring/amendiff
@@ -21,7 +21,7 @@ It needs Python 3.12 or later, no further Python packages, and a TeX Live with t
 document is written for. Without installing, `python3 -m amendiff` does the same from a copy of this repository.
 Until version 0.3.1 its name was amentex: remove that one with `uv tool uninstall amentex`.
 
-## Use
+## Usage
 
 ```bash
 amendiff examples/old.tex examples/new.tex -o out
@@ -46,7 +46,7 @@ A version can be a file of a revision in git, by its path from the current folde
 amendiff HEAD~3:paper.tex paper.tex -o out
 ```
 
-- **Text.** What was added is blue with a wavy line under it, what was deleted is red and struck out. Where a paragraph was split
+- **Text.** Added text is blue with a wavy line under it, deleted text is red and struck out. Where a paragraph was split
   in two, a blue bar stands in the margin, and a red one where two were joined. The list says it too.
 - **Formulas.** Where a part of a formula changed, that part is marked. A deleted displayed formula is crossed by one
   line, and an added one has a bar at its left. `--shade` puts both on a pale background as well.
@@ -57,26 +57,26 @@ amendiff HEAD~3:paper.tex paper.tex -o out
 - **Numbers.** Deleted text keeps the numbers that it had: a reference to an equation of the old version prints the old
   number. Its link leads to where the new version has that label, and there is none when the label is gone.
   In `beamer` it leads nowhere.
-- **What TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
+- **Text that TeX does not read is no change**: a comment, text inside a `comment` environment or `\iffalse`, and what stands
   behind `\end{document}`. In the preamble only a comment is left out.
-- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page and the line of each change in the
-  marked PDF, and a click opens the page. For this the lines of each page are numbered in the margin, in two columns at the
-  left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move nothing in the
-  text. A document that numbers its lines itself, as with `lineno`, gets no others, and the list gives the section there.
-  `changes.md` gives the page in the new version, as for a letter to a referee, and the number of the section, if it has one.
-  An entry of the references that `biblatex` prints has its own number there, and no page.
-  For a document in several files it gives the file and the line of the source too. An entry quotes only what was added and
-  what was deleted: `...` stands for the text between two changes, `[formula (2)]` for the formula that a change is in, as
-  `[reference 3]` for an entry of `biblatex`. What the text does not mark, or marks only as a whole, as a listing of code, is
-  in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With `--source-changes` the PDF
-  has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
+- **The list** stands at the end of the PDF, and in `changes.md`. The PDF gives the page and the line of each change in
+  the marked PDF, and a click opens the page. For this the lines of each page are numbered in the margin, in two columns
+  at the left and at the right. A displayed formula has one number, and an `align` one for each row. The numbers move
+  nothing in the text. A document that numbers its lines itself, as with `lineno`, gets no others, and the list gives
+  the section there. `changes.md` gives the page in the new version, as for a letter to a referee, and the number of the
+  section, if it has one. An entry of the references that `biblatex` prints has its own number there, and no page. For a
+  document in several files it gives the file and the line of the source too. An entry quotes only what was added and
+  what was deleted: `...` stands for the text between two changes, `[formula (2)]` for the formula that a change is in,
+  as `[reference 3]` for an entry of `biblatex`. Changes that have no mark in the text, or only one as a whole, as a
+  listing of code, are in `changes.md` under *Other changes, shown as LaTeX source*, with `-` and `+` as in a diff. With
+  `--source-changes` the PDF has it as well. Some changes are not found at all: see the [Known limits](#known-limits).
 - **The pages are read back.** Without the red text, the marked PDF prints what the new version prints, with the same signs in
   the same order, and red text is what the old version printed. Where a mark breaks this, amendiff takes a simpler one there,
   and at last none: then the change is in `changes.md` only. An entry of `biblatex` stays marked, at last with the old one
   whole in red and the new one whole in blue.
-- **To check by eye.** What no simpler mark can repair is told with its page. amendiff also says which words differ between the
-  two versions without a mark, as after a change of a macro, which references changed without a mark or are not defined, and
-  on which pages of the marked PDF text runs off the page.
+- **To check by eye.** Faults that no simpler mark can repair are told with their pages. amendiff also says which
+  words differ between the two versions without a mark, as after a change of a macro, which references changed without
+  a mark or are not defined, and on which pages of the marked PDF text runs off the page.
 - **`--only-new`** marks what is new and leaves out what was deleted.
 - **`--no-list`** ends the PDF with the last page of the document, without the list and the old pictures. `changes.md` has the
   list. With `--only-new` it gives the new version with its additions marked, and nothing else.
@@ -96,7 +96,7 @@ you compile it yourself.
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, 2 when the input could not be
 worked on, and 130 when you stopped the run.
 
-## What it does
+## Method
 
 ```text
       old version        new version
@@ -116,8 +116,8 @@ worked on, and 130 when you stopped the run.
         numbers of the new version? ─no─┘    the mark at fault gets simpler, or is taken out
                     │ yes
                     ▼
-  5     read the pages, compile once         what no mark shows is in the list, and what
-        more with the list of changes        looks wrong is told
+  5     read the pages, compile once         changes without a mark go to the list, and
+        more with the list of changes        doubtful places are told
                     │
                     ▼
       marked.pdf   marked.tex   changes.md
@@ -136,7 +136,7 @@ Wrong without a message, or with one under *to check by eye*:
 - Where a table or a figure follows a list of `biblatex`, a message can name words behind it that are there.
 - A macro of yours prints in deleted text as the new version defines it, and else as the preamble of the old one did, also where a
   group of the old text gave it another meaning.
-- **What the document reads that is no text**, as a package of your own or a file of data, is not compared: a message names the
+- **Packages of your own and files of data** are not compared: a message names the
   files that changed.
 - In an environment for code that amendiff does not know, a change has no mark and is in `changes.md` only. It knows those of
   `listings`, `minted`, `fancyvrb`, `alltt`, `tcolorbox` and `showexpl`, and those that the document defines with a
@@ -185,9 +185,9 @@ Tried little or not at all:
 - From git, only tracked files come with a revision: a new version given in this way does not compile when its pictures
   are not tracked. A file that it reads through an absolute link is taken as it is today.
 
-What is planned is in [`docs/roadmap.md`](docs/roadmap.md).
+The plan is in [`docs/roadmap.md`](docs/roadmap.md).
 
-## How well it does
+## Reliability
 
 It was developed on papers from arXiv with two versions each, most of them in mathematics and some from ten other fields.
 
@@ -199,7 +199,7 @@ It was developed on papers from arXiv with two versions each, most of them in ma
 [`docs/evaluation.md`](docs/evaluation.md) is the record of these runs: the rules, the results with their dates, and a comparison
 with latexdiff.
 
-## What is here
+## Repository layout
 
 - `amendiff/`: the tool. [`docs/architecture.md`](docs/architecture.md) says how it works and how a change to it is
   checked.

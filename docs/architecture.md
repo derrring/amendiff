@@ -14,7 +14,7 @@ latexdiff rewrites the text between its marks. In five of the 33 papers of the f
 compile even with every mark removed, so no choice of marks could repair it (`docs/evaluation.md`). That is why
 amendiff is an engine of its own and not a repair of latexdiff's output.
 
-## The way through the code
+## Program flow
 
 `python3 -m amendiff old.tex new.tex` runs these steps, in `amendiff/pipeline.py`. The evaluation and the build tests
 call the same functions: `prepare()` is the rows down to the pairing, `build()` the last two, and `run()` both in a
@@ -38,13 +38,13 @@ seconds in 5 such rounds, after 104 in 8 (2026-12-29). Five things keep them few
   when any number of a page is another one, but a number of a page is another one in the marked file anyway.
 - The first run of a version begins with what the last run of its author left beside the main file, such as the `.aux` and
   the `.toc` file. One run is enough then. They are copied, and left out when TeX finds an error with them.
-- What does not wait for each other runs at the same time: the two versions and the question to the new preamble, and then
+- Independent steps run at the same time: the two versions and the question to the new preamble, and then
   the repair, the run that numbers the pages, and the last run of an old version whose contents were not whole yet. Only biber
   waits for another biber (`tex.ALONE`): on Windows, of two that started for the first time together one failed (2026-12-31).
 - The last run of a repair that found no fault writes the PDF and is the one that is measured for the numbers of the lines.
   When it was the only one, the run with the list tells whether a mark stands at another height (`stayed()`), as behind a
   number of a page that became longer, and only then it is measured again.
-- What the list quotes is tried before the list is printed (`number()`). A change that compiles in its place can fail away
+- Quotations are tried before the list is printed (`number()`). A change that compiles in its place can fail away
   from it: a command without its argument, half of a formula, a command that ends a group. The run that numbers the pages
   sets each change behind the text, in a box that is thrown away, as it is and as source. In 7 of 8 papers the list had
   such a change, and the whole document ran again for it, once or twice.
@@ -85,14 +85,15 @@ formula marked in parts has the levels *in parts*, *as a whole*, *as a whole in 
 displayed formula has *one box crossed out*, *as it was, in colour*, *out*. `Edit.lower()` goes one level down and
 `Edit.drop()` to the last.
 
-**The pairing** goes from large to small (`engine.align()`): first the paragraphs, formulas and other blocks that each version has
-once, then the blocks between them by the words that they share, then the words of two blocks. It gives a paragraph to one
-paragraph at most, so it only says where to look. An author who splits a paragraph changes no word, and half of it was deleted and
-added again. So eight words in a row that each version has once are paired at last, whichever paragraphs they are in (`kept()`). A
-row that crosses more letters than it brings is text that moved, and so is one that went into a footnote, a caption or a heading, or out
-of it (`elsewhere()`). What is left between such rows is paired as two paragraphs are. A formula, a table, an algorithm or a picture that has a label,
-or stands in a float with one, goes with the one of the same label (`by_label()`), and with one of another label only when the two are
-nearly the same: an author can give a label to another formula (decided 2027-01-02).
+**The pairing** goes from large to small (`engine.align()`): first the paragraphs, formulas and other blocks that each
+version has once, then the blocks between them by the words that they share, then the words of two blocks. It gives a
+paragraph to one paragraph at most, so it only says where to look. An author who splits a paragraph changes no word, and
+half of it was deleted and added again. So eight words in a row that each version has once are paired at last, whichever
+paragraphs they are in (`kept()`). A row that crosses more letters than it brings is text that moved, and so is one that
+went into a footnote, a caption or a heading, or out of it (`elsewhere()`). The rest between such rows is paired as two
+paragraphs are. A formula, a table, an algorithm or a picture that has a label, or stands in a float with one, goes with
+the one of the same label (`by_label()`), and with one of another label only when the two are nearly the same: an author
+can give a label to another formula (decided 2027-01-02).
 
 **A paragraph that was split or joined** has a bar in the margin, as high as a line, and an entry in the list (`breaks()`). A sign in
 the text would print what neither version has. The text on one side of the break has to be the old one. Where both sides changed, the
@@ -107,7 +108,7 @@ them stayed, and else by its beginning. The lines of the preamble that changed c
 `--source-changes` only (decided 2026-12-28). With `--no-list` nothing stands behind the last page of the document, so no
 picture is taken out for the end, and a changed one counts as shown when its bar is there (`Edit.at_end`). The command line says how many changes have no mark.
 
-What TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment
+Text that TeX does not read is no change, so it is neither marked nor listed nor counted: a comment, a `comment` environment
 unless the document defines its own, `\iffalse` with its text up to its `\else`, and what stands behind the `\end{document}`
 at which TeX stops (decided 2026-12-29). Of the preamble only the comments are left out. `reader.end_document()` finds it by reading. One inside a conditional, or between
 the bars of a short `\verb`, is passed over: only TeX knows whether it is read. The marked file keeps all of it, since the
@@ -118,7 +119,7 @@ and both forms are in `missing` (`Marker.run()`). The end of a group, a column o
 71 papers of the evaluation this gives 1966 places without a mark in place of 1672.
 
 The list is compiled with the marked file, and each entry is one line of it. A change that failed in the trial before is printed
-with the commands of the document as source, or in words only. What the trial did not find costs the entry that it stands in,
+with the commands of the document as source, or in words only. A fault that the trial did not find costs the entry that it stands in,
 in the same two steps. Until
 2026-12-28 one such entry turned every formula of the list into the word "formula", in 26 of the 71 papers, and nothing
 said so (`report.finish()`).
@@ -159,7 +160,7 @@ printed, before the document does what it asks for with `\AtEveryBibitem`, so th
 sets them with the rest. Authors are paired by their names, so that a new one is marked
 alone. Each keeps the place that it has in its own version (`places()`), since the style takes the comma, the "and" and the
 "et al." from the place and the number of names. A change in any field is in the list, with a mark or without, but for those that biber counts for itself and a few that
-hardly a style prints (`INTERNAL`). What of these is printed is found on the pages, as any other word that nothing tells
+hardly a style prints (`INTERNAL`). Those of them that print are found on the pages, as any other word that nothing tells
 (`check.silent()`). The marked document gets a `.bbl` file of its own, that of the new version with the old entries that it
 needs under other keys (`TCold:`). An entry that went is printed from there with its old number, and a deleted citation cites
 it, whatever its command, so no label is written out. The new entries are not touched, and keep their numbers. A date or an
@@ -189,18 +190,20 @@ counted, as with four on one sheet, there are no numbers (`TCEND`), nor on a pag
 the paper. A box is entered when it is nearly as wide as the text or higher than 72pt, and is one line otherwise. So is what
 is turned or scaled, since TeX tells the places in it as if it were not. A line that prints no letter has no number.
 
-**A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level of an
-environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables, then their
-columns, and says whether the new table has a place for what the old one had. If so, the old value of a cell stands small above
-the new one, a deleted row stands between the new ones, on its side of a line such as `\midrule`, and the table is no wider than the
-wider of its two versions; a cell of `dcolumn` can be, since the two values are one box there. Of a cell with more words the
-changed ones are stacked in the same way (`\TCswap`), and stand side by side in a column that sets paragraphs. If the new table has
-no place, it has its changes in colour and the old one stands below it, crossed out, or in a paragraph of its own when the two are
-too tall for a page or go over pages. This is so when a column is gone, when more than a third of the rows were replaced by others,
-when the old values would make a table higher than a page, and when a deleted row would move what is set by the number of a row, as
-`row{5}={yellow}` of `tabularray` and `\multirow` are. How many cells changed does not matter. The list has one entry for a table
-that stands below, and one with the number of cells for a table with more than eight changed ones. What changed around the cells of a row that stayed, as a colour or the number of columns that a cell
-takes, is in `missing`. Old cells and old tables give the counters back as they found them (`\TC@hold` in `marks.py`).
+**A table** is one atom that holds the atoms inside it. It is known by its cells and rows, `&` and `\\` at the top level
+of an environment that is no formula, and not by the name of the environment. `table.py` pairs the rows of two tables,
+then their columns, and says whether the new table has a place for what the old one had. If so, the old value of a cell
+stands small above the new one, a deleted row stands between the new ones, on its side of a line such as `\midrule`, and
+the table is no wider than the wider of its two versions; a cell of `dcolumn` can be, since the two values are one box
+there. Of a cell with more words the changed ones are stacked in the same way (`\TCswap`), and stand side by side in a
+column that sets paragraphs. If the new table has no place, it has its changes in colour and the old one stands below
+it, crossed out, or in a paragraph of its own when the two are too tall for a page or go over pages. This is so when a
+column is gone, when more than a third of the rows were replaced by others, when the old values would make a table
+higher than a page, and when a deleted row would move what is set by the number of a row, as `row{5}={yellow}` of
+`tabularray` and `\multirow` are. The number of changed cells does not matter. The list has one entry for a table that
+stands below, and one with the number of cells for a table with more than eight changed ones. A change around the cells
+of a row that stayed, as a colour or the number of columns that a cell takes, is in `missing`. Old cells and old tables
+give the counters back as they found them (`\TC@hold` in `marks.py`).
 
 **An algorithm** is one atom that holds the atoms of its lines (`Marker.algorithm()`). With `algorithmic` and its successors a
 command begins each line, and with `algorithm2e` `\;` ends it; `Reader.lines` says which. The commands of the first kind are a table,
@@ -216,9 +219,9 @@ another meaning, so the old algorithm stands below the new one, crossed out, or 
 wider than the line is set as a paragraph, and made smaller only when it has no place to break. The heads and feet of pages print
 the new title alone: with both, one change would stand on every page and be wider than some.
 
-## What the reader knows
+## Reader tables
 
-The reader does not run TeX. What it knows about commands and environments is in the tables at the top of
+The reader does not run TeX. Its knowledge of commands and environments is in the tables at the top of
 `reader.py`: which environments are mathematics, which are compared whole, which commands take text, which hide their
 argument from the reader, which take a length or a file name. `marks.py` holds the LaTeX side: the definitions of the
 marks, all `\protected`, since classes expand their title blocks.
@@ -243,14 +246,14 @@ In a `beamer` document, and only there, an overlay specification such as `<3->` 
 `\begin{...}` before it, and the titles of frames and blocks are text. A slide that was deleted as a whole goes behind the one that it
 would stand in, since the text of a slide has no other page to go on (`Marker.slides()`).
 
-What the reader does not understand becomes a single character and never an error. A wrong reading therefore does not
+Source that the reader does not understand becomes a single character and never an error. A wrong reading therefore does not
 fail. It gives a mark at a place where TeX does not accept one, the repair takes the mark out, and the paper still
 passes with fewer marks. § *Lessons* has the case.
 
 A new command is one entry in one table. When the entry repairs a reading that went wrong without an error, it gets a
 test in `tests/test_reader.py` that names the reading and the paper where it was seen.
 
-## Facts asked of TeX
+## Queries to TeX
 
 Whether a command is defined depends on the class and the packages, which no table knows. `tex.undefined()` asks TeX:
 one run of the new preamble tests every command that the old text uses and the new one does not.
@@ -279,10 +282,10 @@ the file with the marks as they are, and knows nothing else of the repair of err
 
 - An error names a line, and many edits can fail at once. At a new place the round runs the file to its end and lowers
   every edit around an error, not the first one only.
-- An error can show far from its edit: in the table of contents, or in material that TeX stores and typesets later,
-  as the authors are at `\maketitle`. Then no line helps, and `sift()` looks for the edits by trial. It takes out the ones
-  next before the place, four times as many each time, until the error is gone, and puts them back by halves. What does
-  not bring the error comes back as it was, and what does comes back at the first level that compiles.
+- An error can show far from its edit: in the table of contents, or in material that TeX stores and typesets later, as
+  the authors are at `\maketitle`. Then no line helps, and `sift()` looks for the edits by trial. It takes out the ones
+  next before the place, four times as many each time, until the error is gone, and puts them back by halves. A mark
+  that does not bring the error comes back as it was, and one that does comes back at the first level that compiles.
 - A trial stops at the end of the paragraph with the error, which makes it cheap, and an error further down does not count
   in it.
 - Of a file that ends inside an argument TeX tells no place. `locate()` finds the paragraph by halves, with files that end
@@ -334,11 +337,11 @@ Of these, only the second uses the pairing of the engine, and it takes from it o
 formula belongs to which new one. The word count reads the sources with a few patterns of its own. From the reader it takes
 only where the body and the title commands stand, and the names of the commands whose arguments are not printed.
 
-Those that run every time name no class and no package. What they find, and what no simpler mark repairs, is no error: it is
-printed on the command line and stands at the end of `changes.md`, and the exit status stays 0. `pdf.py` reads the PDFs with the standard library, and only
-those that pdfTeX, LuaTeX and `xdvipdfmx` write. Not reported are a word that a line breaks in another place, a hyphen at the
-end of a line, running heads and feet, the numbers of pages and lines, and text that only stands at another place, such as a
-float or a footnote on another page.
+Those that run every time name no class and no package. A finding that no simpler mark repairs is no error: it is
+printed on the command line and stands at the end of `changes.md`, and the exit status stays 0. `pdf.py` reads the PDFs
+with the standard library, and only those that pdfTeX, LuaTeX and `xdvipdfmx` write. Not reported are a word that a line
+breaks in another place, a hyphen at the end of a line, running heads and feet, the numbers of pages and lines, and text
+that only stands at another place, such as a float or a footnote on another page.
 
 Which mark is at a difference is read from the log: each mark writes its number and its place there (`\TCat`). A difference
 whose own marks are out and that is still there can come from one near it, which `Pages.seek()` finds by halves. That takes
@@ -373,7 +376,7 @@ version comes from a list of planted changes, each with a made-up word that occu
 repository carries use only these papers. The papers of the evaluation belong to their authors and stay in `data/`,
 which is not tracked.
 
-## Checking a change
+## Verification of changes
 
 ```bash
 python3 -m unittest discover -s tests        # the build tests need pdflatex, mutool, biber
@@ -435,10 +438,10 @@ over the bisection. For an error whose place holds no edit, such as one in store
 finds nothing to lower and the bisection starts late: 21 rounds in place of 9 for 2603.03933 in the same run. In
 2603.01463 the 60 rounds were used up this way and every mark was lost. The two steps are one since version 0.1.1.
 
-## Choices
+## Design decisions
 
 - **Tables and looks, not an expansion of macros.** Expanding macros needs TeX itself, and its output no longer maps
-  to positions of the source, which the invariant needs. The cost is the tables. § *Facts asked of TeX* is the way to
+  to positions of the source, which the invariant needs. The cost is the tables. § *Queries to TeX* is the way to
   shrink them: a fact that TeX can report in one run is not kept in a table.
 - **Python with the standard library only.** The people who would use the tool have TeX and a Python, and nothing
   should have to be installed beside them. The comparison stays there, since TeX forgets blanks, comments and places when it

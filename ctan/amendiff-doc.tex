@@ -37,7 +37,7 @@ marked, with a list of the changes at its end. The marked document compiles, and
 numbers of the new version. A mark that would break one of the two is made simpler or taken out, and the change is in the list.
 \end{abstract}
 
-\section{A first run}
+\section{Quick start}
 
 The command
 \begin{verbatim}
@@ -73,7 +73,7 @@ Pictures and other files that the document reads are taken from the same revisio
 \label{fig:example}
 \end{figure}
 
-\section{What it needs}
+\section{Dependencies}
 
 \amendiff{} is written in Python and needs version 3.12 or later, which \TeX{} Live does not bring. It needs no further Python
 packages. The new version has to compile without errors by itself. An old one with
@@ -128,12 +128,12 @@ Prints the version.
 The exit status is 0 when the marked file compiled, 1 when an error is left in it, 2 when \amendiff{} could not work on what it
 was given, and 130 when you stopped the run.
 
-\section{How changes are shown}
+\section{Presentation of changes}
 
-\subsection{In the text}
+\subsection{Text}
 
 \begin{description}
-\item[Text] What was added has a wavy line under it, and what was deleted is struck out. A word that both versions have is not
+\item[Text] Added text has a wavy line under it, and deleted text is struck out. A word that both versions have is not
   marked. Where a paragraph was split or joined, a bar stands in the margin.
 \item[Formulas] Only the part that changed is marked. A displayed formula that was deleted is crossed by one line, and one that was
   added has a bar at its left.
@@ -143,11 +143,11 @@ was given, and 130 when you stopped the run.
   Nothing is marked inside a picture, since it has colours of its own.
 \item[References] The entries of the bibliography are marked as text is. With \pkg{biblatex} they are marked author by author and
   field by field.
-\item[Numbers] Deleted text keeps the numbers that it had. A deleted reference to an equation prints the number of the old version.
+\item[Numbers] The new text has the numbers of the new version. A deleted reference to an equation prints the number of the old version.
 \end{description}
-What \TeX{} does not read is no change: a comment, text behind \verb|\iffalse|, and what stands behind \verb|\end{document}|.
+Text that \TeX{} does not read is no change: a comment, text behind \verb|\iffalse|, and what stands behind \verb|\end{document}|.
 
-\subsection{In the list}
+\subsection{List of changes}
 
 Each change has the page and the line on which it stands. For this the lines of every page are numbered in the margin. These numbers
 move nothing in the text, and a page has none where something else stands in the margin. A document that numbers its lines itself, as
@@ -156,28 +156,88 @@ with \pkg{lineno}, keeps its own.
 An entry quotes only what was added and what was deleted. Three dots stand for the text between two changes, and
 \texttt{[formula (2)]} for the formula that a change is in. In the PDF a click on the page number leads to the change.
 
-What the text does not mark is in \file{changes.md} under \emph{Other changes, shown as LaTeX source}. This is so for the lines of
+Changes without a mark in the text are in \file{changes.md} under \emph{Other changes, shown as LaTeX source}. This is so for the lines of
 the preamble, for code, and for a mark that did not compile.
 
-\subsection{To check by eye}
+\subsection{Manual checks}\label{sec:manual}
 
-When the PDF is written, \amendiff{} reads the pages back and compares them with those of the two versions. Without the red text
-they print what the new version prints, and red text is what the old version printed. Where a mark breaks this, a simpler one
-takes its place, and at last none: then the change is in \file{changes.md} only. What is left is told with its page. \amendiff{}
-also says
+At the end of a run \amendiff{} names the places that you should look at before you send the PDF to somebody. They stand at the end of
+\file{changes.md} too:
 \begin{itemize}
-\item which words differ although nothing marks them, as after a change of a macro,
-\item which references are not defined, and
-\item on which pages text runs off the paper.
+\item pages where the marked text prints other words than the two versions do, with these words,
+\item words that differ although nothing marks them, as after a change of a macro,
+\item references that changed without a mark, or are not defined, and
+\item pages on which text runs off the paper.
 \end{itemize}
-Look at these before you send the PDF to somebody.
 
-\section{How it works}
+\section{Method}
 
 Both versions are compiled first. Then the two sources are compared, and the marks are put into the new one. The result is compiled,
-and its numbers are compared with those of the new version. When it does not compile, or a number differs, the mark at fault is
-replaced by a simpler one, and by none in the end. So the marks can be fewer than one would like, but the document around them is
-always the new version as you wrote it.
+its numbers and pages are compared with those of the two versions, and a mark at fault is replaced by a simpler one.
+
+\subsection{Comparison}
+
+Each source is read into words, formulas, tables and commands. Paragraphs are paired first, by the words that they share, and then
+the words of each pair. Eight or more words in a row that occur once in each version stay unmarked when a paragraph around them was
+split or joined.
+
+Some spellings count as the same text: a blank, a line break and \verb|~|, \verb|\"{o}| and ö, \verb|$x_1$| and \verb|$x_{1}$|, \verb|$$| and
+\verb|\[|. Others count as a change although they can print the same, such as \verb|(| and \verb|\left(|, or a macro and its definition.
+
+A formula, a table or a picture with a \verb|\label| is compared with the one that has the same label in the other version. So the
+marks are more exact when you keep the labels while you revise.
+
+\subsection{Simplification of marks}\label{sec:simpler}
+
+The marks are insertions into the source of the new version, and nothing else in it is altered. A mark is at fault when \TeX{} reports
+an error at it, when a number with a label differs from that of the new version, or when a page breaks a rule of \cref{sec:pages}.
+Then the next of these forms takes its place:
+\begin{enumerate}
+\item the full mark, which for a formula stands at the changed parts only,
+\item for a formula, the old one struck out and the new one underlined, each as a whole,
+\item the same text in its colour, without a line,
+\item no mark, and an entry in \file{changes.md}.
+\end{enumerate}
+The other marks stay as they are. \TeX{} can report an error far from its cause, as for the title or the table of contents. Then marks
+are taken out by trial until the error is gone, and those that did not cause it are put back. If no mark compiles, the PDF is that of
+the new version with the list of changes.
+
+\subsection{Numbers}
+
+Deleted text leaves the counters as they were, so the equations, theorems and sections around it have the numbers of the new version.
+A deleted formula prints no number. Its old one stands in the list of changes, and a deleted
+\verb|\ref| or \verb|\cite| prints the number that it had. Both come from the \file{.aux} file of the old version. Red text takes room, so a page of \file{marked.pdf} can have another number than in the new version. \file{changes.md} gives the
+pages of the new version.
+
+\subsection{Marked source}
+
+The file \file{marked.tex} is the new version with definitions before \verb|\begin{document}| and the marks in the text:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+& added & deleted\\
+\midrule
+words & \verb|\TCadd{...}| & \verb|\TCdel{...}|\\
+a formula or a citation & \verb|\TCaddbox{...}| & \verb|\TCdelbox{...}|\\
+a part of a formula & \verb|\TCnew{...}| & \verb|\TCcut{...}|\\
+a displayed formula & \verb|\TCopen ... \TCclose| & \verb|\TCblock{...}|\\
+\bottomrule
+\end{tabular}
+\end{center}
+The number in \verb|\TCadd3{it}| is that of the mark and is not printed. To take a mark out by hand, delete \verb|\TCdel3{...}| with its
+argument, or put the argument in the place of \verb|\TCadd3{...}|. Compile the file in the folder of your document, with the folder
+\file{out} in \verb|TEXINPUTS|, so that \TeX{} finds your pictures and those of \amendiff{}. The names of the commands can change with a
+new version of \amendiff{}.
+
+\subsection{Comparison of pages}\label{sec:pages}
+
+\amendiff{} reads the text of the finished PDF and holds it against those of the two versions, by two rules. Without the red text, the
+pages print what the new version prints, with the same signs in the same order. The red text is text that the old version printed.
+Running heads, the numbers of pages and lines, and hyphens at the end of a line are left out. A difference that no simpler mark mends
+is reported (\cref{sec:manual}).
+
+The modules of the program, and the reasons behind its decisions, are described in
+\href{https://github.com/derrring/amendiff/blob/main/docs/architecture.md}{\file{docs/architecture.md}} on the page of the project.
 
 \section{Known limits}
 

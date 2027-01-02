@@ -1,20 +1,20 @@
 # Roadmap
 
 What is to be built, in this order (decided 2026-12-30). `docs/architecture.md` describes what exists, and the known limits
-are in the README. What was done, or given up, is in the history of this file.
+are in the README. Finished and abandoned items are in the history of this file.
 
 Two rules keep it short. A fault is taken up when it is met in use, or when it has a wide effect. A new item says how often its
 case occurs, counted on documents, before it is built.
 
-## Next
+## Planned versions
 
-**CTAN**, with what it asks for and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
+**CTAN**, with its requirements and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
 another name, since the ending `tex` is kept for engines and distributions, and for a contact in the README (2027-01-01). Version
 0.4.0 is the same program as `amendiff`, and is there since 2027-01-02. The next one is sent by `.github/workflows/ctan.yml`, and
 only when it is started by hand: a tag or a release on GitHub sends nothing. Which version that is, and when, is decided then
 (2027-01-02).
 
-What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
+Changes of the output or the command line are kept small from now on, since they reach people who rely on the old form.
 
 **0.5.0** is out on GitHub since 2027-01-02, as 0.4.1 is. Left as they are:
 
@@ -36,7 +36,7 @@ ideas only, no code.
   if more than 0.2% of it did not change.
 - **The faults that users report of other tools.** Of wikidiff2 and of Word it was told that the rest of a paragraph came out deleted
   and added when the paragraph was split, as it did here before 0.5.0. Their lists of reported faults are read, and each that could
-  occur here is tried on a small text of our own. What goes wrong is repaired by the two rules above.
+  occur here is tried on a small text of our own. Faults are repaired by the two rules above.
 
 **0.6.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
 the same repair makes the result faster and more complete. 42 of the 71 papers need a repair. The 12 with the most runs have 40%
@@ -63,7 +63,7 @@ in the list only.
 **When TeX Live 2027 is out**, all tests run with it once on Linux and on Windows, and the 71 papers once. The weekly run is on Linux
 only, and the one on Windows keeps TeX Live 2026 until its cache gets another name.
 
-## What CTAN asks for
+## CTAN requirements
 
 Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/help/upload-pkg`, `ctan.org/license` and
 `tug.org/texlive/pkgcontrib.html`:
@@ -82,7 +82,7 @@ Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/hel
 
 TeX Live brings no Python, so on Windows amendiff needs one that the user installed.
 
-## After it, when it is met in use
+## Later candidates
 
 - **Short deletions in Japanese with `luatexja`** have no mark and no message, and are in the list only: all 6 of a made-up
   document. With XeLaTeX and with `CJKutf8` they are marked.
