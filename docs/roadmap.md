@@ -10,13 +10,13 @@ case occurs, counted on documents, before it is built.
 
 **CTAN**, with what it asks for and no more. Version 0.3.0 was sent as `amentex`. CTAN found the package ready and asked for
 another name, since the ending `tex` is kept for engines and distributions, and for a contact in the README (2027-01-01). Version
-0.4.0 is the same program as `amendiff`, and was sent on 2027-01-01. When it is accepted, GitHub Actions is set up before a later
-one goes there. Until then `ctan/make.py` makes the archive by hand.
+0.4.0 is the same program as `amendiff`, and is there since 2027-01-02. GitHub Actions is set up before a later one goes there. Until
+then `ctan/make.py` makes the archive by hand.
 
 What changes the output or the command line is kept small from now on, since it reaches people who rely on the old form.
 
-**0.4.1**, repairs and nothing new, goes to CTAN after 0.4.0 is accepted, and is the first that GitHub Actions uploads. What it
-repairs was found by reading all of the code again and trying what looked doubtful (2027-01-01).
+**0.4.1**, repairs and nothing new, is built. It has a tag and is not sent to CTAN, which gets the next version with new functions
+(decided 2027-01-02). What it repairs was found by reading all of the code again and trying what looked doubtful.
 
 Left as they are: a year at another place in two references of 2603.01331, whose cause 60 trials did not find; a right mark that
 stays out where three causes meet, since a mark comes back once; numbers that a document counts with `\newcount`.
@@ -68,7 +68,7 @@ Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/hel
 
 | asked | where amendiff stands |
 |---|---|
-| a name that says what the program does, and does not end in `tex` | `amendiff`, not yet judged |
+| a name that says what the program does, and does not end in `tex` | met: `amendiff` |
 | a contact in the README | met: `ctan/README.md` |
 | a free licence, stated in the README | met: MIT |
 | as few modules beyond the language's own as possible | met: the standard library only |
@@ -78,8 +78,7 @@ Through CTAN the tool comes into TeX Live. Read on 2026-12-27 from `ctan.org/hel
 | the script itself, with `#!/usr/bin/env` in its first line and no step such as `setup.py`, which finds its own files from `texmf-dist/scripts/amendiff/` behind a link in `bin/` | met on macOS: `ctan/amendiff.py`. TeX Live on Windows starts it in another way, which was not tried |
 | auxiliary files with the name of the package as a prefix | met: the modules are in a wheel beside the script, as in `scripts/minted/` |
 
-TeX Live brings no Python, so on Windows amendiff needs one that the user installed. Neither
-TeX Live 2026 nor the catalogue of CTAN has a package named `amendiff` (2027-01-01).
+TeX Live brings no Python, so on Windows amendiff needs one that the user installed.
 
 ## After it, when it is met in use
 
