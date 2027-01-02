@@ -37,6 +37,19 @@ marked, with a list of the changes at its end. The marked document compiles, and
 numbers of the new version. A mark that would break one of the two is made simpler or taken out, and the change is in the list.
 \end{abstract}
 
+\section{Installation and dependencies}
+
+\amendiff{} needs Python 3.12 or later, which \TeX{} Live does not bring, and no further Python packages. Of \TeX{} it needs the engine
+that your document is written for, and the packages \pkg{graphicx}, \pkg{ulem} and \pkg{xcolor}.
+
+The archive from CTAN has the program in two files, \file{amendiff.py} and \file{amendiff-\amendiffversion-py3-none-any.whl}. Keep them in
+one folder, and it runs from there without an installation:
+\begin{verbatim}
+    python3 amendiff.py old.tex new.tex -o out
+\end{verbatim}
+For a command \file{amendiff}, as the rest of this manual writes it, install the second file with \file{uv tool install} or
+\file{pipx install}.
+
 \section{Quick start}
 
 The command
@@ -73,13 +86,12 @@ Pictures and other files that the document reads are taken from the same revisio
 \label{fig:example}
 \end{figure}
 
-\section{Dependencies}
+\section{Input documents}
 
-\amendiff{} is written in Python and needs version 3.12 or later, which \TeX{} Live does not bring. It needs no further Python
-packages. The new version has to compile without errors by itself. An old one with
-errors is compared all the same, and when it gives no PDF, a message says that the pages were not compared.
+The new version has to compile without errors by itself. An old one with errors is compared all the same, and when it gives no PDF, a
+message says that the pages were not compared.
 
-It runs pdf\LaTeX, \hologo{XeLaTeX} or \hologo{LuaLaTeX}. It takes the one that a line \verb|% !TEX program = ...| names, or
+\amendiff{} runs pdf\LaTeX, \hologo{XeLaTeX} or \hologo{LuaLaTeX}. It takes the one that a line \verb|% !TEX program = ...| names, or
 that wrote the \file{.log} file beside the document, or that the packages of the document need. Documents that go through
 \file{dvips} are not supported.
 
@@ -91,7 +103,7 @@ others that your last run left there are used as well, and save runs of \TeX.
 \begingroup
 \setlength{\parindent}{0pt}\setlength{\parskip}{\medskipamount}
 \DescribeOption{-o}\DescribeOption{--output}
-The folder to write to, which is made when it is not there. Without this option it is the current one.
+The folder to write to, which is made when it is not there. Without this option it is \file{amendiff-out}.
 
 \DescribeOption{--only-new}
 Marks what is new and leaves out what was deleted.
@@ -130,7 +142,7 @@ was given, and 130 when you stopped the run.
 
 \section{Presentation of changes}
 
-\subsection{Text}
+\subsection{Marks}
 
 \begin{description}
 \item[Text] Added text has a wavy line under it, and deleted text is struck out. A word that both versions have is not
@@ -143,7 +155,6 @@ was given, and 130 when you stopped the run.
   Nothing is marked inside a picture, since it has colours of its own.
 \item[References] The entries of the bibliography are marked as text is. With \pkg{biblatex} they are marked author by author and
   field by field.
-\item[Numbers] The new text has the numbers of the new version. A deleted reference to an equation prints the number of the old version.
 \end{description}
 Text that \TeX{} does not read is no change: a comment, text behind \verb|\iffalse|, and what stands behind \verb|\end{document}|.
 
@@ -170,16 +181,32 @@ At the end of a run \amendiff{} names the places that you should look at before 
 \item pages on which text runs off the paper.
 \end{itemize}
 
+\section{Known limits}
+
+\begin{itemize}
+\item Text that moved is deleted in one place and added in another.
+\item A change in the preamble has no mark, except in the title, the authors and the date. The words that print differently because
+  of it are reported.
+\item A file that the document reads as data, or a package of your own, is not compared. A message names those that changed.
+\item A listing that changed is coloured as a whole. In an environment for code that \amendiff{} does not know, a change has no mark and
+  is in \file{changes.md} only. It knows those of \pkg{listings}, \pkg{minted}, \pkg{fancyvrb}, \pkg{alltt}, \pkg{tcolorbox} and
+  \pkg{showexpl}.
+\item A table whose rows a macro makes has no marks inside.
+\item With \pkg{biblatex}, the entries are not marked when each chapter has a bibliography of its own, or with the option
+  \opt{defernumbers}. A message names those that changed.
+\item In a document that is set from right to left, the line numbers are not where they should be.
+\end{itemize}
+The page of the project has the full list, and the place to report an error.
+
 \section{Method}
 
-Both versions are compiled first. Then the two sources are compared, and the marks are put into the new one. The result is compiled,
-its numbers and pages are compared with those of the two versions, and a mark at fault is replaced by a simpler one.
+The two sources are compared first. Then the marked file is compiled and checked until every mark that is left holds.
 
 \subsection{Comparison}
 
 Each source is read into words, formulas, tables and commands. Paragraphs are paired first, by the words that they share, and then
-the words of each pair. Eight or more words in a row that occur once in each version stay unmarked when a paragraph around them was
-split or joined.
+the words of each pair. When a paragraph was split or joined, the words that stayed are not marked, unless only a few of them stand
+together.
 
 Some spellings count as the same text: a blank, a line break and \verb|~|, \verb|\"{o}| and ö, \verb|$x_1$| and \verb|$x_{1}$|, \verb|$$| and
 \verb|\[|. Others count as a change although they can print the same, such as \verb|(| and \verb|\left(|, or a macro and its definition.
@@ -205,9 +232,9 @@ the new version with the list of changes.
 \subsection{Numbers}
 
 Deleted text leaves the counters as they were, so the equations, theorems and sections around it have the numbers of the new version.
-A deleted formula prints no number. Its old one stands in the list of changes, and a deleted
-\verb|\ref| or \verb|\cite| prints the number that it had. Both come from the \file{.aux} file of the old version. Red text takes room, so a page of \file{marked.pdf} can have another number than in the new version. \file{changes.md} gives the
-pages of the new version.
+A deleted formula prints no number. Its old one stands in the list of changes, and a deleted \verb|\ref| or \verb|\cite| prints the
+number that it had. Both come from the \file{.aux} file of the old version. Red text takes room, so a page of \file{marked.pdf} can
+have another number than in the new version. \file{changes.md} gives the pages of the new version.
 
 \subsection{Marked source}
 
@@ -238,23 +265,6 @@ is reported (\cref{sec:manual}).
 
 The modules of the program, and the reasons behind its decisions, are described in
 \href{https://github.com/derrring/amendiff/blob/main/docs/architecture.md}{\file{docs/architecture.md}} on the page of the project.
-
-\section{Known limits}
-
-\begin{itemize}
-\item Text that moved is deleted in one place and added in another.
-\item A change in the preamble has no mark, except in the title, the authors and the date. The words that print differently because
-  of it are reported.
-\item A file that the document reads as data, or a package of your own, is not compared. A message names those that changed.
-\item A listing that changed is coloured as a whole. In an environment for code that \amendiff{} does not know, the marks are printed
-  as if they were code. It knows those of \pkg{listings}, \pkg{minted}, \pkg{fancyvrb}, \pkg{alltt}, \pkg{tcolorbox} and
-  \pkg{showexpl}.
-\item A table whose rows a macro makes has no marks inside.
-\item With \pkg{biblatex}, the entries are not marked when each chapter has a bibliography of its own, or with the option
-  \opt{defernumbers}. A message names those that changed.
-\item In a document that is set from right to left, the line numbers are not where they should be.
-\end{itemize}
-The page of the project has the full list, and the place to report an error.
 
 \section{Safety}
 
