@@ -35,10 +35,25 @@ faults that three reviews found in a row were. A review comes before the merge. 
 The definitions of the marks stay in Python strings, and the rest of `Marker` and `pipeline.prepare()` stay as they are: they
 stand in the way of nothing.
 
+**Two trials before 0.6.0**, once 0.5.1 is reviewed (decided 2027-01-02). Both come from a look at how other tools compare, and take their
+ideas only, no code.
+
+- **Words before paragraphs.** Now the paragraphs are paired first (`match_blocks()`), and then the words that stayed while their
+  paragraph did not (`kept()`). The other way round, rows of words that each version has once are paired in the whole text, and where
+  most of them went says which paragraphs belong together. One step would do for two, and the time that a long text takes could go as
+  well. That it marks as well as now is not known. It is tried on the 71 papers without TeX, and dropped if more is marked than now, or
+  if more than 0.2% of it did not change.
+- **The faults that users report of other tools.** Of wikidiff2 and of Word it was told that the rest of a paragraph came out deleted
+  and added when the paragraph was split, as it did here before 0.5.0. Their lists of reported faults are read, and each that could
+  occur here is tried on a small text of our own. What goes wrong is repaired by the two rules above.
+
 **0.6.0**, marks that are right the first time. A mark that fails costs runs of TeX, and is left out when its cause is not found, so
 the same repair makes the result faster and more complete. 42 of the 71 papers need a repair. The 12 with the most runs have 40%
 of all runs, and one of the 2 papers that fail is among them (the run of `docs/evaluation.md`).
 
+- **What texdiff does to compile at once** is looked at first. It compares syntax trees, lets no change go beyond a node, and says that
+  its output always compiles, which we did not try. It is run on the papers that need the most rounds here. If it holds, the errors
+  that its rule keeps out are set against those of our marks. If it does not, this item is dropped.
 - **A mark that is known to fail is lowered before the first run.** A deleted command that nothing can print as the old version
   did is printed by its name, and the check of the pages takes the mark out again, a round for each of its levels.
 - **No file is compiled twice.** Of 163 trials in six papers with many, 10 had a file that one before them had, and cost up to 19 s
@@ -81,6 +96,7 @@ TeX Live 2026 nor the catalogue of CTAN has a package named `amendiff` (2027-01-
 
 - **Short deletions in Japanese with `luatexja`** have no mark and no message, and are in the list only: all 6 of a made-up
   document. With XeLaTeX and with `CJKutf8` they are marked.
+- **A deleted theorem whose title ends in a picture** prints the bracket that closes the title in black, which is in neither version.
 - **The line numbers of `lineno` in the list.** 13 of the 71 papers load it, and the list gives them the page and the section only.
 - **Regions that the user chooses**, where the comparison is off, or whole.
 - **Bibliographies of `biblatex` for each chapter** (`refsection`), and with `defernumbers`. None of the 71 papers has one.
