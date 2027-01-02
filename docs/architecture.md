@@ -28,7 +28,7 @@ temporary folder.
 | Pair the atoms, and turn the pairing into edits | `engine.py`, with `formula.py` for a formula that changed in a part, `table.py` for a table and `biblatex.py` for its references | no |
 | Write the marked source | `engine.py`, `render()`, with the definitions of `marks.py`, and of `pictures.py` if a bar stands in the margin | no |
 | Compile each version once more for its changed pictures, if there are any | `pictures.py` | yes |
-| Lower the edits until the file compiles with the right numbers and its pages hold two rules against those of the two versions | `repair.py`, with `proof.py` and `pdf.py` | yes |
+| Lower the edits until the file compiles with the right numbers and its pages hold two rules against those of the two versions | `repair.py` and `pages.py`, with `proof.py` and `pdf.py` | yes |
 | Find the page and the line of each change, write the list of changes, run the last passes, and say what is left to check by eye | `report.py`, with `check.py`, `ruler.py` and `pdf.py` | yes |
 
 The time goes into the runs of TeX, and of these into the ones that wait for each other. A manuscript of 40 pages took 70
@@ -272,7 +272,8 @@ equation now.
 ## The repair
 
 `repair.Repair.run()` compiles the marked file in each round and takes one step. The docstring of `repair.py` lists
-the steps in their order. Three observations are behind them.
+the steps in their order. The last one, at the differences of the pages, is `pages.Pages.lower()`. It gets a function that compiles
+the file with the marks as they are, and knows nothing else of the repair of errors. Three observations are behind the steps.
 
 - An error names a line, and many edits can fail at once. At a new place the round runs the file to its end and lowers
   every edit around an error, not the first one only.
@@ -315,7 +316,7 @@ level, each with the text around it, and is where such a cause is looked for.
 | A formula marked in parts gives the old formula back, as a bag of symbols, when the added parts go and the deleted ones stay | a part marked on the wrong side, or lost | `check.undone()`, same places | no |
 | The words of the new source, less the added, plus the deleted, are the words of the old source | text paired wrongly or dropped by the reader, a change that is neither marked nor listed, an old version read as empty | `check.unexplained()`, in every run | no |
 | Few words are deleted and added again in one place, eight or more in a row | a comparison that marks what did not change, which every other check passes | `unchanged()` in `bench/evaluate.py` | no |
-| Without the text in the colour of deletions, the marked PDF prints what the clean one prints, with the same signs in the same order | whatever gives no error and no wrong number: a setting without its effect, a mark printed by its name, a name printed the other way round | `proof.py`, in every run, and `repair.py` lowers the marks there | yes |
+| Without the text in the colour of deletions, the marked PDF prints what the clean one prints, with the same signs in the same order | whatever gives no error and no wrong number: a setting without its effect, a mark printed by its name, a name printed the other way round | `proof.py`, in every run, and `pages.py` lowers the marks there | yes |
 | The text in the colour of deletions is something that the old PDF prints | the source of a command that the new version does not have, an old formula with other macros | same places | yes |
 | No text of the marked PDF runs off its page, and the list is there | a table off the page | `check.off_page()`, in every run | yes |
 | The words of the PDFs of the two versions differ only in those that a mark, the list, or the references hold | a changed macro, an address that the class prints, a change that the reader did not see | `check.silent()`, in every run | yes |
@@ -338,7 +339,7 @@ end of a line, running heads and feet, the numbers of pages and lines, and text 
 float or a footnote on another page.
 
 Which mark is at a difference is read from the log: each mark writes its number and its place there (`\TCat`). A difference
-whose own marks are out and that is still there can come from one near it, which `Repair.seek()` finds by halves. That takes
+whose own marks are out and that is still there can come from one near it, which `Pages.seek()` finds by halves. That takes
 runs of TeX, so their number has a limit, and what is left is told. Each trial writes `marked.tex` with other marks, so the
 loop ends only when the marks that are reported, those in the file that was compiled last and those of the last reading are the
 same. Without the second the program reported marks that the file did not have, and without the third it told differences that

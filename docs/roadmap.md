@@ -32,10 +32,9 @@ nowhere, 20 times in 12 of the 71 papers, most of them in the addresses of the a
 so that `marked.tex` and `changes.md` of all 71 papers can be held against those of 0.5.0: they stay the same, letter for letter.
 Each item is a commit of its own, and one run of the papers follows the last. It gets a tag and is not sent to CTAN.
 
-- **`repair.py`: the repair by pages apart from the repair of errors.** One class does both. Of its 24 fields 7 belong to the pages
-  alone, and the faults that three reviews found in a row were there. The two should share the marks and their levels and little
-  else. If they turn out to need more of each other, the cut is in the wrong place, and it is not made. A review comes before the
-  merge.
+- **`repair.py`: the repair by pages apart from the repair of errors.** Built: `pages.py` has it. The two share the marks with their
+  levels and the log. The pages get one function, which compiles the file with the marks as they are, and give back whether a mark
+  has another level now. A review comes before the merge.
 - **`engine.py`: `deletion()` in two steps**, what was deleted and where it goes. It is one function of about 120 lines.
 - **`report.py`: `entries()` in parts.** It finds the place of a change, puts changes together and writes their words, in 147 lines
   with 35 branches. `finish()` takes the `Result` in place of 15 arguments, most of which are its fields.

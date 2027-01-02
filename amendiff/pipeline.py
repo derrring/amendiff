@@ -37,9 +37,10 @@ from .files import (
     source,
 )
 from .marks import ADDED, DELETED, Colour, recoloured
+from .pages import Step
 from .proof import Proof
 from .reader import BODY, Failure, without_comments
-from .repair import Repair, Step
+from .repair import Repair
 from .report import entries, finish, in_preamble, number
 from .tex import (
     BEFORE,
@@ -431,7 +432,7 @@ def build(r: Result) -> None:
         shutil.copy(r.old_tex.d / 'pictures-old.pdf', r.tex.d)
     r.rounds, r.log = fix.rounds, fix.log
     r.tell('reading the pages, and compiling the list of changes')
-    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, proof, fix.left, plainly)
+    r.errors, faults, r.pages = finish(r.tex, r.old, r.new, r.marks, r.missing, r.numbers, r.source_changes, r.with_list, r.deletions, r.flat, fix.runs, r.colours, proof, fix.pages.left if fix.pages else [], plainly)
     r.faults += faults
     if lacking := re.findall(r'(?m)^TCMISSING (\S+)$', (r.tex.d / f'{MARKED}.log').read_text(errors='replace', encoding='utf-8')):
         r.faults.append(f'biblatex has no command {", ".join(f"{chr(92)}{x}" for x in lacking)}, which the marks of the references need: they can be missing or wrong')

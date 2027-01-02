@@ -18,7 +18,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from amendiff import check, engine, pdf, pipeline, proof, repair
+from amendiff import check, engine, pages, pdf, pipeline, proof, repair
 from amendiff.check import in_colour, running
 from amendiff.marks import ADDED, DELETED
 from amendiff.proof import (
@@ -300,8 +300,8 @@ class Repaired(unittest.TestCase):
 
         old = 'Rivers run in the first valley. Birds sing in the second valley. Snow falls in the last valley. Winds blow over the fourth valley.'
         new = 'Rivers run in the green valley. Birds sing in the wide valley. Snow falls in the third valley. Winds blow over the cold valley.'
-        for trials, out, told in ((repair.SOUGHT, ['third'], []), (2, [], ['p. 1: "stray" is too much'])):
-            with self.subTest(trials=trials), tempfile.TemporaryDirectory() as t, mock.patch('amendiff.repair.render', render), mock.patch.object(repair, 'SOUGHT', trials):
+        for trials, out, told in ((pages.SOUGHT, ['third'], []), (2, [], ['p. 1: "stray" is too much'])):
+            with self.subTest(trials=trials), tempfile.TemporaryDirectory() as t, mock.patch('amendiff.repair.render', render), mock.patch.object(pages, 'SOUGHT', trials):
                 r, _ = self.marked(t, old, new)
                 self.assertEqual((r.errors, [e.come for e in r.marks if not e.shown], r.pages), ([], out, told))
 
@@ -313,8 +313,9 @@ class Repaired(unittest.TestCase):
 
         def run(self: repair.Repair) -> None:
             real(self)
+            assert self.pages
             there = {int(n) for n in re.findall(r'\\TC(?:add|del)(?:box)?(\d+)', (self.d / f'{MARKED}.tex').read_text(encoding='utf-8'))}
-            seen.append((len(there), sum(e.shown for e in self.marks), self.left, self.read()[0]))
+            seen.append((len(there), sum(e.shown for e in self.marks), self.pages.left, self.pages.read()[0]))
 
         own = ''.join(f'\\newcommand\\set{x}[1]{{\\gdef\\{x}{{#1}}}}\\set{x}{{{y}}}' for x, y in (('name', 'Adams'), ('room', 'North'), ('day', 'Monday')))
         apart = ('The first hall is bright. \\setname{Baker}It is cold.\n\n\\setroom{South}Some plain text goes on.\n\nThe early talk by \\name{} is long.\n\nThe large hall \\room{} is old.',
@@ -323,7 +324,7 @@ class Repaired(unittest.TestCase):
                 'At the end we come to the \\room{} with many players. All of the last words come from \\day{} of low order.')
         behind = text % ('\\setname{Baker}', '\\setroom{South}', '\\setday{Friday}', 'first'), text % ('', '', '', 'second')
         for (old, new), trials in ((apart, 24), (behind, 24), (behind, 9)):
-            with self.subTest(new[:20], trials=trials), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'SOUGHT', trials), mock.patch.object(repair.Repair, 'run', run):
+            with self.subTest(new[:20], trials=trials), tempfile.TemporaryDirectory() as t, mock.patch.object(pages, 'SOUGHT', trials), mock.patch.object(repair.Repair, 'run', run):
                 seen.clear()
                 r, _ = self.marked(t, own + old, own + new)
                 there, shown, left, now = seen[-1]
