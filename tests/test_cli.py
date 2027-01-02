@@ -63,7 +63,7 @@ class CommandLine(unittest.TestCase):
                 run.assert_called_once_with(Path('a.tex'), Path('b.tex'), Path('there'), **(plain | changed), tell=mock.ANY)
 
     def test_without_a_folder_the_results_go_into_one_of_their_own(self) -> None:
-        # In the current folder they replaced a CHANGES.md of the user, where the case of a name does not count (2026-12-31).
+        # In the current folder they could replace a CHANGES.md of the user, where the case of a name does not count.
         self.assertEqual(call('a.tex', 'b.tex', result=result())[3].call_args.args[2], Path('amendiff-out'))
 
     def test_what_begins_is_told_on_a_terminal_only(self) -> None:
@@ -91,7 +91,7 @@ class CommandLine(unittest.TestCase):
         self.assertRegex(err.getvalue(), r'^amendiff: .*old\.tex.*\n$')
 
     def test_a_document_without_a_pdf_or_an_aux_file_is_told_in_a_sentence(self) -> None:
-        # Both ended in a traceback.
+        # Neither ends in a traceback.
         text = '\\documentclass{article}%s\\begin{document}A walk.\\end{document}\n'
         for setting, missing in (('\\pdfoutput=0 ', 'no PDF'), ('\\nofiles', 'no .aux file')):
             with self.subTest(missing), tempfile.TemporaryDirectory() as t, mock.patch.object(sys, 'argv', ['amendiff', f'{t}/old.tex', f'{t}/new.tex', '-o', f'{t}/out']):
@@ -103,7 +103,7 @@ class CommandLine(unittest.TestCase):
                 self.assertRegex(err.getvalue(), rf'^amendiff: .*new\.tex: the new version does not compile by itself with pdflatex: {missing}\n$')
 
     def test_a_message_can_quote_what_the_output_cannot_print(self) -> None:
-        # In a pipe on Windows the command ended in a traceback after all its work (2026-12-30).
+        # A pipe on Windows has an encoding with few characters. The message must not end the command after all its work.
         out = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
         with mock.patch.object(cli, 'run', return_value=result(faults=['\u6cb3 is not marked'])), mock.patch.object(cli, 'fetch', side_effect=lambda name, to: Path(name)), \
                 mock.patch.object(sys, 'argv', ['amendiff', 'a', 'b']), contextlib.redirect_stdout(out):
@@ -112,7 +112,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn('\\u6cb3 is not marked', out.read())
 
     def test_a_place_that_cannot_take_the_results_is_told_before_any_work(self) -> None:
-        # It ended in a traceback after all the runs of TeX.
+        # It is told before any run of TeX.
         with tempfile.TemporaryDirectory() as t, mock.patch.object(pipeline, 'mark', side_effect=AssertionError('the work began')):
             (Path(t) / 'taken').write_text('', encoding='utf-8')
             for out in ('taken', 'taken/below'):

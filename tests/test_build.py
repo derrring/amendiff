@@ -54,7 +54,7 @@ def marked(d: Path, old: str, new: str, **how: Unpack[pipeline.How]) -> report.R
     return pipeline.mark(d / 'old.tex', d / 'new.tex', d / 'work', **how)
 
 
-# The same page as without it. What is drawn over a page began at another corner, and was off the page in 2 of 8 papers (2026-12-29).
+# The same page as without it. What is drawn over a page has to begin at another corner then, or it is off the page.
 OFFSET = '\\hoffset=-1in\\voffset=-1in\\advance\\oddsidemargin1in\\advance\\topmargin1in\n'
 
 
@@ -83,7 +83,7 @@ class Marks(unittest.TestCase):
     """What a mark prints, in the text, a formula, a link or an algorithm."""
 
     def test_the_wave_stands_at_one_height_under_text_and_common_subscripts(self) -> None:
-        # It went down for an index j and stayed for an i, since the limit was 3 pt at any size of the text.
+        # The limit goes with the size of the text. With a fixed one the wave goes down for an index j and stays for an i.
         common, deep = ('$x$', '$u_h$', '$x_j$', '$w_{ij}$'), ('$\\frac{h}{q_j}$', '$\\sum_{j=1}^n$')
         boxes = ('words', *common, *deep)
         for size in ('10pt', '11pt', '12pt'):
@@ -116,8 +116,8 @@ class Marks(unittest.TestCase):
             self.assertEqual(reached, levels['pdflatex'], name)
 
     def test_a_long_piece_is_broken_over_lines_and_set_once(self) -> None:
-        # ulem sets a formula or a command as one box. A piece that was measured in one box and set again counted twice:
-        # "Case 2" for "Case 1", and the short form of an acronym in place of the long one.
+        # ulem sets a formula or a command as one box. A piece that is measured in one box and set again must not count twice, or
+        # there is "Case 2" for "Case 1", and the short form of an acronym in place of the long one.
         old = ('\\documentclass[twocolumn]{article}\n\\usepackage[hidelinks]{hyperref}\n\\newcounter{k}\n'
                '\\newcommand{\\case}[1]{\\stepcounter{k}Case \\arabic{k} of the long list of all the cases that we know: #1}\n'
                '\\newcommand{\\remark}[1]{#1\\footnote{A remark on #1.}}\n\\begin{document}\nWe begin here. The last\\footnote{Old.} word.\n\\end{document}\n')
@@ -133,8 +133,8 @@ class Marks(unittest.TestCase):
         self.assertLess(max(wide, default=0), 20)
 
     def test_a_mark_keeps_a_last_blank_and_the_numbers_of_its_notes(self) -> None:
-        # TeX drops the last blank of a paragraph, and two notes that were kept back both had the number of the last one.
-        # Line numbers put a penalty behind every paragraph, and no formula had a line under it (review of 2026-12-28).
+        # TeX drops the last blank of a paragraph. Two notes that are kept back have each a number of its own, and not both that
+        # of the last one. Line numbers put a penalty behind every paragraph, and a formula has its line under it even so.
         old = ('\\documentclass{article}\n\\usepackage{lineno}\\linenumbers\n\\newcommand{\\Sec}{Section~}\n'
                '\\newcommand{\\both}[1]{#1\\footnote{Of old.}\\footnote{Of new.}}\n\\begin{document}\n\\section{One}\\label{s}\nWe begin.\n\nThen it ends.\n\\end{document}\n')
         new = old.replace('begin.', 'begin with $q$, \\Sec\\ref{s}, here.').replace('ends.', 'ends by \\both{all}.')
@@ -157,8 +157,7 @@ class Marks(unittest.TestCase):
         self.assertIn('Webeginwitha=bandthenhere.', printed.replace(' ', ''))
 
     def test_a_mark_with_a_number_stands_in_an_optional_argument(self) -> None:
-        # The number was in brackets, whose end was taken for that of the argument: 122 marks were lowered in 8 papers, and
-        # 44 before (2026-12-29).
+        # The number is not in brackets, whose end would be taken for that of the argument.
         text = ('\\documentclass{article}\n\\newtheorem{thm}{Theorem}\n\\begin{document}\n\\begin{thm}[The %s case of $x_%s$]\nWords.\n\\end{thm}\n'
                 '\\begin{description}\\item[The %s one] Text.\\end{description}\nBy \\cite[Lemma %s]{a}.\n'
                 '\\begin{thebibliography}{9}\\bibitem{a} One.\\end{thebibliography}\n\\end{document}\n')
@@ -186,15 +185,15 @@ class Marks(unittest.TestCase):
             self.assertEqual([x for x in re.findall(r'Overfull .hbox \(([\d.]+)pt', log) if float(x) > 5], [])
 
     def test_a_heading_before_a_deletion_is_not_printed_as_deleted(self) -> None:
-        # amsart prints the heading of a subsection when the text after it begins, and that was inside the mark.
+        # amsart prints the heading of a subsection when the text after it begins, which has to be outside of the mark.
         source = '\\documentclass{amsart}\n\\begin{document}\n\\subsection{Kept heading}\n%sThe text goes on.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), source % 'Gone words stood here. ', source % '')
             self.assertEqual((r.errors, len(r.marks), r.faults + r.pages), ([], 1, []))
 
     def test_a_link_in_a_mark_has_the_colour_of_the_mark(self) -> None:
-        # A deleted citation in the colour of links looked like one that is still there.
-        # With ocgcolorlinks a link is a box, whose end was left alone, and the repair took the marks out.
+        # A deleted citation in the colour of links would look like one that is still there. With ocgcolorlinks a link is a box,
+        # whose end has to go too, or the repair takes the marks out.
         source = ('\\documentclass{article}\n\\usepackage[%s]{hyperref}\n\\begin{document}\nWords%s.\n\\begin{thebibliography}{9}\n'
                   '\\bibitem[Gone]{x} One.\\bibitem[Come]{y} Two.\n\\end{thebibliography}\n\\end{document}\n')
         for name, option in [(x, 'colorlinks') for x in ENGINES if shutil.which(x)] + [('pdflatex', 'ocgcolorlinks')]:
@@ -216,7 +215,7 @@ class Marks(unittest.TestCase):
             self.assertEqual(seen, {(x, (39, 71, 98)) for x in 'Cd'} | {(x, (165, 107, 122)) for x in 'Gb'})
 
     def test_the_colour_of_added_code_ends_with_the_code(self) -> None:
-        # The end of the mark stood in the line of \\end{...}, where these packages drop it or stop (review of 2026-12-27).
+        # The end of the mark cannot stand in the line of \end{...}, where these packages drop it or stop.
         for start, name in (('\\usepackage{verbatim}', 'verbatim'), ('\\usepackage{fancyvrb}', 'Verbatim'), ('\\usepackage{listings}', 'lstlisting'),
                             ('\\usepackage{tcolorbox}\\tcbuselibrary{listings}\\newtcblisting{own-code}{}', 'own-code'),
                             ('\\usepackage{tcolorbox}\\tcbuselibrary{documentation}', 'dispExample')):
@@ -229,9 +228,8 @@ class Marks(unittest.TestCase):
                 self.assertIn('After.', ''.join(text for colour, text in seen if colour == '#000000'))
 
     def test_a_marked_passage_without_blanks_stays_on_the_page(self) -> None:
-        # ulem breaks lines at blanks only: a long passage of Chinese ran off the page, and what stood there was lost
-        # without an error (made-up document, 2026-12-27). Each engine has its own package for these scripts. The
-        # characters are in the fonts of both languages.
+        # ulem breaks lines at blanks only. A long passage of Chinese would run off the page, and what stands there is lost
+        # without an error. Each engine has its own package for these scripts. The characters are in the fonts of both languages.
         text = '本文ではある方程式の解を研究するまた一つの方法を提案しその方法は大切な量を保つ'
         for name, needs, preamble, begin, end in (
             ('pdflatex', ('CJKutf8.sty', 'CJKulem.sty', 'gbsnu4e.tfm'), '\\documentclass{article}\n\\usepackage{CJKutf8}', '\\begin{CJK}{UTF8}{gbsn}\n', '\\end{CJK}\n'),
@@ -249,8 +247,8 @@ class Marks(unittest.TestCase):
                 self.assertEqual((r.tex.engine, len(r.marks), r.unmarked), (name, 1, 0))
 
     def test_an_algorithm_is_marked_in_its_lines(self) -> None:
-        # Its lines came and went as one block in colour (14 of the 71 papers). A deleted line has no number, so the others
-        # keep theirs, and the words that TeX prints for a new command, such as "if", have the colour as well.
+        # Its lines do not come and go as one block in colour. A deleted line has no number, so the others keep theirs, and the
+        # words that TeX prints for a new command, such as "if", have the colour as well.
         old = (r'\caption{Search}\label{alg}\begin{algorithmic}[1]\Require some numbers\For{each of them}\State this one goes away' '\n' r'\State look at it \Comment{slow}' '\n'
                r'\EndFor\State \textbf{return} the last \label{end}' '\n' r'\end{algorithmic}')
         new = (old.replace(r'\State this one goes away' '\n', '').replace('slow', 'fast').replace(r'\EndFor', r'\If{it is large}\State stop here' '\n' r'\Else\State go on' '\n' r'\EndIf\EndFor'))
@@ -325,8 +323,8 @@ class Marks(unittest.TestCase):
         self.assertIn('Andsoyis', printed)
 
     def test_a_name_that_ends_in_xspace_keeps_the_blank_before_a_mark(self) -> None:
-        # \\xspace looks at what follows, and expanded the mark up to its brace, before which it sets no blank: "Foocarefully"
-        # (seen in an algorithm, 2026-12-29; 5 of the 71 papers load the package). Before a comma it sets none.
+        # \xspace looks at what follows. Expanded in the mark up to its brace, it sets no blank: "Foocarefully". Before a comma it
+        # sets none.
         old = '\\documentclass{article}\n\\usepackage{xspace}\n\\newcommand{\\ours}{Foo\\xspace}\n\\begin{document}\nWe use \\ours here, and \\ours works well for us.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('\\ours here', '\\ours with care here').replace('\\ours works', '\\ours, too, works'))
@@ -335,8 +333,8 @@ class Marks(unittest.TestCase):
         self.assertIn('Foo, too,', ' '.join(words.split()))
 
     def test_what_a_mark_holds_does_not_end_its_argument(self) -> None:
-        # Each gave an error at the end of the file: the percent sign of an address began a comment, and a control blank at
-        # the end of a formula lost its blank, so that its backslash took the brace of the mark (2603.01430, 2603.01709).
+        # The percent sign of an address begins a comment in an argument. A control blank at the end of a formula must keep its
+        # blank, or its backslash takes the brace of the mark. Each gives an error at the end of the file.
         link = 'See \\href{https://example.org/a%%2Fb}{the %s page} and \\url{https://example.org/%s%%20c}.\n'
         text = ('\\documentclass{article}\n\\usepackage{hyperref,amsmath}\n\\begin{document}\nWords that stay.\n%s\n'
                 '\\begin{tabular}{ll}\nOne & \\url{https://example.org/%s%%20d} \\\\\nTwo & 2 \\\\\n\\end{tabular}\n\nThe end %s here.\n\\end{document}\n')
@@ -360,7 +358,7 @@ class Marks(unittest.TestCase):
 
     def test_nothing_is_called_unmarked_that_is_marked(self) -> None:
         # What a macro or a reference prints is not in the source of its mark, a list of references can stand in the document
-        # beside a .bbl file, and without deletions nothing says what is gone (review of 2026-12-28).
+        # beside a .bbl file, and without deletions nothing says what is gone.
         old = ('\\documentclass{article}\n\\usepackage{hyperref,cleveref}\n\\newcommand{\\sys}{FastSolver}\n\\begin{document}\n\\section{One}\\label{a}\nSome older words.\n'
                '\\begin{thebibliography}{9}\\bibitem[Abel]{x} One.\\end{thebibliography}\n\\end{document}\n')
         new = old.replace('older words.', 'words on \\sys{}, by \\cref{a} and \\cite{x}.').replace('One.\\end', 'Two.\\end')
@@ -418,8 +416,8 @@ class Listed(unittest.TestCase):
     """The list of changes, in the PDF and in changes.md."""
 
     def test_the_list_in_the_pdf_leaves_nothing_out(self) -> None:
-        # It said "(and 4 more)" of a paragraph, and of the changes without a mark only how many there are, although who
-        # gets the PDF does not have changes.md. A reference by a command of the document was not in it at all.
+        # Not "(and 4 more)" of a paragraph, nor only how many changes have no mark: who gets the PDF does not have changes.md. A
+        # reference by a command of the document is in it too.
         source = ('\\documentclass{article}\n\\newcommand{\\ours}[1]{Theorem~\\ref{#1} of ours}\n\\begin{document}\n\\section{One}\\label{a}\n'
                   '%s\n\n\\begin{%s}\\item See %s.\\end{%s}\n\\end{document}\n')
         words = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda omega'.split()
@@ -433,7 +431,7 @@ class Listed(unittest.TestCase):
             self.assertIn(said, listed.replace(' ', ''))
 
     def test_the_list_names_what_a_reference_leads_to(self) -> None:
-        # It had the number alone, [?] for a citation of biblatex, and the source of a line of an algorithm.
+        # Not the number alone, nor [?] for a citation of biblatex, nor the source of a line of an algorithm.
         page = ('\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage[backend=biber]{biblatex}\n\\begin{filecontents}[overwrite]{own.bib}\n@book{a_b, author={Abel, A.}, title={One}, year=2001}\n'
                 '@book{c, author={Beck, B.}, title={Two}, year=2002}\n\\end{filecontents}\n\\addbibresource{own.bib}\n\\usepackage[ruled]{algorithm2e}\n\\usepackage{hyperref}\n'
                 '\\newtheorem{thm}{Theorem}\n\\begin{document}\n\\section{One}\\label{s}\n\\begin{thm}\\label{t} Words. \\end{thm}\n\\begin{equation}\\label{e_1} a=b \\end{equation}\n'
@@ -449,7 +447,7 @@ class Listed(unittest.TestCase):
             self.assertNotIn('lIf', ''.join(g.text for p in pdf.read(r.tex.d / 'marked.pdf') for g in p.glyphs))
 
     def test_the_list_has_only_what_changed(self) -> None:
-        # Of the first of these it had one word twice, and nothing between; then what did not change was in it too (2026-12-29).
+        # Dots stand for what did not change. Without them the first of these would be one word twice.
         page = ('\\documentclass{article}\n\\begin{document}\nIt is known. For %s the last player wins in each of the games here.\n\n'
                 'A %s chair of the first kind in each row has a %s leg.\n\nWe count %s of %s{three} %s cases in this line of the text.\n\n'
                 'Take %s [0, 1] and \\emph{%s words} here in this line of the text as well%s.\n\\end{document}\n')
@@ -467,7 +465,7 @@ class Listed(unittest.TestCase):
         self.assertNotIn('of three', told)
 
     def test_the_list_says_which_formula(self) -> None:
-        # A formula in \\(...\\), a long one, and every displayed one without a number was the word "formula" (2026-12-29).
+        # One in \(...\), a long one and a displayed one without a number are more than the word "formula".
         page = ('\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nTake a point \\(%s\\) with care in this line of the text.\n\n%s'
                 'Then\n\\begin{align*} g(x) &= a+b+c+d \\\\ &\\le e+%s \\end{align*}\nand\n\\begin{equation}\\label{e} u=%s+a+b+c+%s \\end{equation}\nend it.\n\\end{document}\n')
         long = '+'.join(f'a_{{{n}}}' for n in range(10, 50))
@@ -481,7 +479,7 @@ class Listed(unittest.TestCase):
         self.assertTrue(all(end.holds(g) for g in end.glyphs))
 
     def test_the_list_stands_before_the_end_that_tex_reads(self) -> None:
-        # It was put behind an old draft, before the second \\end{document}, and was not in the PDF.
+        # Before the second \end{document}, behind an old draft, it would not be in the PDF.
         text = '\\documentclass{article}\n\\begin{document}\nSome %s words.\n\\end{document}\nA draft of %s.\n\\input{draft}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), text % ('old', 'May'), text % ('new', 'June'))
@@ -492,8 +490,8 @@ class Listed(unittest.TestCase):
             self.assertTrue((r.tex.d / 'marked.tex').read_text(encoding='utf-8').endswith('\n\\end{document}\nA draft of June.\n\\input{draft}\n\\end{document}\n'))
 
     def test_the_list_tells_two_references_apart(self) -> None:
-        # Both forms of each pair were the same in the list, an address with a percent sign was cut there (review of
-        # 2026-12-28). A section without a number is not named.
+        # Both forms of a pair must not look the same in the list, and an address with a percent sign is not cut there. A section
+        # without a number is not named.
         old = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\\section*{Notes here}\nBy \\cite[Theorem 2]{x} it holds.\n\n'
                'See \\href{https://example.org/a/long/address/of/an/article/on/balls/0022}{Lions and Jones, a long time ago}.\n\nAlso.\n'
                '\\begin{thebibliography}{9}\\bibitem{x} One.\\end{thebibliography}\n\\end{document}\n')
@@ -507,7 +505,8 @@ class Listed(unittest.TestCase):
         self.assertIn(' '.join(link.split()), markdown)
 
     def test_the_list_is_tried_before_the_last_run(self) -> None:
-        # In 7 of 8 papers a change did not compile in the list, away from its place, and each time the whole document ran again.
+        # A change that compiles at its place can fail in the list. Found in the last run, each costs another one of the whole
+        # document.
         text = '\\documentclass{article}\n\\newcommand{\\leave}{\\egroup\\begin{center}}\n\\newcommand{\\name}[1]{\\textsf{#1}}\n\\begin{document}\nIt is in %s here.\n\nSee \\name{%s} too.\\typeout{STRETCH \\the\\emergencystretch}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t, mock.patch.object(Tex, 'run', autospec=True, side_effect=Tex.run) as run:
             r = marked(Path(t), text % ('Physics', 'Abel'), text % ('Physics, {\\emph Journal of Physics}', 'Beck'))
@@ -524,7 +523,7 @@ class Listed(unittest.TestCase):
             self.assertIn('\nSTRETCH 0.0pt\n', (r.tex.d / 'TCnumbered.log').read_text(encoding='utf-8'))  # as in the new version, and not as the marks need it
 
     def test_a_page_in_the_list_leads_to_the_change(self) -> None:
-        # The list had two page numbers in each entry, of which one was of a PDF that its reader does not have (2026-12-29).
+        # Each entry has one page number. That of a PDF which its reader does not have is not there.
         page = '\\documentclass{article}\n%s\n\\begin{document}\n\\section{One}\nIt begins.\n\n%s\\newpage\n\\section{Two}\nHere the %s lamp burns.\n\\end{document}\n'
         gone = 'A line of the old version that is no more in the new one.\n\n' * 60
         for name, extra in (('pdflatex', ''), ('xelatex', ''), ('lualatex', ''), ('pdflatex', '\\usepackage{hyperref}')):
@@ -543,9 +542,9 @@ class Listed(unittest.TestCase):
                 self.assertEqual(sorted({*links} & {there}), [there], links)
 
     def test_what_the_list_cannot_print_costs_no_formula(self) -> None:
-        # \\verb does not stand in an argument. For one such entry every formula of the list became the word "formula", in 26
-        # of the 71 evaluated papers (2026-12-28). The others are a label in a heading, which the list set again, and a
-        # comment in a command, which took the rest of the line with it.
+        # \verb does not stand in an argument. One such entry must not make every formula of the list the word "formula". The
+        # others are a label in a heading, which the list would set again, and a comment in a command, which would take the rest
+        # of the line with it.
         old = ('\\documentclass{article}\n\\newcommand{\\own}[1]{#1}\n\\begin{document}\n\\section{\\label{a}One}\nSee \\ref{a}. On the set $a \\in B$ here.\n\n'
                'Then \\own{%\nall}.\n\nCall \\verb|run_all| last.\n\\end{document}\n')
         new = old.replace('all|', 'some|').replace('B$', 'C$').replace('all}', 'some}')
@@ -559,7 +558,7 @@ class Listed(unittest.TestCase):
         self.assertEqual(written.call_count, 2)
 
     def test_a_change_of_a_definition_or_a_reference_is_reported(self) -> None:
-        # The text stayed, so it has no mark, and the command said that there are none and no more (2026-12-28).
+        # The text stays, so it has no mark. The changes are counted, and a message says what prints otherwise.
         source = ('\\documentclass{article}\n\\newcommand{\\method}{%s}\n\\begin{document}\n\\%s{One}\nWe use \\method{} here \\cite{abel}.\n'
                   '\\bibliographystyle{plain}\n\\bibliography{%s}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
@@ -594,7 +593,7 @@ class Listed(unittest.TestCase):
                 self.assertIn('+ \\begin{enumerate}', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_a_changed_overlay_of_an_item_is_listed(self) -> None:
-        # No mark shows it, and the list left it out, while the command counted it (made-up slides, 2026-12-27).
+        # No mark shows it, and the command counts it.
         old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\n\\begin{description}\n\\item<2-> A point.\n\\item<2->[Name] A point.\n\\end{description}\n\\end{frame}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('<2->', '<4->'))
@@ -620,11 +619,9 @@ class Listed(unittest.TestCase):
             self.assertEqual((r.errors, r.pages, r.faults, (r.tex.d / 'changes.md').read_text(encoding='utf-8')), ([], [], [], '# Changes\n\n- p. 1: Table 1 changed in 9 cells\n'))
 
     def test_the_list_gives_the_page_of_a_table_in_an_argument_and_none_in_the_title(self) -> None:
-        # TeX records no page for a line that a command takes as its argument, such as a table inside
-        # \\resizebox{...}{!}{...}: it is set where the argument ends. The list said "title" for a change in such a
-        # line, in 198 of the 12101 entries of the 51 evaluated papers (2026-12-27). In the title block "title" is
-        # right, and a line there got a page whenever \\maketitle stood close below it.
-        # The page counts the lists before it: a job began without the list of algorithms, and every page was too low.
+        # TeX records no page for a line that a command takes as its argument, such as a table inside \resizebox{...}{!}{...}: it
+        # is set where the argument ends. In the title block "title" is right, also for a line with \maketitle close below it. The
+        # page counts the lists before it, so a job begins with the list of algorithms as it is.
         rows = ''.join(f'row {n} & stays \\\\\n' for n in range(30))
         old = ('\\documentclass{article}\n\\usepackage{graphicx}\n\\title{A title}\n\\author{An author of this note}\n\\begin{document}\n\\maketitle\n'
                'The first page.\n\\newpage\nThe second page.\n\n\\resizebox{!}{3cm}{%\n\\begin{tabular}{ll}\nfirst & the old value of this cell \\\\\n' + rows + '\\end{tabular}}\n\\end{document}\n')
@@ -668,7 +665,7 @@ class Lines(unittest.TestCase):
         self.assertIn(2, [n for n, _, y in numbers(page) if abs(y - at.y) < 1])
 
     def test_every_line_has_its_number_after_the_second_measuring(self) -> None:
-        # Longer page numbers took another line, and the places of the lines were those before it: 3 of 24 had a number (review of 2027-01-01).
+        # Longer page numbers take another line, and the places of the lines are to be those after it.
         text = ('\\documentclass{article}\n\\begin{document}\nAs %s as ' + '(p.~\\pageref{x}) ' * 86 + 'and then the %s end of it.\n\n' + '\\section{Part}\nIt stays.\n\n' * 5 + '\\newpage Birds sing.\n' * 7
                 + '\\newpage ' + 'The river runs down here.\n\n' * 44 + '%sThe end.\\label{x}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
@@ -679,8 +676,8 @@ class Lines(unittest.TestCase):
         self.assertEqual([n for n, _, _ in numbers(page)], list(range(1, len({round(g.y) for g in page.glyphs if g.size > 9 and g.y > 200}) + 1)))
 
     def test_the_lines_are_numbered_and_the_list_names_them(self) -> None:
-        # All numbers of a column stand on one vertical line, however far the text is indented, and the right column goes on
-        # where the left one ends. What moved a line for its number was the blank between the number and the formula (2026-12-29).
+        # All numbers of a column stand on one vertical line, however far the text is indented, and the right column goes on where
+        # the left one ends. No blank comes between the number and a formula, which would move the line.
         body = ('\\section{A title}\nPlain words of the text, then %s one.\n\\begin{itemize}\\item An item with %s in it.\\end{itemize}\n'
                 '\\begin{align} a &= b + %s \\\\ c &= d \\end{align}\nMore words.\n\n%sA note\\footnote{With %s words.} here.\n\n%s\\newpage\n\nBehind it %s stands.\n')
         old = ('the first', 'one thing', 'k', 'All of this paragraph goes away.\n\n', 'few', '', 'little')
@@ -702,8 +699,8 @@ class Lines(unittest.TestCase):
                 self.assertNotIn('l.', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_what_is_one_line_and_what_is_more(self) -> None:
-        # A turned table had numbers where its rows would stand if it were not turned, the rows of a scaled one were at the
-        # wrong places too, a page that was nearly a table had none below it, and a large bracket had one for each piece (2026-12-29).
+        # A turned table has no numbers where its rows would stand if it were not turned, the rows of a scaled one have them at
+        # their places, a page that is nearly a table has some below it, and a large bracket has one and not one for each piece.
         rows = ' \\\\\n'.join(f'Row {n} & {n}.5 & a longer cell {n}' for n in range(40))
         few = ' \\\\\n'.join(f'Row {n} & {n}.5' for n in range(12))
         matrix = ' \\\\ '.join(f'{n} & 0' for n in range(9))
@@ -718,7 +715,7 @@ class Lines(unittest.TestCase):
         self.assertEqual(len({x for p in pages for _, x, _ in numbers(p)}), 1)
 
     def test_a_document_with_line_numbers_of_its_own_gets_no_others(self) -> None:
-        # With a number at each fifth line only, both stood on each other (review of 2026-12-29).
+        # Also with a number at each fifth line only, or both would stand on each other.
         page = '\\documentclass{article}\n\\usepackage{lineno}\\linenumbers%s\n\\begin{document}\n\\section{One}\n%s\n\nThe %s end.\n\\end{document}\n'
         words = 'Plain words of a long line that stays as it is. ' * 30
         for how in ('', '\\modulolinenumbers[5]', '\\setlength\\linenumbersep{40pt}\\modulolinenumbers[2]'):
@@ -729,7 +726,7 @@ class Lines(unittest.TestCase):
                 self.assertIn('p.1,Section1:oldnew', ''.join(g.text for g in pages[-1].glyphs))
 
     def test_a_page_without_room_has_no_numbers(self) -> None:
-        # They were printed over a note in the margin, and off the paper (review of 2026-12-29).
+        # They would stand on a note in the margin, or off the paper.
         note = '\\documentclass{article}\n%s\n\\begin{document}\nWords.\\newpage\n\\reversemarginpar\\marginpar{A note with some words in it.}Some %s words.\n\\end{document}\n'
         narrow = '\\setlength\\oddsidemargin{-70pt}'
         for set_up, counts in (('', [1, 0]), (narrow, [0, 0])):
@@ -740,8 +737,8 @@ class Lines(unittest.TestCase):
                 self.assertIn('p.2:oldnew', ''.join(g.text for g in pages[-1].glyphs))
 
     def test_the_line_of_a_change_in_two_columns(self) -> None:
-        # What goes over both columns had a line of the right one, and the last page, which some classes balance when no list
-        # follows, had the numbers of another layout. What a class prints at the very end comes behind the list (review of 2026-12-29).
+        # What goes over both columns has no line of the right one. The last page, which some classes balance when no list
+        # follows, has the numbers of its own layout. What a class prints at the very end comes behind the list.
         fill = 'Plain words of a long line that stays as it is. ' * 60
         page = ('\\documentclass[twocolumn]{article}\n\\usepackage{flushend}\n\\AtEndDocument{\\par A note that the class prints.}\n\\begin{document}\n'
                 f'\\begin{{table*}}\\centering\\begin{{tabular}}{{l@{{\\hspace{{8cm}}}}l}}Row one & 1\\\\ Row two & 2\\\\ Row three & %s\\end{{tabular}}\\end{{table*}}\n{fill}\n\n{fill}\n\n{fill}\n\nThe %s end.\n\\end{{document}}\n')
@@ -774,7 +771,7 @@ class Lines(unittest.TestCase):
             self.assertIn(f'p.1,l.{line}:{said}', listed)
 
     def test_a_table_that_runs_out_of_the_left_column(self) -> None:
-        # The lines beside it in the right column had the numbers of its rows (review of 2026-12-29).
+        # The lines beside it in the right column have numbers of their own, and not those of its rows.
         rows = '\\\\ '.join(f'Row {n} & words of a row & more of these words & x' for n in range(9))
         page = f'\\documentclass[twocolumn]{{article}}\n\\begin{{document}}\n\\noindent\\begin{{tabular}}{{llll}}{rows}\\end{{tabular}}\\newpage\n%s\n\\end{{document}}\n'
         texts = ['\n\n'.join(f'Few plain words here {word}{n}.' for n in 'abcd') for word in ('old', 'new')]
@@ -784,8 +781,8 @@ class Lines(unittest.TestCase):
         self.assertEqual(re.findall(r'l\.(\d+):old', listed), ['10', '11', '12', '13'])
 
     def test_a_class_that_prints_at_the_end(self) -> None:
-        # The run that is measured has a page more then. Its head was taken for words that only the marked file prints, and the
-        # page stayed when there was no list (review of 2026-12-29).
+        # The run that is measured has a page more then. Its head is no text that only the marked file prints, and the page goes
+        # when there is no list.
         page = '\\documentclass{amsart}\n\\begin{document}\n\\title{A title}\\author{Anna Bel}\\address{Some Street, Town}\\maketitle\nThe %s end.\n\\end{document}\n'
         for old, count in (('old', 2), ('new', 1)):
             with self.subTest(old), tempfile.TemporaryDirectory() as t:
@@ -793,7 +790,7 @@ class Lines(unittest.TestCase):
                 self.assertEqual((r.errors, r.faults, r.pages, len(pdf.read(r.tex.d / 'marked.pdf'))), ([], [], [], count))
 
     def test_a_page_that_is_thrown_away(self) -> None:
-        # TeX counts it, and the PDF does not have it: the list named the page after the right one (review of 2026-12-29).
+        # TeX counts it, and the PDF does not have it. The list names the page by its place in the PDF.
         page = '\\documentclass{article}\n\\AddToHook{shipout/before}{\\ifnum\\value{page}=1 \\DiscardShipoutBox\\fi}\n\\begin{document}\nOne.\\newpage Two.\\newpage\nThe %s end.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), page % 'old', page % 'new')
@@ -802,7 +799,7 @@ class Lines(unittest.TestCase):
         self.assertIn('p.2:oldnew', ''.join(g.text for g in pages[-1].glyphs))
 
     def test_a_paragraph_that_begins_a_page_has_that_page(self) -> None:
-        # TeX makes the head of a page while it reads the paragraph after it, whose lines had the page of this head (2026-12-29).
+        # TeX makes the head of a page while it reads the paragraph after it, whose lines do not have the page of this head.
         page = '\\documentclass%s{article}\n\\usepackage{fancyhdr}\\pagestyle{fancy}\n\\begin{document}\n%s\n\\end{document}\n'
         body = '\n\n'.join(f'Start{n}q ' + 'plain words of a long line ' * (3 + 5 * n % 13) for n in range(60))
         for tex, columns in (('pdflatex', ''), ('lualatex', ''), ('pdflatex', '[twocolumn]')):
@@ -814,7 +811,8 @@ class Lines(unittest.TestCase):
                 self.assertEqual({n: pages(d, 'a').get(4 + 2 * n) for n in range(60)}, there)
 
     def test_the_lines_behind_a_deleted_one_print_their_numbers(self) -> None:
-        # With algpseudocodex they printed none, though a reference to them was right (review of 2026-12-29).
+        # algpseudocodex prints the numbers in another way than algpseudocode, and a right reference does not show that they are
+        # there.
         for package in ('algpseudocode', 'algpseudocodex'):
             # The first list has numbers of its own, which must not reach the second.
             page = f'\\documentclass{{article}}\n\\usepackage{{{package}}}\n\\begin{{document}}\n{{\\renewcommand\\alglinenumber[1]{{(#1):}}\\begin{{algorithmic}}[1]\n%s\\State One\n\\end{{algorithmic}}}}\n\\begin{{algorithmic}}[1]\n%s\\State one\n\\If{{so}}\n\\State two\n\\EndIf\n%s\\State three\n\\end{{algorithmic}}\n\\end{{document}}\n'
@@ -829,7 +827,7 @@ class Lines(unittest.TestCase):
 @unittest.skipUnless(TOOLS, 'needs pdflatex and mutool')
 class Tables(unittest.TestCase):
     def test_a_cell_that_is_a_paragraph_stays_in_its_row(self) -> None:
-        # The place of the mark came before the paragraph, which then began a line lower (review of 2026-12-29).
+        # The place of the mark is written inside the paragraph. Before it, it would begin a line lower.
         page = '\\documentclass{article}\n\\begin{document}\n\\begin{tabular}{lp{5cm}}\nRow one & Words\\\\\nRow two & %s\\\\\n\\end{tabular}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), page % 'alpha', page % 'beta')
@@ -852,8 +850,8 @@ class Tables(unittest.TestCase):
                 self.assertLess(right, most + (1 if name.endswith('lrr') else 20))  # in a paragraph the two values stand side by side
 
     def test_old_cells_leave_the_numbers_and_the_mathematics_of_the_new_table(self) -> None:
-        # A column in mathematics printed "<0.001" as an exclamation mark upside down, and a deleted \\footnotemark or
-        # \\caption gave every later note or table a number that was one too high.
+        # A column in mathematics prints "<0.001" as it is, and not as an exclamation mark upside down. A deleted \footnotemark or
+        # \caption does not count, or every later note or table has a number that is one too high.
         begin = '\\documentclass{article}\n\\usepackage{array,longtable}\n\\begin{document}\nWords that stay as they are.\n\n'
         end = '\n\nA note\\footnote{The note.} in the text.\n\\begin{table}[h]\\caption{Last}\\begin{tabular}{l}z\\end{tabular}\\end{table}\n\\end{document}\n'
         rows = 'alpha & 0.1 \\\\\nbeta & 0.2 \\\\\ngamma\\footnotemark & 0.3 \\\\\ndelta & 0.4 \\\\\n'
@@ -887,7 +885,7 @@ class Tables(unittest.TestCase):
             self.assertIn('cvalue11', ''.join(g.text for q in pdf.read(Path(t) / 'work/marked.pdf') for g in q.glyphs))
 
     def test_a_tall_old_table_does_not_stay_in_the_float(self) -> None:
-        # Under the new one it ran off the foot of the page, and a paragraph for it inside the float did so too (2603.02474).
+        # Under the new one it would run off the foot of the page, and so would a paragraph for it inside the float.
         def paper(less: str) -> str:
             rows = ''.join(f'Row{n} & {n}.5 & {n}.7{less} \\\\\n' for n in range(19))
             return ('\\documentclass[12pt]{article}\n\\renewcommand{\\arraystretch}{1.3}\n\\begin{document}\nWords that stay as they are.\n\\begin{table}\n\\caption{Results}\n'
@@ -913,7 +911,8 @@ class Tables(unittest.TestCase):
 class Pictures(unittest.TestCase):
     def test_a_picture_that_changed_or_went_is_shown_at_the_end(self) -> None:
         # A mark in a picture would be one more colour among its own. The old one needs the styles of the old document, and a
-        # diagram in a formula of its own was printed with its commands as words. XeTeX did not find the pictures for the end.
+        # diagram in a formula of its own is not printed with its commands as words. XeTeX has to find the pictures for the end
+        # too.
         drawn = '\\begin{tikzpicture}\n\\node[mine] {%s};\n\\end{tikzpicture}'
         text = ('\\documentclass{article}\n\\usepackage{graphicx,tikz,tikz-cd}\n\\tikzset{mine/.style={%s}}\n\\begin{document}\n\\section{One}\nFirst words.\n\n'
                 '\\begin{figure}[h]\\centering\n\\scalebox{.5}{%s}\n\\caption{Boxes.}\\label{f}\n\\end{figure}\n%s\nLast words.\n\n%s\n\\end{document}\n')
@@ -934,13 +933,13 @@ class Pictures(unittest.TestCase):
                 self.assertEqual([x in here for x in ('alpha', 'beta', 'gamma', 'deleted', 'arrow')], [False, True, True, True, False])
                 taken = [[''.join(g.text for g in p.glyphs).replace(' ', '') for p in pdf.read(r.tex.d / f'pictures-{x}.pdf')] for x in ('old', 'new')]
                 self.assertEqual((taken, body.count('\\TCbeside{')), ([['alpha', 'PQ'], ['beta', 'gamma']], 2))
-                self.assertEqual([body.count(x) for x in ('shown at the end', 'a picture is new', ': Figure 1}')], [0, 1, 1])  # the list named each twice (2026-12-29)
+                self.assertEqual([body.count(x) for x in ('shown at the end', 'a picture is new', ': Figure 1}')], [0, 1, 1])  # each once
                 side = bars(r.tex.d / 'marked.pdf')
                 self.assertEqual((len(side), all(x < min(g.x for g in pages[0].glyphs if g.text == 'F') for x, _ in side)), (2, True))
 
     def test_a_picture_in_a_cell_and_one_that_is_turned(self) -> None:
-        # A cell that holds only a picture ended in a traceback. TeX tells the place of a turned picture as if it were not
-        # turned, and its bar stood beside nothing (review of 2026-12-29).
+        # A cell can hold only a picture. TeX tells the place of a turned picture as if it were not turned, and its bar has to
+        # stand beside it even so.
         drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}'
         text = ('\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\nWords.\n\n\\begin{tabular}{ll}\none & ' + drawn + ' \\\\\n\\end{tabular}\n\n'
                 '\\rotatebox{90}{' + drawn + '}\n\\end{document}\n')
@@ -956,7 +955,8 @@ class Pictures(unittest.TestCase):
             self.assertEqual((r.errors, [e.kind for e in r.marks]), ([], ['cell']))
 
     def test_the_bar_of_a_picture_in_the_right_column_is_at_the_right(self) -> None:
-        # The width of the column was read when the page was shipped, behind the columns (review of 2026-12-29).
+        # The width of the column is read where the picture stands. When the page is shipped, behind the columns, it is another
+        # one.
         drawn = '\\begin{tikzpicture}\\node {%s};\\end{tikzpicture}\n\n'
         text = ('\\documentclass{article}\n\\usepackage{tikz,multicol}\n%s\\begin{document}\n\\begin{multicols}{2}\n' + drawn + 'Words.\n\n\\columnbreak\n' + drawn
                 + 'Words.\n\\end{multicols}\nBehind them.\n\\end{document}\n')
@@ -1010,8 +1010,7 @@ class Pictures(unittest.TestCase):
                 self.assertEqual(len(list(r.tex.d.glob('line-*.pdf'))), 2)
 
     def test_packages_that_ask_the_shell_or_load_graphics_alone(self) -> None:
-        # Each of them compiles by itself. The first two read the answer of kpsewhich, and the third loads no keyval
-        # (found by the review of 2026-12-27).
+        # Each of them compiles by itself. The first two read the answer of kpsewhich, and the third loads no keyval.
         for start in ('\\documentclass{tufte-handout}\n', '\\documentclass{article}\n\\usepackage[automake]{glossaries}\n\\makeglossaries\n', '\\documentclass{article}\n\\usepackage{lscape}\n'):
             old = start + '\\begin{document}\nAn old text.\n\\end{document}\n'
             with self.subTest(start), tempfile.TemporaryDirectory() as t:
@@ -1023,7 +1022,7 @@ class Files(unittest.TestCase):
     """The files of a document, and what an earlier run left."""
 
     def test_a_document_can_have_files_of_any_plain_name(self) -> None:
-        # TeX looks first where it writes. With a picture named clean the new version "did not compile by itself" (2026-12-30).
+        # TeX looks first where it writes, so the jobs have names that no picture has.
         names = 'before', 'clean', 'numbered', 'marked'
         text = ('\\begin{filecontents}[overwrite]{own.tex}\nOf its own.\n\\end{filecontents}\n\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nSome %s words.'
                 + ''.join(f'\\includegraphics{{{x}}}' for x in names) + ' \\input{own}\n\\end{document}\n')
@@ -1036,7 +1035,8 @@ class Files(unittest.TestCase):
                 self.assertIn('Ofitsown.', ''.join(g.text for g in pdf.read(r.tex.d / 'marked.pdf')[0].glyphs).replace(' ', ''))
 
     def test_a_file_that_is_no_text_is_named_when_it_changed(self) -> None:
-        # A number in a table of data changed without a word (2026-12-30). A chapter is compared, and has an .aux file beside it.
+        # A number that changes in a table of data does not pass without a word. A chapter is compared, and has an .aux file
+        # beside it.
         text = ('\\documentclass{article}\n\\usepackage{csvsimple,own}\n\\begin{document}\n\\include{chapter}\n\\csvautotabular{data.csv}\\csvautotabular{same.csv}\n'
                 'It is \\ref{a}.\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
@@ -1069,9 +1069,9 @@ class Files(unittest.TestCase):
         self.assertEqual({k: x[0] - results['nothing'][0] for k, x in results.items()}, {'nothing': 0, 'whole': -2, 'stale': 0, 'cut off': 2})
 
     def test_each_version_has_its_own_files(self) -> None:
-        # Both ran in one folder and looked into that of the other version: a new chapter that both main files name was in both,
-        # and the new version printed the text that filecontents had written for the old one. TeX stopped in the third old
-        # version, and all that came after the place was new text.
+        # Each runs in a folder of its own. In one folder a chapter that both main files name would be in both, and the new
+        # version would print the text that filecontents wrote for the old one. What comes after an error in the old version is no
+        # new text.
         main = '\\documentclass{article}\n%s\\begin{document}\n%s\\input{one}\n\\include{two}\n\\end{document}\n'
         data = '\\begin{filecontents}{own.txt}\nThis %s here.\n\\end{filecontents}\n'
         one = {'one.tex': 'The first part stays as it is.\n'}
@@ -1093,8 +1093,8 @@ class Files(unittest.TestCase):
                 self.assertNotIn('stays as it is', changes)
 
     def test_chapters_that_a_package_reads_are_compared_and_named(self) -> None:
-        # subfiles reads them; the document gave "0 marks" while only the files of \\input were followed. Each chapter has
-        # a picture and a command of the same name for itself, so that its text needs a group and its folder.
+        # subfiles reads them, and not \input. Each chapter has a picture and a command of the same name for itself, so that its
+        # text needs a group and its folder.
         def project(home: Path, one: str, two: str) -> Path:
             for name, word in (('one', one), ('two', two)):
                 (home / name).mkdir(parents=True)
@@ -1113,7 +1113,7 @@ class Files(unittest.TestCase):
         self.assertEqual(listed, '# Changes\n\n' + ''.join(f'- p. 1, Section 2, {x}.tex:1: "works" changed to "fails"\n' for x in ('two/more', 'a', 'b')))
 
     def test_chapters_in_a_folder_are_compared_when_the_author_ran_them(self) -> None:
-        # The first run stops, since the work folder has no such folder yet, and had emptied the contents (review of 2026-12-31).
+        # The first run stops, since the work folder has no such folder yet, and empties the contents, which the next run needs.
         with tempfile.TemporaryDirectory() as t:
             d = Path(t).resolve()
             for version, word in (('old', 'works'), ('new', 'fails')):
@@ -1126,8 +1126,7 @@ class Files(unittest.TestCase):
         self.assertEqual((r.errors, r.faults, [(e.gone, e.come) for e in r.marks]), ([], [], [('works', ''), ('', 'fails')]))
 
     def test_a_document_that_writes_a_file_of_its_own_runs_alone(self) -> None:
-        # Two runs beside each other wrote comment.cut at the same time, and a sound mark was taken out for the error (review of
-        # 2026-12-29).
+        # Two runs beside each other would write comment.cut at the same time, and a sound mark would go out for the error.
         text = '\\documentclass{article}\n%s\\begin{document}\n%s\\end{document}\n'
         body = ''.join(f'Paragraph {n} says %s.\n\n\\begin{{solution}}\nOf {n} the answer is $x_{n}$.\n\\end{{solution}}\n\n' for n in range(40))
         went: list[str] = []
@@ -1148,8 +1147,8 @@ class Files(unittest.TestCase):
                 self.assertEqual(here == ['begins', 'ends'] * (len(here) // 2), alone)
 
     def test_a_document_that_reads_what_its_last_run_wrote(self) -> None:
-        # As beamer does for the number of slides: the joined source read the file of the run before it, printed another page
-        # than that run, and so was not taken.
+        # As beamer does for the number of slides. The joined source must read what the run before it read, or it prints another
+        # page than that run, and is not taken.
         text = ('\\documentclass{article}\n\\begin{document}\n\\IfFileExists{\\jobname.own}{Of 9 slides.}{Of some slides.}\n'
                 '\\newwrite\\own\\immediate\\openout\\own=\\jobname.own \\immediate\\write\\own{9}\\immediate\\closeout\\own\n\n\\input{one}\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
@@ -1180,7 +1179,7 @@ class Files(unittest.TestCase):
             self.assertEqual((len(r.marks), r.faults), (2, ['ours.sty: not found beside the old version, and taken from the new one']))
 
     def test_a_changed_file_that_is_not_followed_is_named(self) -> None:
-        # The new version reads it in a loop, and the old one by \\input: put in its place there alone, it was deleted text.
+        # The new version reads it in a loop, and the old one by \input. Put in its place there alone, it would be deleted text.
         loop = '\\makeatletter\\@for\\x:=a,b\\do{\\input{\\x}}\\makeatother'
         with tempfile.TemporaryDirectory() as t:
             d = Path(t).resolve()
@@ -1213,7 +1212,7 @@ class Numbers(unittest.TestCase):
     """Citations, references and the numbers of the two versions."""
 
     def test_a_deleted_citation_of_biblatex_has_its_old_number(self) -> None:
-        # The page had the new number and the list the old one; of an entry that went, the page had the key (2026-12-29).
+        # Not the new number, nor the key of an entry that went.
         entry = '@book{%s, author={%s, A.}, title={One}, year=2001}\n'
         page = ('\\documentclass{article}\n\\usepackage[backend=biber,style=%s]{biblatex}\n\\begin{filecontents}[overwrite]{own.bib}\n%s\\end{filecontents}\n\\addbibresource{own.bib}\n'
                 '\\begin{document}\nWe cite \\cite{mid} and \\cite{last}. %s It stays as in \\cite{mid}.\n\n\\nocite{*}\\printbibliography\n\\end{document}\n')
@@ -1232,8 +1231,8 @@ class Numbers(unittest.TestCase):
                 self.assertIn('$\\sqrt[1]{x}$', (r.tex.d / 'changes.md').read_text(encoding='utf-8'))
 
     def test_the_contents_of_an_old_version_without_its_bibliography_are_whole(self) -> None:
-        # The entry of the references is in the .toc file since the run after biber only. One run less, and "References" was
-        # reported as a word that only the new version prints.
+        # The entry of the references is in the .toc file since the run after biber only. With one run less "References" looks
+        # like a word that only the new version prints.
         text = ('\\documentclass{article}\n\\usepackage[backend=biber]{biblatex}\n\\begin{filecontents}[overwrite]{own.bib}\n@book{a, author={Abel, A.}, title={One}, year=2001}\n'
                 '\\end{filecontents}\n\\addbibresource{own.bib}\n\\begin{document}\n\\tableofcontents\n\\section{One}\nSome %s words \\cite{a}.\n\\printbibliography[heading=bibintoc]\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
@@ -1258,7 +1257,7 @@ class Numbers(unittest.TestCase):
         self.assertEqual(changes, ['"2003" changed to "2004"', 'deleted "Bo Bone. A gone paper. Journal of Things, 2002."', 'added "Di Dove. A new paper. Journal of Things, 2005."'])
 
     def test_a_list_of_references_read_as_a_file_is_compared(self) -> None:
-        # Many papers paste it so. With "0 marks" nothing said that it was not compared (review of 2026-12-29).
+        # Many papers paste it so. "0 marks" alone would not say whether it was compared.
         text = '\\documentclass{article}\n\\begin{document}\nAs in \\cite{a}.\n\\input{%s.bbl}\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             for name, year in (('old', 2003), ('new', 2004)):
@@ -1275,7 +1274,7 @@ class Numbers(unittest.TestCase):
             self.assertNotIn('undefined', (r.tex.d / 'marked.log').read_text(errors='replace', encoding='utf-8'))
 
     def test_a_count_of_the_pages_is_not_a_wrong_number(self) -> None:
-        # totpages writes the number of pages as the number of a label. Every edit that adds a page was taken out for it.
+        # totpages writes the number of pages as the number of a label. An edit that adds a page does not go out for it.
         old = '\\documentclass{article}\n\\usepackage{totpages}\n\\begin{document}\nThe text stays.\n\n' + 'Many words that go out. ' * 300 + '\n\nThe end.\n\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             r = marked(Path(t), old, old.replace('Many words that go out. ', ''))
@@ -1314,7 +1313,7 @@ class Numbers(unittest.TestCase):
             self.assertEqual([e.shown for e in r.marks], [False])
 
     def test_old_numbers_where_a_package_reads_five_entries(self) -> None:
-        # kotex has a reading of labels of its own, which wants the five entries that LaTeX writes (2603.01381).
+        # kotex has a reading of labels of its own, which wants the five entries that LaTeX writes.
         old = ('\\documentclass{article}\n\\makeatletter\n\\def\\@setref#1#2#3{\\ifx#1\\relax ??\\else\\expandafter#2#1\\null\\fi}\n\\makeatother\n'
                '\\begin{document}\nA bound by \\ref{a}\\mbox{\\ref{a}}.\n\\begin{equation}\\label{a} x=1 \\end{equation}\nThe end.\n\\end{document}\n')
         with tempfile.TemporaryDirectory() as t:
@@ -1322,7 +1321,7 @@ class Numbers(unittest.TestCase):
             self.assertEqual((r.errors, r.rounds, r.unmarked), ([], 1, 0))
 
     def test_an_old_number_leads_to_its_formula_or_nowhere(self) -> None:
-        # Its link went to what has that number in the new version, or to no place at all.
+        # Its link does not go to what has that number in the new version.
         page = ('\\documentclass{article}\n\\usepackage{hyperref}\n\\usepackage{cleveref}\n\\newtheorem{theorem}{Theorem}\n\\newtheorem{lemma}{Lemma}\n'
                 '\\begin{document}\n%s\\begin{equation}\\label{e_stay} c=d \\end{equation}\n\\begin{%s}\\label{t} Words. \\end{%s}\n\nWe see %s \\cref{e_stay} and \\autoref{t}.\n\\end{document}\n')
         old = page % ('\\begin{equation}\\label{e_gone} a=b \\end{equation}\n', 'theorem', 'theorem', 'X\\ref{e_gone}, Y\\ref{e_stay}, \\cref{e_stay}, \\autoref{t}, \\ref{lost}.\n\nWe say')
@@ -1355,7 +1354,7 @@ class Repair(unittest.TestCase):
         self.assertTrue(any(e.shown and e.gone == 'there' for e in r.marks))
 
     def test_without_rounds_or_places_only_the_edits_that_fail_go_out(self) -> None:
-        # Eight separate faults: a stretch that grew with each of them took every mark of a set of slides out.
+        # Eight separate faults. A stretch that grows with each of them would take every mark out.
         for name, value in (('ROUNDS', 0), ('blame', lambda *a, **k: None)):
             with self.subTest(name), tempfile.TemporaryDirectory() as t, mock.patch.object(repair, name, value):
                 r, victims = poisoned(Path(t), 32, 4)
@@ -1365,8 +1364,8 @@ class Repair(unittest.TestCase):
                 self.assertEqual([e for e in r.marks if not e.shown], victims)
 
     def test_an_error_without_a_place_is_found_in_few_runs(self) -> None:
-        # A mark that takes the rest of the file as its argument: TeX names no line, and trials with all of the edits took 140
-        # runs of the whole file and more (2026-12-29).
+        # A mark that takes the rest of the file as its argument. TeX names no line, and trials with all of the edits would take
+        # more than a hundred runs of the whole file.
         source = '\\documentclass{article}\n\\begin{document}\n' + ''.join(f'Paragraph {n} has old words.\n\n' for n in range(200)) + '\\end{document}\n'
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
@@ -1381,8 +1380,8 @@ class Repair(unittest.TestCase):
         self.assertLess(run.call_count, 30)
 
     def test_errors_in_a_title_that_is_typeset_later_do_not_cost_the_marks_of_the_text(self) -> None:
-        # TeX reports them at \\maketitle, where no edit stands. One edit was looked for at a time, and a paper with many
-        # new addresses ran out of rounds and lost all of its marks (2603.01463).
+        # TeX reports them at \maketitle, where no edit stands. Looked for one at a time, they would use up the rounds, and all
+        # marks would go.
         old = ('\\documentclass{article}\n\\makeatletter\n\\def\\mail#1{\\g@addto@macro\\@author{\\csname x#1\\endcsname}}\n\\makeatother\n\\title{T}\\author{A}\n'
                '\\begin{document}\n' + ''.join(f'\\mail{{An old address with a number of words, {n}}}\n' for n in range(12)) + '\\maketitle\n' + ''.join(f'Text {n} with old words.\n\n' for n in range(30)) + '\\end{document}\n')
         with tempfile.TemporaryDirectory() as t, mock.patch.object(repair, 'ROUNDS', 12):

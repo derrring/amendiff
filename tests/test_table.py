@@ -53,7 +53,7 @@ class Tables(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone or e.come) for e in marks], [('del', 'gamma 5.5 6.5'), ('add', 'first 0.5 0.6')])
 
     def test_a_deleted_row_stays_on_its_side_of_a_line(self) -> None:
-        # The first row under \\midrule was printed above it, and in a longtable at the head of every page.
+        # The first row under \midrule stays below it, and in a longtable it is not at the head of every page.
         for line in ('\\midrule', '\\hline\\endhead', '\\addlinespace[2pt]\n\\cmidrule(lr){1-2}'):
             with self.subTest(line):
                 out, _ = marked(tabular([HEAD, f'{line}\n{ROWS[0]}', *ROWS[1:]]), tabular([HEAD, f'{line}\n{ROWS[1]}', *ROWS[2:]]))
@@ -119,7 +119,7 @@ class Tables(unittest.TestCase):
                 self.assertNotIn('\\TCcell', out)
 
     def test_old_values_stand_in_place_however_many_changed(self) -> None:
-        # With more than a third of them the old table stood by itself, and one had to look from one to the other.
+        # The old table does not stand by itself then, where one has to look from one to the other.
         rows = [f'{name} & {n}.{{k}} & {n + 1}.{{k}}' for n, name in enumerate(('alpha', '', 'beta', '', 'gamma', ''))]
         old, new = (tabular([HEAD, *(r.replace('{k}', k) for r in rows)]) for k in '12')
         out, marks = marked(old, new)
@@ -140,7 +140,7 @@ class Tables(unittest.TestCase):
         self.assertRegex(out, r'\\end\{longtable\}\s*\\par\\noindent \\TColdplain\{\\begin\{longtable\}[\s\S]*More words')
 
     def test_words_are_marked_in_a_cell_with_much_text(self) -> None:
-        # Side by side, the old and the new words made the column wider (2603.01521).
+        # Side by side, the old and the new words would make the column wider.
         text = 'The scheme is stable in the discrete norm and converges with order two when the data are smooth'
         for old, new, shown in (('two when', 'three when', 'with order \\TCswap{\\TCdel{two} }{\\TCadd{three}} when'), ('The scheme', 'Our scheme', 'a & \\TCswap{\\TCdel{The} }{\\TCadd{Our}} scheme'),
                                 ('two when', 'when', 'with order \\TCdel{two} when'), ('two when', 'two $h$ when', 'two \\TCaddbox{$h$} when'), ('two when', '$h^2$ here when', 'order \\TCswap{\\TCdel{two} }{\\TCaddbox{$h^2$}\\TCadd{ here}} when')):
@@ -149,7 +149,7 @@ class Tables(unittest.TestCase):
                 self.assertIn(shown, out)
 
     def test_deleted_paragraphs_do_not_go_into_a_float(self) -> None:
-        # They followed the \\centering that the two floats share, and the float was higher than any page (2603.01367).
+        # They would follow the \centering that the two floats share, and the float would be higher than any page.
         old = '\\begin{figure}\n\\centering\nPicture\n\\caption{Old one}\n\\end{figure}\n\nA paragraph that is gone.\n'
         out, _ = marked(old, '\\begin{table}\n\\centering\n\\caption{New one}\n\\end{table}\n')
         self.assertRegex(out, r'\\end\{table\}[\s\S]*A paragraph that is gone')
@@ -157,7 +157,7 @@ class Tables(unittest.TestCase):
         self.assertRegex(out, r'Picture[\s\S]*\\end\{table\}')
 
     def test_an_environment_of_the_document_that_begins_code_is_code(self) -> None:
-        # A mark over several lines of it lost the breaks between them (2603.01463).
+        # A mark over several lines of it would lose the breaks between them.
         define = '\\newenvironment{lean}[1][x]%\n  {\\small\\Verbatim[commandchars=\\\\\\{\\}]}%\n  {\\endVerbatim}\n\\newenvironment{note}{\\small}{}\n'
         atoms, _ = read(define + '\\begin{document}\n\\begin{lean}\na b\n\\end{lean}\n\\begin{note}\nc d\n\\end{note}\n\\end{document}\n')
         self.assertEqual([a.kind for a in atoms], ['block', 'struct', 'word', 'word', 'struct'])

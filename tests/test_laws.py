@@ -96,8 +96,8 @@ class Laws(unittest.TestCase):
                 self.assertTrue(source_kept(new, marks, extra), f'seed {seed}, {style}')
 
     def test_a_command_that_refers_is_written_out_only_where_that_is_right(self) -> None:
-        # ## belongs to a command that the body defines, and the #1 of \proofname to the environment around it; \eq is not \eqref; and
-        # the text of an edit is the old source (reviews of 2026-12-29).
+        # ## belongs to a command that the body defines, and the #1 of \proofname to the environment around it; \eq is not \eqref;
+        # and the text of an edit is the old source.
         page = '\\documentclass{article}\n%s\\begin{document}\nWe show it. %s\n\\end{document}\n'
         inner = '\\newcommand{\\eq}[1]{Eq.~\\eqref{#1}}\n'
         aux = '\\newlabel{a}{{7}{4}{}{equation.7}{}}\n'
@@ -113,7 +113,7 @@ class Laws(unittest.TestCase):
                 self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
 
     def test_a_deleted_algorithm_keeps_its_citations_in_the_list(self) -> None:
-        # They were changed and not listed, as the check said, since the labels had come apart (review of 2026-12-29).
+        # They are listed when they change, for which the labels of both versions have to go together.
         page = '\\documentclass{article}\n\\begin{document}\nWe have it here in the text.\n%s\nAnd the last line stays.\n\\end{document}\n'
         old, new = page % '\n\\begin{algorithmic}\n\\State Take \\cite{gone, other} now\n\\State Stop\n\\end{algorithmic}\n', page % ''
         marks, missing, _ = engine.compare(old, new, entries={'gone', 'other'})
@@ -121,7 +121,7 @@ class Laws(unittest.TestCase):
         self.assertEqual(unexplained(old, new, marks, missing), (Counter(), Counter()))
 
     def test_a_command_of_the_document_that_refers_is_printed_with_the_old_numbers(self) -> None:
-        # Its second argument was printed as text, which is the name of a label (2026-12-29).
+        # Its second argument is the name of a label, and no text.
         page = ('\\documentclass{article}\n\\usepackage{hyperref}\n%s\\begin{document}\nWe show it. %s\n\\end{document}\n')
         old = page % ('\\newcommand{\\seepart}[2]{part~\\ref{#2} \\hyperref[#1]{on page~\\pageref*{#1}}}\n\\newcommand\\lem[1]{Lemma~\\ref{#1}}\n', 'See \\seepart{p:a}{s:b} and \\lem{l} for it.')
         new = page % ('', 'It is easy.')
@@ -158,7 +158,7 @@ class Laws(unittest.TestCase):
                 self.assertEqual((gone, come), (words(lost.gone), words(lost.come)), f'seed {seed}')
 
     def test_a_word_that_holds_the_old_one_is_not_taken_for_a_split_one(self) -> None:
-        # An algorithm was not marked, and "stable" that became "unstable" passed without a word (review of 2026-12-28).
+        # Else "stable" that becomes "unstable" passes without a word.
         old = '\\begin{document}It is stable.\\end{document}'
         self.assertEqual(unexplained(old, old.replace('stable', 'unstable'), [], []), ({'stable': 1}, {'unstable': 1}))
 
@@ -223,7 +223,7 @@ class Laws(unittest.TestCase):
             self.assertEqual([(e.kind, e.gone or e.come) for e in marks], [('del', old), ('add', new)])
 
     def test_a_label_says_which_formula_it_is(self) -> None:
-        # The new one is more like the one that went, and was marked as a change of it.
+        # The new one is more like the one that went, and is no change of it.
         page = '\\documentclass{article}\n\\begin{document}\nWe take it from there.\n%s\n\\end{document}\n'
         went, was, now = '\\begin{equation}\\label{a}\nx = f(y) + g(y) + h(y)\n\\end{equation}', '\\begin{equation}\\label{b}\nE = m\n\\end{equation}', '\\begin{equation}\\label{%s}\nx = f(y) + \\int_0^1 k(z)\\,dz\n\\end{equation}'
         for label, found in (('b', [('del', went), ('del', was), ('add', now % 'b')]), ('c', [('change', went), ('del', was)]), ('a', [('change', went), ('del', was)])):
@@ -238,14 +238,15 @@ class Laws(unittest.TestCase):
             self.assertNotRegex(body, r'\\TC(?:del|cut|block|going)\b|tcdel', f'seed {seed}')
 
     def test_no_part_of_the_definitions_takes_a_name_of_another(self) -> None:
-        # The code for links had a macro of the code for pictures, and the marks went out where a document had both (2026-12-29).
+        # The code for links and the code for pictures can stand in one document. With a macro of the same name the marks would go
+        # out there.
         parts = (marks.MARKS, marks.FORMULA, marks.STYLES['line'], marks.SLANTED, pictures.BARS, pictures.PICTURES, engine.ENTRIES, engine.LINKS)
         names = [set(re.findall(r'\\(?:def|newcommand|newsavebox)\s*\{?(\\TC[A-Za-z@]*)', re.sub(r'.*pdfstringdefDisable.*', '', x))) for x in parts]
         self.assertTrue(all(names))
         self.assertEqual([x for x, n in Counter(x for found in names for x in found).items() if n > 1], [])
 
     def test_every_warning_of_an_undefined_reference_is_read(self) -> None:
-        # The words are those of LaTeX, natbib and cleveref, which prints ?? for a kind without a name too (2603.01367).
+        # The words are those of LaTeX, natbib and cleveref, which prints ?? for a kind without a name too.
         with tempfile.TemporaryDirectory() as t:
             log = Path(t) / 'marked.log'
             for line, name in (("LaTeX Warning: Reference `eq:a' on page 1 undefined on input line 7.", 'eq:a'), ("LaTeX Warning: Reference `TCold:lem:Young's' on page 1 of 9 undefined on input line 7.", "lem:Young's"),
@@ -256,15 +257,15 @@ class Laws(unittest.TestCase):
             self.assertEqual(report.without_number(log), [])
 
     def test_words_are_counted_as_they_are_printed(self) -> None:
-        # The label of an entry is no text of it, and braces that keep a capital split no word. Both were reported as changes.
+        # The label of an entry is no text of it, and braces that keep a capital split no word, so neither is a change.
         for source, found in (('\\bibitem[Abel et~al\\mbox{.}(2000)]%\n  {abel}\nThe {H}amiltonian of a {PDE}s.', {'The': 1, 'Hamiltonian': 1, 'PDEs': 1}),
                               ('\\emph{Long}er \\bibfield{author}{Abel} See \\url{a%20b} now.', {'Longer': 1, 'author': 1, 'Abel': 1, 'See': 1, 'now': 1})):
             with self.subTest(source):
                 self.assertEqual(words(source), found)
 
     def test_the_definitions_at_the_head_of_a_bibliography_are_no_text(self) -> None:
-        # A style of natbib writes them. "\\expandafter" was marked as an added word, and the first old entry went before them,
-        # where no text can stand (2603.01331; the references of 6 of the 71 papers begin so).
+        # A style of natbib writes them. "\expandafter" is no added word, and the first old entry goes behind them, since no text
+        # can stand before.
         old = ('\\begin{document}We follow \\citet{b}.\n\\begin{thebibliography}{2}\n\\bibitem[Abel(2001)]{a}\nAnna Abel. A first paper.\n\n'
                '\\bibitem[Beck(2002)]{b}\nBert Beck. A second paper.\n\\end{thebibliography}\\end{document}')
         head = '\\expandafter\\ifx\\csname urlstyle\\endcsname\\relax\n  \\providecommand{\\doi}[1]{doi: #1}\\else\n  \\providecommand{\\doi}{doi: \\begingroup \\urlstyle{rm}\\Url}\\fi\n'
@@ -274,8 +275,7 @@ class Laws(unittest.TestCase):
         self.assertEqual(unexplained(old, new, marks, missing), ({}, {}))
 
     def test_what_has_no_place_in_an_argument_goes_behind_it(self) -> None:
-        # Before the closing brace it ran off the page or did not compile, and the mark was given up (2603.03933, 2603.01462; one
-        # was put so in 10 of 78 papers).
+        # Before the closing brace it would run off the page or not compile, and the mark would be given up.
         page = '\\begin{document}\n%s\n\nThe text behind it.\n\\end{document}'
         for form in ('\\own{%s}', '\\section{%s}', '\\begin{theorem}[%s] New.\\end{theorem}', '\\begin{itemize}\\item[%s] New.\\end{itemize}'):
             new = page % form % '\\textbf{Tight} bounds on the search'
@@ -306,7 +306,7 @@ class Laws(unittest.TestCase):
             self.assertEqual(formula.beginning(s, 0, len(s)), name)
 
     def test_a_place_has_the_number_of_its_section_or_none(self) -> None:
-        # With "References" in the contents every section had its title in the list, since the two were counted (2026-12-29).
+        # "References" in the contents is no section. Counted with them, it would leave every section with its title in the list.
         def line(level: str, number: str, title: str, ams: bool = False) -> str:
             return f'\\@writefile{{toc}}{{\\contentsline {{{level}}}{{' + (f'\\toc{level} {{}}{{{number}}}{{{title}}}' if ams else f'\\numberline {{{number}}}{title}' if number else title) + '}{1}{}}\n'
 
@@ -336,8 +336,7 @@ class Laws(unittest.TestCase):
             self.assertEqual(biber_labels(bbl, log), labels)
 
     def test_no_two_modules_define_the_same_macro(self) -> None:
-        # All of them go into one marked file. Five names were taken twice at once, and one of them broke every mark of a formula
-        # (2026-12-30).
+        # All of them go into one marked file, where a name that is taken twice breaks marks.
         defined = re.compile(r'\\(?:[egx]?def|newcommand|new(?:count|dimen|skip|savebox|box))\s*\{?\\(TC[A-Za-z@]*)')
         where = {f.name: set(defined.findall(f.read_text(encoding='utf-8'))) for f in Path(engine.__file__).parent.glob('*.py')}
         self.assertGreater(len(where['marks.py']), 40)
@@ -345,14 +344,14 @@ class Laws(unittest.TestCase):
             self.assertEqual(where[one] & where[other], set(), (one, other))
 
     def test_every_file_is_read_and_written_as_utf_8(self) -> None:
-        # Windows takes another encoding for a file when none is named (2026-12-30).
+        # Windows takes another encoding for a file when none is named.
         for f in Path(engine.__file__).parent.glob('*.py'):
             for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ('read_text', 'write_text', 'open'):
                     self.assertIn('encoding', [k.arg for k in n.keywords], (f.name, n.lineno))
 
     def test_one_bibliography_is_made_at_a_time(self) -> None:
-        # On Windows the first use of biber, for both versions at once, left the references without marks (2026-12-31).
+        # Biber unpacks itself at its first use. On Windows two at once leave the references without marks.
         now, most = [0], [0]
 
         def slow(*a: object, **k: object) -> None:
@@ -368,8 +367,7 @@ class Laws(unittest.TestCase):
         self.assertEqual((run.call_count, most[0]), (3, 1))
 
     def test_an_error_of_tex_is_read_from_the_log(self) -> None:
-        # On Windows a path has a colon behind its drive, and no error was seen there: a marked file with errors passed
-        # (2026-12-30).
+        # On Windows a path has a colon behind its drive. An error that is not seen there lets a marked file with errors pass.
         for path in ('/tmp/w/a.tex', './a.tex', 'C:/Users/me/w/a.tex', 'C:\\Users\\me\\w\\a.tex', 'C:/my files/a.tex'):
             with tempfile.TemporaryDirectory() as t:
                 log = f'(./a.tex\n{path}:12: Undefined control sequence.\nl.12 ...of \\nosuch\n                  \nOutput written on a.pdf (1 page).\n'
@@ -378,8 +376,8 @@ class Laws(unittest.TestCase):
                     self.assertEqual(Tex(Path(t), Path(t)).run('a'), [(path, 12, 'Undefined control sequence.', 'of \\nosuch')])
 
     def test_each_list_of_references_keeps_its_own_order(self) -> None:
-        # The order was taken from the last list, and unchanged entries of the first came as deleted and added; a label that
-        # changed was not told (review of 2026-12-29).
+        # The order of one list does not hold for another: unchanged entries would come as deleted and added. A label that changes
+        # is told.
         def page(*lists: str) -> str:
             return '\\begin{document}' + ''.join('\\begin{thebibliography}{9}' + ''.join(f'\\bibitem{{{k}}} The paper of {k * 4}.\n' for k in x) + '\\end{thebibliography}\n' for x in lists) + '\\end{document}'
         for old, new in ((('abcd', 'dcba'), ('abcd', 'dcba')), (('abcd', 'dcba'), ('badc', 'cdab')), (('efgh', 'abcd'), ('abcd',)), (('abcd',), ('efgh', 'dcba')), (('abcd', 'bdcae'), ('bcd', 'bdcae')), (('efgh', 'abcd'), ('dcba', 'ijkl'))):
@@ -391,8 +389,8 @@ class Laws(unittest.TestCase):
         self.assertEqual((marks, [x.text for x in missing]), ([], ['\\bibitem[Al99]{a}', '\\bibitem[Al00]{a}']))
 
     def test_pictures_that_look_different_are_different(self) -> None:
-        # Every line of an EPS file that begins with a percent sign was left out, and of one with the line ends of old Mac
-        # programs all of it (review of 2026-12-29).
+        # The line of the bounding box begins with a percent sign, and counts. Old programs of the Mac end a line in another way,
+        # by which their whole file looks like one comment.
         source = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 9 9\n%%CreationDate: today\n%%Creator: one 1.0\n0 0 moveto 9 9 lineto stroke\n'
         with tempfile.TemporaryDirectory() as t:
             one, other = Path(t) / 'one.eps', Path(t) / 'other.eps'

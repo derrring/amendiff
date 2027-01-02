@@ -89,7 +89,7 @@ class Pages(unittest.TestCase):
         self.assertIn('EvaNashSharp142003125', come)
 
     def test_what_parts_the_names_is_that_of_each_version(self) -> None:
-        # A name that went left its comma in black, and the "and" and "et al." of the new version were counted with it.
+        # A name that goes takes its comma with it, and the "and" and "et al." of the new version do not count with it.
         def library(*lists: str) -> str:
             people = {'A': 'Ash, Ann', 'B': 'Beck, Bo', 'C': 'Cole, Cy', 'D': 'Dunn, Di'}
             return ''.join(f'\n@misc{{k{n}, author={{{" and ".join(people[x] for x in names)}}}, title={{Idea}}, year={{2001}}}}\n' for n, names in enumerate(lists))
@@ -171,8 +171,8 @@ class Pages(unittest.TestCase):
         self.assertIn('ASharpBoundforLongWalks', stays)
 
     def test_what_is_printed_and_not_compared_is_in_a_message(self) -> None:
-        # The words of the .bbl file counted as told when any entry had a mark, so nothing said that an annotation changed. A note
-        # of two paragraphs did not compile, and five of them took the marks from all entries (reviews of 2026-12-31).
+        # That one entry has a mark says nothing of the other fields of the list. A note of two paragraphs compiles, and five of
+        # them do not take the marks from all entries.
         entry = '@book{%s, author={Beck, Anna}, title={%s Walks}, date={2001}, note={%s years.\\par Then rain.}, annotation={It was %s.}}\n'
         with tempfile.TemporaryDirectory() as t:
             for name, words in (('old', ('Simple', 'Two', 'quiet')), ('new', ('Sharp', 'Six', 'loud'))):
@@ -182,7 +182,7 @@ class Pages(unittest.TestCase):
         self.assertEqual([x.rsplit(': ')[-1] for x in r.faults], ['quiet (6)', 'loud (6)'])
 
     def test_a_deleted_entry_keeps_a_title_with_a_displayed_formula(self) -> None:
-        gone = '@book{gone, author={Cole, Edith}, title={Regularity of $$x^2$$ solutions}, date={1998}}\n'  # it was printed empty
+        gone = '@book{gone, author={Cole, Edith}, title={Regularity of $$x^2$$ solutions}, date={1998}}\n'  # the formula prints
         with tempfile.TemporaryDirectory() as t:
             for name, more in (('old', gone), ('new', '')):
                 (Path(t) / f'{name}.tex').write_text(PAGE % ('numeric', '\n@book{beck, author={Beck, Anna}, title={Walks}, date={2001}}\n' + more, '\\nocite{*}'), encoding='utf-8')
@@ -192,9 +192,10 @@ class Pages(unittest.TestCase):
         self.assertIn('Regularity', printed)
 
     def test_a_capital_in_braces_stays_in_an_entry_that_came_or_went(self) -> None:
-        # Such a style prints titles in lower case. In a mark the braces did not count, and a deleted "PDE" was "pde" with no message.
+        # Such a style prints titles in lower case. Braces keep a capital in a mark too, or a deleted "PDE" is "pde" with no
+        # message.
         entry = '@article{%s, author={Hill, Max}, title={%s}, journaltitle={Annals}, date={2001}}\n'
-        titles = 'The {D}irichlet Problem and {PDE}s of {Euler}', '{B}ayesian {MCMC} at Large'  # the second was "BAyesian"
+        titles = 'The {D}irichlet Problem and {PDE}s of {Euler}', '{B}ayesian {MCMC} at Large'  # and no "BAyesian"
         with tempfile.TemporaryDirectory() as t:
             for name in ('old', 'new'):
                 (Path(t) / f'{name}.tex').write_text(PAGE % ('apa', '\n' + ''.join(entry % (f'{name}{k}', x) for k, x in enumerate(titles)), '\\nocite{*}'), encoding='utf-8')
@@ -203,7 +204,7 @@ class Pages(unittest.TestCase):
         self.assertEqual((r.errors, r.faults, text.count('DirichletproblemandPDEsofEuler'), text.count('BayesianMCMCatlarge')), ([], [], 2, 2))
 
     def test_what_the_document_clears_is_not_printed(self) -> None:
-        # The marks came after the \clearfield of the document, and brought the series and the number back (met in a manuscript).
+        # The marks come before the \clearfield of the document. Behind it they would bring the series and the number back.
         page = PAGE.replace('\\begin{filecontents}', '\\AtEveryBibitem{\\clearfield{series}\\clearfield{number}\\clearlist{location}\\clearfield{month}}\n\\begin{filecontents}', 1)
         entry = '@book{%s, author={Da Silva, Eva}, title={%s}, series={Classics}, number={77}, publisher={Press}, location={%s}, date={%s}}\n'
         with tempfile.TemporaryDirectory() as t:
@@ -238,8 +239,8 @@ class Pages(unittest.TestCase):
 @unittest.skipUnless(TOOLS, 'needs pdflatex and biber')
 class Random(unittest.TestCase):
     def test_a_made_up_list_holds_the_rules_or_the_place_is_told(self) -> None:
-        # 106: a name was printed the other way round. 112: the style shortens a range of pages. 236815: the capital that a style
-        # gives to "de la" did not compile in a mark. Each run takes another document too.
+        # 106: a name that is printed the other way round. 112: a style that shortens a range of pages. 236815: a capital that a
+        # style gives to "de la". Each run takes another document too.
         for seed in (106, 112, 236815, FRESH):
             with self.subTest(seed):
                 broken, said = refs.check(seed)
@@ -267,7 +268,7 @@ class Fields(unittest.TestCase):
         self.assertEqual(biblatex.places('=-+=-'), r'\or1\or-2\or2\or3\or-4')
 
     def test_a_name_can_have_braces_in_its_braces(self) -> None:
-        # It was printed as nothing, and its change was not told (review of 2026-12-31).
+        # Else it is printed as nothing, and its change is not told.
         def team(x: str) -> str:
             return f'{{{{hash=1}}{{%\n family={{{{The {{{x}}} Team}}}},\n familyi={{T\\bibinitperiod}}}}}}'
         written, _, steps = biblatex.both_names(team('ATLAS'), team('LHCb'), True)
@@ -282,8 +283,8 @@ class Fields(unittest.TestCase):
         self.assertIn('\\TCadd{{World Health Organization}}', ''.join(written))
 
     def test_a_change_in_any_field_is_told(self) -> None:
-        # When another entry had a mark, nothing told that of a language, a label or the like; and an editor who went when the
-        # entry got another type was told as biber writes the name (reviews of 2026-12-31).
+        # A mark at another entry tells nothing of a language, a label or the like. An editor who goes when the entry gets another
+        # type is told as the page prints the name, and not as biber writes it.
         def entry(kind: str, name: str, value: str | None) -> biblatex.Item:
             how, field = name.split()
             body = {'field': f'{{{value}}}', 'verb': f'\n      \\verb {value}\n      \\endverb', 'list': f'{{1}}{{%\n        {{{value}}}%\n      }}',
@@ -297,7 +298,7 @@ class Fields(unittest.TestCase):
                     with self.subTest(name, old=old, new=new, kind=kind):
                         marks, body = biblatex.changed(entry('book', name, old), entry(kind, name, new), True)
                         self.assertEqual(marks.steps, [tuple(f'\\url{{{x}}}' if x and 'url' in name else x or '' for x in (old, new))])
-                        if new is None and kind == 'article' and 'year' not in name:  # with a mark for it, mla left the title out
+                        if new is None and kind == 'article' and 'year' not in name:  # with a mark for it, mla leaves the title out
                             self.assertEqual((marks.full, body), ('', ''))
         closed, still = (biblatex.Item('beck', 'book', '', '      \\field{year}{2001}\n' + x) for x in ('', '      \\field{endyear}{}\n'))
         self.assertEqual(biblatex.changed(closed, still, True)[0].steps, [('2001', '2001-')])
@@ -307,7 +308,7 @@ class Fields(unittest.TestCase):
                          ['Dirichlet and PDEs', 'On $W^{1,p}$ and $L^{10}$', 'Da Silva'])
 
     def test_the_label_of_an_entry_has_no_braces(self) -> None:
-        # One brace was left, and the list lost its formulas for it (review of 2026-12-31).
+        # One brace that is left costs the list its formulas.
         quotes = mock.Mock(known={'add': {'b:x': '{{The {ATLAS} Team} 2012}', 'b:y': "{{\\'E}mile 2012}"}})
         self.assertEqual([report.referred(quotes, Edit('entry', [Piece(0, ('',))], 0, entry=x)) for x in 'xyz'],
                          [[('formula', f'[reference {x}]')] for x in ('The ATLAS Team 2012', "{\\'E}mile 2012", 'z')])

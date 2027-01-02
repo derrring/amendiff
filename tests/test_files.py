@@ -32,7 +32,7 @@ class Joined(unittest.TestCase):
             (d / 'job.tex').write_text(WATCH + (home / 'main.tex').read_text(encoding='utf-8'), encoding='utf-8')
             tex.run('job')
             flat = flatten(home / 'main.tex', reads((d / 'job.log').read_text(encoding='utf-8')), tex.inputs('job') - {home / 'main.tex'}, own=own)
-            # Every line that was taken whole from a file is the line of that file that place() names.
+            # Every line that is taken whole from a file is the line of that file that place() names.
             at = 0
             for line in flat.text.splitlines(keepends=True):
                 name, _, number = flat.place(at).rpartition(':')
@@ -46,7 +46,8 @@ class Joined(unittest.TestCase):
         return self.flat(*args, **how).text.partition('\\begin{document}\n')[2].removesuffix('\n\\end{document}\n')  # type: ignore[arg-type]
 
     def test_the_end_of_a_file_ends_a_line(self) -> None:
-        # latexpand joined the last two of these: a file without a last line end lost the empty line after it.
+        # As TeX does, and not as latexpand, which joins the last two of these: a file without a last line end loses the empty
+        # line after it there.
         for last, after, joined in (('b\n', '\nc', 'b\nc'), ('b', ' c', 'b\n c'), ('b % x', 'c', 'b % x\nc'), ('b', '\n\nc', 'b\n\nc'), ('b\n\n', '{}', 'b\n\n{}')):
             with self.subTest(last=last, after=after):
                 self.assertEqual(self.joined(f'a\n\\input{{x}}{after}', {'x.tex': last}), f'a\n{joined}')
@@ -91,7 +92,7 @@ class Joined(unittest.TestCase):
                 self.assertEqual(self.joined('\\input{x}', {'x.tex': text}), joined)
 
     def test_files_that_name_each_other_end(self) -> None:
-        # The files that a label named were put into each other without an end.
+        # A file that a label names is not put into another one again and again.
         files = {f'c/{n}.tex': f'\\section{{{n}}}\\label{{{n}}}\n' + ''.join(f'\\ref{{{m}}}\n' for m in range(9)) for n in range(9)}
         text = self.joined(''.join(f'\\input{{c/{n}}}\n' for n in range(9)), files)
         self.assertEqual((text.count('\\section'), text.count('\\ref')), (9, 81))

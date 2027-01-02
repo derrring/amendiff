@@ -88,7 +88,7 @@ class Read(unittest.TestCase):
         self.assertEqual(black(page(line))[1:], ['a', '_', '157'])
 
     def test_the_numbers_of_lines_are_no_text(self) -> None:
-        # They stand between the two parts of a word that a line breaks (2603.04724).
+        # They can stand between the two parts of a word that a line breaks.
         self.assertEqual(black(page('      an invari-', ' 20   ant step', '      [3] and 7 more')), ['an', 'invari', 'ant', 'step', '[', '3', ']', 'and', '7', 'more'])
         self.assertEqual(black(page('the short line', 'the longest line of 157')), ['the', 'short', 'line', 'the', 'longest', 'line', 'of', '157'])
 
@@ -106,7 +106,7 @@ class Read(unittest.TestCase):
 
     def test_a_name_turned_round_in_a_reference_is_a_difference(self) -> None:
         # MLA prints the first name of an entry as "Crane, E." and the next ones as "E. Crane". With the first one deleted the
-        # second keeps its form, and the check took it for text that had moved.
+        # second keeps its form, and is no text that moved.
         new, marked = words([page('Paths by Crane, Eve and more')]), words([page('Paths by Eve Crane, and more')])
         self.assertEqual(against('new', new, marked), [])
         self.assertNotEqual(against('new', new, marked, lambda at: 0), [])
@@ -137,7 +137,7 @@ class Read(unittest.TestCase):
         self.assertFalse(head_again(Spot('new', head, row, (1, 9), (3, 0), 0), clean))
 
     def test_a_word_in_another_font_is_a_word_of_its_own(self) -> None:
-        # A letter of a formula stands right in front of a word in it, which was deleted alone (seed 13 of the made documents).
+        # A letter of a formula stands right in front of a word in it, which is deleted alone.
         whole = page('axyz')
         other = whole._replace(glyphs=[whole.glyphs[0], *(g._replace(font='G') for g in whole.glyphs[1:])])
         self.assertEqual([[x.text for x in words([p])] for p in (whole, other)], [['axyz'], ['a', 'xyz']])
@@ -148,8 +148,8 @@ class Read(unittest.TestCase):
         self.assertEqual(words([once._replace(glyphs=[*once.glyphs, *once.glyphs])]), words([once]))
 
     def test_heads_and_feet_stand_outside_the_text_and_come_back(self) -> None:
-        # The first line of a page was taken for a head when others had the same height (a long table, or equal captions), and
-        # the last line of a figure that is too high for its page for a foot.
+        # The first line of a page is no head because others have the same height, as in a long table or with equal captions, and
+        # the last line of a figure that is too high for its page is no foot.
         def text(*lines: str) -> pdf.Page:
             return page(*lines)._replace(text=(676 - 3, 688 + 3))  # the second line and the third
 
@@ -160,7 +160,7 @@ class Read(unittest.TestCase):
         self.assertEqual(running([page('One')] * 3), set())
 
     def test_a_list_of_pages_in_the_references_can_be_longer(self) -> None:
-        # The package backref prints on which pages an entry is cited, and the marked version has more pages (2603.03481).
+        # The package backref prints on which pages an entry is cited, and the marked version has more pages.
         new, marked = words([page('A long walk, 2004. 17')]), words([page('A long walk, 2004. 17, 18')])
         spot, = against('new', new, marked)
         self.assertEqual([only_numbers(spot, {x.spot: x for x in marked}, backref) for backref in (True, False)], [True, False])
@@ -170,7 +170,7 @@ class Read(unittest.TestCase):
         self.assertEqual(against_old(words([page('a simple bound')]), gone), [])
 
     def test_a_shift_of_the_numbers_of_equations_is_a_difference(self) -> None:
-        # Each number is there in both, one equation further, so it looked as if it had moved (2603.01391).
+        # Each number is there in both, one equation further, so it looks as if it had moved.
         lines = 'The rivers run down here', 'Few old birds sing there', 'Snow falls on a green hill'
         new, marked = (words([page(*(x for line, n in zip(lines, numbers) for x in (line, f'y = x ({n})')))]) for numbers in ((4, 5, 6), (5, 6, 7)))
         self.assertEqual([str(s) for s in against('new', new, marked)], [f'p. 1: "{n + 1}" instead of "{n}"' for n in (4, 5, 6)])
@@ -198,7 +198,7 @@ class Read(unittest.TestCase):
                 self.assertEqual(is_label(spot, {x.spot: x for x in kept}, []), label)
 
     def test_a_common_name_in_the_list_does_not_tell_the_names_beside_it(self) -> None:
-        # The names of a reference went, and one of them was in the list, but with another reference.
+        # The names of a reference went, and one of them is in the list, but with another reference.
         gone = words([page('J. Grove, Birch and Zed')])
         self.assertTrue(unlisted(gone, {'zed'}))
         self.assertFalse(unlisted(gone, {'j', 'grove', 'birch', 'zed'}))
@@ -242,7 +242,7 @@ class Repaired(unittest.TestCase):
         return r, ' '.join(black(*pdf.read(d / 'work' / 'marked.pdf')))
 
     def test_a_mark_that_is_printed_by_its_name_goes_out(self) -> None:
-        # A command that writes its argument instead of carrying it out printed "\TCadd {4}{...}" without an error.
+        # A command that writes its argument instead of carrying it out prints "\TCadd {4}{...}" without an error.
         with tempfile.TemporaryDirectory() as t:
             r, printed = self.marked(t, r'Write to \own{place={the office at west}}. The walk is long.', r'Write to \own{place={the desk at west}}. The walk is short.')
             listed = (Path(t) / 'work' / 'changes.md').read_text(encoding='utf-8')
@@ -253,7 +253,7 @@ class Repaired(unittest.TestCase):
         self.assertEqual([e.come for e in r.marks if e.shown and e.come], ['short'])  # the mark beside it stays
 
     def test_pages_that_cannot_be_read_are_told(self) -> None:
-        # Of the three files only the marked one is read during the repair, where this ended the program.
+        # Of the three files only the marked one is read during the repair. The program goes on, and tells it.
         for file in (BEFORE, CLEAN, MARKED):
             def read(path: Path, file: str = file, real: Callable[[Path], list[pdf.Page]] = pdf.read) -> list[pdf.Page]:
                 if path.stem == file:
@@ -266,9 +266,9 @@ class Repaired(unittest.TestCase):
                 self.assertIn(f'{file}.pdf', r.pages[0])
 
     def test_a_setting_among_the_text_has_its_effect(self) -> None:
-        # Its mark was a box, and the effect ended with it: \\crefalias{section}{appendix} did nothing, and each reference to
-        # the appendix printed "Section" (2603.01367). A deleted one has no effect, and neither begins a paragraph.
-        # \\more has a global effect, which is not to come twice.
+        # In a box its effect would end with the box: after \crefalias{section}{appendix} each reference to the appendix would
+        # still print "Section". A deleted one has no effect, and neither begins a paragraph. \more has a global effect, which is
+        # not to come twice.
         old, new = 'The walk is long.\n\n\\setword{old}\n\nIt goes to the \\word.', 'The walk is short.\n\n\\setword{west}\\more{ern}\n\nIt goes to the \\word\\rest.'
         with tempfile.TemporaryDirectory() as t:
             r, printed = self.marked(t, old, new)
@@ -279,8 +279,8 @@ class Repaired(unittest.TestCase):
         self.assertEqual([e.come for e in r.marks if not e.shown and e.come], ['\\setword{west}\\more{ern}'])
 
     def test_a_deleted_equation_does_not_count(self) -> None:
-        # One that a paragraph writes with macros of the document, so that nothing says it is one. It counted, and its number was
-        # black. The other equations have no label, so no number of a label was wrong.
+        # One that a paragraph writes with macros of the document, so that nothing says it is one. Counted, it would have a black
+        # number. The other equations have no label, so no number of a label is wrong.
         new = 'We begin.\n\n\\be x = 1 \\ee\n\nThe rivers run.\n\n\\be y = 2 \\ee\n\nAt the end.'
         old = new.replace('The rivers run.', 'The rivers run.\n\nBirds sing in a valley where \\be z = 3 \\ee and it \\% is so.')
         with tempfile.TemporaryDirectory() as t:
@@ -290,8 +290,8 @@ class Repaired(unittest.TestCase):
         self.assertTrue(all(e.shown for e in r.marks))
 
     def test_the_cause_is_found_among_the_marks_around_it(self) -> None:
-        # One of the marks prints a word too many in front of two others, which come back. When the trials are used up before it is
-        # found, all come back and the words are told: 51 right marks of 99 went out (review of 2027-01-01).
+        # One of the marks prints a word too many in front of two others, which come back. When the trials are used up before it
+        # is found, all come back and the words are told.
         real = engine.render
 
         def render(new: str, marks: list[engine.Edit], extra: str = '', places: bool = False) -> str:
@@ -307,8 +307,8 @@ class Repaired(unittest.TestCase):
 
     def test_the_file_the_reading_and_the_report_are_of_the_same_marks(self) -> None:
         # Deleted commands that set a word which is printed further down, so that seek() has to find them. Its trials leave a file
-        # with other marks: 27 marks were reported, and none was in the file. And a difference that it had mended was told, when
-        # no mark came back with it. Judged by another reading of the file that is left.
+        # with other marks, and the marks that are reported have to be those in the file. A difference that it mends is not told,
+        # also when no mark comes back with it. Judged by another reading of the file that is left.
         real, seen = repair.Repair.run, []
 
         def run(self: repair.Repair) -> None:
@@ -351,7 +351,7 @@ class Repaired(unittest.TestCase):
             self.assertIn('short', (d / 'work' / 'changes.md').read_text(encoding='utf-8'))
 
     def test_the_old_version_is_read_when_its_numbers_are_there(self) -> None:
-        # Its last run goes beside the repair. Before it a citation prints [?], and the red numbers looked wrong (2603.04232).
+        # Its last run goes beside the repair. Before it a citation prints [?], and the red numbers look wrong.
         list_of = '\n\n\\bibliographystyle{plain}\\bibliography{own}'
         read, run, count = check.read_pages, Tex.run, itertools.count()
         asked, order = threading.Event(), []
@@ -379,7 +379,7 @@ class Repaired(unittest.TestCase):
         self.assertEqual((r.errors, r.pages, [e.level for e in r.marks]), ([], [], [0] * len(r.marks)))
 
     def test_a_page_that_ends_in_a_deleted_passage_keeps_its_colours(self) -> None:
-        # The footnotes of the page, and its number, had the colour of the deletion (seed 11 of the made documents).
+        # The footnotes of the page, and its number, do not take the colour of the deletion.
         new = '\n\n'.join(f'Birds sing in valley {n}.\\footnote{{They sing {n}.}}' for n in range(30))
         old = re.sub(r'(?m)^(Birds.*)$', lambda m: m[0] + ''.join(f'\n\\[x_{k}=1+2+3+4\\]' for k in range(4)), new)
         with tempfile.TemporaryDirectory() as t:
@@ -399,7 +399,7 @@ class Repaired(unittest.TestCase):
         self.assertEqual((r.errors, r.pages, {e.level for e in r.marks}), ([], [], {0}))
 
     def test_no_difference_is_told_that_is_repaired(self) -> None:
-        # When the last mark went out, the message on what it had done stayed.
+        # When the last mark goes out, the message on what it did goes too.
         code = '\\begin{mycode}\nprint %s\n\\end{mycode}'
         with tempfile.TemporaryDirectory() as t:
             r, _ = self.marked(t, code % 'alpha', code % 'beta')

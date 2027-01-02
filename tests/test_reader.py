@@ -26,14 +26,14 @@ def texts(source: str) -> list[str]:
 
 class Reading(unittest.TestCase):
     def test_braces_and_the_form_of_an_accent_make_no_other_word(self) -> None:
-        # {H}amiltonian that became Hamiltonian was marked, though both print the same.
+        # {H}amiltonian and Hamiltonian print the same.
         for one, two in (('{H}amiltonian', 'Hamiltonian'), ('{PDE}s', 'PDEs'), ('Mac{K}ay', 'MacKay'), ('N{\\"{o}}tzli', 'N\\"otzli'), ('{\\O}rsted', '{\\O}rsted'), ('{B}\\"{a}cklund', 'B{\\"a}cklund')):
             with self.subTest(one):
                 self.assertEqual(*([(a.kind, a.key) for a in atoms(f'The {x} here.')] for x in (one, two)))
         self.assertEqual([a.key for a in atoms('{KdV} is')], ['{', 'KdV', '}', 'is'])
 
     def test_blanks_and_needless_braces_make_no_other_formula(self) -> None:
-        # \bar u that became \bar{u} was a change, in a quarter of the marks of a document of our own (2026-12-29).
+        # \bar u and \bar{u} print the same.
         same = (r'\bar u', r'\bar{u}'), (r'\hat V_n', r'\hat{V}_{n}'), (r'\frac12', r'\frac{1}{2}'), (r'\mathcal Cf', r'\mathcal{C}f'), (r'\bar\gamma^2', r'\bar{\gamma}^{2}'), ('a b', 'ab'), (r'a \alpha', r'a\alpha'), (r'\norm x', r'\norm{x}')
         other = (r'\bar uv', r'\bar{uv}'), ('x^12', 'x^{12}'), ('1{,}000', '1,000'), (r'\text{a b}', r'\text{ab}'), (r'{\bf}x', r'\bf x'), (r'\{a\}', 'a'), (r'\bar u', r'\bar v')
         for wrap in ('$%s$', r'\[%s\]', '\\begin{align}%s&=1\\end{align}', '\\begin{tabular}{ll}$%s$ & b\\\\ c & d\\end{tabular}'):
@@ -44,7 +44,7 @@ class Reading(unittest.TestCase):
                         self.assertEqual(first == second, equal)
 
     def test_a_formula_that_begins_a_row_ends_where_it_ends(self) -> None:
-        # The $ behind \\ was not seen, and what stood between two formulas lost its blanks (review of 2026-12-29).
+        # The $ behind \\ begins a formula. Not seen, it would take the blanks from what stands between two formulas.
         for name, how in (('tabular', '{ll}'), ('algorithmic', '[1]')):
             with self.subTest(name):
                 one, two = (rf'\begin{{{name}}}{how} x & y \\ $a$ & {x} & $b$ \\ $c$ & d \end{{{name}}}' for x in ('base line', 'baseline'))
@@ -58,59 +58,58 @@ class Reading(unittest.TestCase):
                 self.assertEqual([e.steps for e in marks], [[step]])
 
     def test_a_switch_of_the_document_does_not_take_the_next_command(self) -> None:
-        # \\ifreport \\begin was read as one test, and the option of the float as words (2603.03498).
+        # \ifreport \begin is no test of two commands, and the option of the float is no text.
         found = [a.key for a in atoms('\\ifreport\n\\begin{table}[ht!]\n\\fi\n\\ifx\\one\\two\n\\section{A}\n\\fi\n')]
         self.assertEqual(found, ['\\ifreport', '\\begin{table}', '\\fi', '\\ifx\\one\\two', '\\section{', 'A', '}', '\\fi'])
 
     def test_the_key_of_an_entry_can_stand_after_a_comment(self) -> None:
-        # The style of ACM writes it so, and BibTeX does where it breaks a line. The old entries went between label and key.
+        # The style of ACM writes it so, and BibTeX does where it breaks a line. The old entries do not go between label and key.
         for source in ('\\bibitem[Abel et~al\\mbox{.}(2000)]%\n        {abel}\n', '\\bibitem{abel}\n', '\\bibitem [A]\n{ abel }\n', '\\bibitem[{A [b]}]{abel}\n'):
             with self.subTest(source):
                 a = atoms(source + 'A paper.\n')[0]
                 self.assertEqual((a.key, a.end), ('\\bibitem{abel}', len(source) - 1))
 
     def test_bibitem_before_endbibitem_is_no_environment(self) -> None:
-        # Some bibliography styles close every item with \endbibitem. Read as an environment, \bibitem lost its label and
-        # key, and marks went into the label: 113 edits of arXiv 2603.02117 were given up.
+        # Some bibliography styles close every item with \endbibitem. Read as an environment, \bibitem would lose its label and
+        # key, and marks would go into the label.
         source = '\\bibitem[\\protect\\citeauthoryear{Abel et~al.}{2000}]{abel} A paper.\n\\endbibitem\n'
         self.assertIn('\\bibitem[\\protect\\citeauthoryear{Abel et~al.}{2000}]{abel}', texts(source))
         self.assertNotIn('\\begin{bibitem}', [a.key for a in atoms(source)])
 
     def test_percent_sign_in_an_address_is_a_character(self) -> None:
-        # In the address of \href, hyperref reads % as a character. Read as a comment it hid the closing brace,
-        # and the address was marked word by word (arXiv 2603.01430).
+        # In the address of \href, hyperref reads % as a character. Read as a comment it would hide the closing brace, and the
+        # address would be marked word by word.
         source = 'See \\href{https://example.org/a%2Fb%2Fc.ipynb}{the notebook} for it.'
         self.assertIn('\\href{https://example.org/a%2Fb%2Fc.ipynb}{the notebook}', texts(source))
 
     def test_proof_written_without_begin_is_an_environment(self) -> None:
-        # \proof ... \endproof, as some journal classes write it. Read as two commands, a deleted proof was put into a box
-        # together with its \endproof, which is not allowed there (arXiv 2603.04065).
+        # \proof ... \endproof, as some journal classes write it. Read as two commands, a deleted proof would go into a box
+        # together with its \endproof, which is not allowed there.
         source = '\\proof{Proof of the lemma.} We show it. \\qed \\endproof Next.'
         found = atoms(source)
         self.assertEqual([a.key for a in found if a.key.startswith(('\\begin{', '\\end{'))], ['\\begin{proof}[', '\\end{proof}'])
         self.assertTrue(all(a.kind == 'struct' for a in found if a.key.startswith(('\\begin{', '\\end{'))))
 
     def test_an_address_is_not_running_text(self) -> None:
-        # The argument of an unknown command is read as text only if it has words with blanks between them. An e-mail
-        # address read as text was marked inside \ead, which elsarticle does not survive (arXiv 2603.05271).
+        # The argument of an unknown command is read as text only if it has words with blanks between them. An e-mail address read
+        # as text would be marked inside \ead, which elsarticle does not survive.
         source = '\\ead{someone@mail.maths.example.org} \\remark{This is a longer remark, with several words.}'
         found = atoms(source)
         self.assertEqual((found[0].kind, source[found[0].start:found[0].end]), ('call', '\\ead{someone@mail.maths.example.org}'))
         self.assertIn('remark', [a.key for a in found if a.kind == 'word'])
 
     def test_a_percent_sign_after_a_line_end_begins_a_comment(self) -> None:
-        # In \\\\% the two backslashes end a row, and the percent sign after them begins a comment. Read as an escaped
-        # percent sign, the comment became part of the formula: a formula in which only it changed was listed as changed
-        # with nothing to show, and an \\end{align} in it ended the environment (made-up formulas, 2026-12-27).
+        # In \\% the two backslashes end a row, and the percent sign after them begins a comment. Read as an escaped percent sign,
+        # the comment would be a part of the formula: one in which only it changes would be listed with nothing to show, and an
+        # \end{align} in it would end the environment.
         self.assertEqual(plain('$$ a = b \\\\% a remark\n c = d $$'), plain('$$ a = b \\\\\n c = d $$'))
         self.assertIn('\\%', plain('$$ 50\\% $$'))
         source = '\\begin{align} a \\\\% \\end{align} in a remark\n b \\end{align} rest'
         self.assertEqual(texts(source)[0], '\\begin{align} a \\\\% \\end{align} in a remark\n b \\end{align}')
 
     def test_a_chapter_begins_a_block(self) -> None:
-        # Two chapters with no blank line between them, as latexpand leaves them after \\include. \\chapter did not
-        # begin a block, so in the version without the figure both chapters were one block, and the first came out
-        # deleted and added whole (made-up report, 2026-12-27).
+        # Two chapters with no blank line between them, as latexpand leaves them after \include. If \chapter did not begin a
+        # block, both would be one block in the version without the figure, and the first would come out deleted and added whole.
         old = ('\\documentclass{report}\n\\begin{document}\n\\chapter{One}\nThis is the first version of chapter one.\n'
                '\\begin{figure}\\caption{A box.}\\end{figure}\n\\chapter{Two}\nChapter two came after it.\n\\end{document}\n')
         new = old.replace('first', 'second').replace('\\begin{figure}\\caption{A box.}\\end{figure}\n', '')
@@ -118,8 +117,8 @@ class Reading(unittest.TestCase):
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'first', ''), ('add', '', 'second'), ('del', 'A box.', '')])
 
     def test_an_overlay_specification_belongs_to_its_command(self) -> None:
-        # beamer writes \\item<3-> for an item that shows from the third slide on. Read as words, the specification of an
-        # added item went inside the mark: it was printed, and the item showed on every slide (made-up slides, 2026-12-27).
+        # beamer writes \item<3-> for an item that shows from the third slide on. Read as words, the specification of an added
+        # item would go inside the mark: it would be printed, and the item would show on every slide.
         slides = ('\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}<1-2>{A title}\n\\begin{itemize}\n\\item<3-> A point.\n'
                   '\\end{itemize}\n\\end{frame}\n\\end{document}\n')
         got = [slides[a.start:a.end] for a in read(slides)[0]]
@@ -129,36 +128,35 @@ class Reading(unittest.TestCase):
         # beamer takes it after a blank as well.
         apart = slides.replace('\\item<3->', '\\item <3->')
         self.assertIn('\\item <3->', [apart[a.start:a.end] for a in read(apart)[0]])
-        # After another command it is text: an address in brackets was lost without a message (review of 2026-12-27).
+        # After another command it is text, and not to be lost without a message.
         self.assertIn('body', texts(slides.replace('A point.', 'A point {\\tt <body>}.')))
         # Only beamer has them: in another class the same characters are text.
         article = slides.replace('{beamer}', '{article}')
         self.assertIn('<', [article[a.start:a.end] for a in read(article)[0]])
 
     def test_the_title_of_a_frame_is_compared(self) -> None:
-        # The braced group after \\begin{frame} was taken as an argument and left out of the comparison, so a changed
-        # title was neither marked nor listed (made-up slides, 2026-12-27).
+        # The braced group after \begin{frame} is no argument to leave out of the comparison: a changed title would be neither
+        # marked nor listed.
         old = '\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Results}\nSome text.\n\\end{frame}\n\\end{document}\n'
         marks, missing, _ = engine.compare(old, old.replace('{Results}', '{Main Results}'))
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('add', '', 'Main')])
         self.assertEqual(missing, [])
 
     def test_the_title_of_an_environment_is_compared_when_a_group_follows_it(self) -> None:
-        # The group was taken for the argument and the title before it was left out, without a mark or an entry in the
-        # list (made-up theorem, found by the review of 2026-12-27).
+        # The group is not the argument. Taken for it, the title before it would be left out, without a mark or an entry in the
+        # list.
         old = '\\documentclass{article}\n\\begin{document}\n\\begin{remark}[On the old bound]{\\rm We note that it is sharp.}\\end{remark}\n\\end{document}\n'
         marks, missing, _ = engine.compare(old, old.replace('old bound', 'new bound').replace('is sharp', 'is not sharp'))
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'old', ''), ('add', '', 'new'), ('add', '', 'not')])
         self.assertEqual(missing, [])
-        # The other order, which the repair of the first lost.
+        # The other order.
         old = '\\documentclass{article}\n\\begin{document}\n\\begin{exercise}{The heat equation on a ball}[10 points] Solve it.\\end{exercise}\n\\end{document}\n'
         marks, missing, _ = engine.compare(old, old.replace('heat', 'wave').replace('10', '20'))
         self.assertEqual([(e.kind, e.gone, e.come) for e in marks], [('del', 'heat', ''), ('add', '', 'wave'), ('del', '10', ''), ('add', '', '20')])
         self.assertEqual(missing, [])
 
     def test_a_changed_argument_that_no_mark_shows_is_listed(self) -> None:
-        # A width, a placement, a short title or an overlay belongs to its command, and a change in it did not show at
-        # all (made-up documents, 2026-12-27).
+        # A width, a placement, a short title or an overlay belongs to its command, and a change in it would not show at all.
         for old, new, rest in (('\\begin{minipage}{0.4\\textwidth}', '\\begin{minipage}{0.5\\textwidth}', 'Some text.\\end{minipage}'),
                                ('\\begin{figure}[ht]', '\\begin{figure}[p]', 'Some text.\\end{figure}'),
                                ('\\begin{center}{\\Large Old Title}', '\\begin{center}{\\Large New Title}', 'Some text.\\end{center}'),
@@ -169,7 +167,7 @@ class Reading(unittest.TestCase):
             self.assertEqual((marks, [(x.kind, x.text) for x in missing]), ([], [('del', old), ('add', new)]))
 
     def test_a_short_title_that_came_or_went_is_listed(self) -> None:
-        # The words of a \\caption[...]{ that is new were neither marked nor listed (lecture notes of our own, 2026-12-30).
+        # So are the words of a \caption[...]{ that is new.
         page = '\\documentclass{article}\n\\begin{document}\nSome words.\n\n%s\n\\end{document}\n'
         for part, head in (('\\begin{figure}\n\\caption[Two ponds]{The ponds behind the mill.}\n\\end{figure}', '\\caption[Two ponds]{...}'),
                            ('\\section[The mill]{The mill and its two ponds}\n\nIt grinds.', '\\section[The mill]{...}')):
@@ -179,15 +177,14 @@ class Reading(unittest.TestCase):
                 self.assertEqual(check.unexplained(page % old, page % new, marks, missing), ({}, {}))
 
     def test_the_settings_of_a_slide_are_no_title(self) -> None:
-        # They were marked as the name of a theorem is, and beamer stopped at each. The marks were taken out one by one, after
-        # some 45 runs (slides of our own, 2026-12-30).
+        # Marked as the name of a theorem is, they would stop beamer at each, and the marks would go out one by one.
         page = '\\documentclass{beamer}\n\\begin{document}\n%s\\end{document}\n'
         slide = ('\\begin{frame}[plain]\n\\begin{columns}[T,onlytextwidth]\n\\begin{column}[bottom]{0.5\\textwidth}\nA half.\n\\end{column}\n\\end{columns}\n\\end{frame}\n')
         marks, _, _ = engine.compare(page % '', page % slide)
         self.assertEqual([e.come for e in marks], ['A half.'])
 
     def test_a_slide_that_went_stands_between_the_others(self) -> None:
-        # It stood in the next one, which it ran off (slides of our own, 2026-12-30).
+        # In the next one it would run off the slide.
         def slide(title: str, *points: str) -> str:
             return f'\\begin{{frame}}{{{title}}}\n\\begin{{itemize}}\n' + ''.join(f'\\item {x}\n' for x in points) + '\\end{itemize}\n\\end{frame}\n\n'
 
@@ -211,7 +208,7 @@ class Reading(unittest.TestCase):
         self.assertEqual([e.at > new.index('\\end{frame}') for e in marks if 'keeps' in e.gone], [True])
 
     def test_a_changed_command_around_text_that_stayed_is_listed(self) -> None:
-        # The command said that there are no changes (reviews of 2026-12-27 and 2026-12-28).
+        # No text changes, and the command does not say that there are no changes.
         for old, new in (('\\section{', '\\subsection{'), ('\\textbf{', '\\emph{'), ('\\While{$k<10$}{', '\\While{$k<20$}{')):
             page = f'\\documentclass{{article}}\n\\begin{{document}}\n{old}Compute the next value of the solution.}}\n\\end{{document}}\n'
             marks, missing, _ = engine.compare(page, page.replace(old, new))
@@ -228,8 +225,7 @@ class Reading(unittest.TestCase):
             self.assertEqual(([e.kind for e in marks], [x.text for x in missing]), (shown, listed))
 
     def test_a_percent_sign_in_code_is_a_character(self) -> None:
-        # It was read as the start of a comment, so a change after it in its line was neither marked nor listed (made-up
-        # listings, found by the review of 2026-12-27).
+        # Read as the start of a comment, it would hide a change after it in its line.
         for old, new in (('\\begin{lstlisting}\nprintf("%d", x)\n\\end{lstlisting}', '\\begin{lstlisting}\nprintf("%s", y)\n\\end{lstlisting}'),
                          ('\\begin{verbatim}\n7 % 2\n\\end{verbatim}', '\\begin{verbatim}\n7 % 3\n\\end{verbatim}'),
                          ('\\begin{BVerbatim}\nif x:\n    y\n\\end{BVerbatim}', '\\begin{BVerbatim}\nif x:\n  y\n\\end{BVerbatim}'),
@@ -249,13 +245,13 @@ class Reading(unittest.TestCase):
             self.assertEqual([e.gone.removeprefix('\\mbox{').removesuffix('}') if e.gone.startswith('\\mbox') else e.gone for e in marks if e.gone] + [x.text for x in missing], [old])
 
     def test_the_name_of_a_method_is_no_code(self) -> None:
-        # \\mint of minted was read as code, and a paper had it as the name of its method: all up to the next comma was
-        # one piece (review of 2026-12-27).
+        # \mint of minted takes code, and a document can have a \mint of its own. Read as code, all up to the next comma would be
+        # one piece.
         self.assertEqual(texts('We present \\mint, which learns, and more')[2:6], ['\\mint', ',', 'which', 'learns'])
 
     def test_chinese_and_japanese_are_compared_by_character(self) -> None:
-        # They are written without blanks. Read as one word, a clause in which two characters changed was deleted and
-        # added whole (made-up documents, 2026-12-27).
+        # They are written without blanks. Read as one word, a clause in which two characters change would be deleted and added
+        # whole.
         self.assertEqual(texts('用 Newton 方法。まず'), ['用', 'Newton', '方', '法', '。', 'ま', 'ず'])
         old = '\\documentclass{ctexart}\n\\begin{document}\n我们回顾连续问题的基本性质。\n\\end{document}\n'
         marks, _, _ = engine.compare(old, old.replace('基本', '主要'))
@@ -264,8 +260,7 @@ class Reading(unittest.TestCase):
         self.assertEqual(marks[0].pieces[0].levels[0], '\\TCdel{基本}')
 
     def test_what_tex_does_not_read_is_no_change(self) -> None:
-        # Text behind the first \\end{document} was marked when a second one followed, as in 2603.04190. Text that is switched
-        # off was listed.
+        # Text behind the first \end{document} is not read, also when a second one follows, nor is text that is switched off.
         page = '\\documentclass{article}\n%s\\begin{document}\nFirst words.%s\n\nLast words.\n\\end{document}\n%s'
         for form in ('%% %s', '\n%% %s', '\n\\begin{comment}\n%s\n\\end{comment}', ' \\iffalse %s \\fi'):
             for old, new in ((form % 'old', form % 'new'), ('', form % 'new'), (form % 'old', '')):
@@ -274,7 +269,7 @@ class Reading(unittest.TestCase):
             self.assertEqual(engine.compare(page % ('% old\n', '', old + '\n\\end{document}'), page % ('% new\n', '', new + '\n\\end{document}'))[:2], ([], []))
 
     def test_what_prints_is_no_comment(self) -> None:
-        # Both changed without a word (review of 2026-12-29): the other branch of \\iffalse, and a theorem named `comment`.
+        # The other branch of \iffalse prints, and so does a theorem named `comment`.
         page = '\\newtheorem{comment}{Comment}\n\\begin{document}\nFirst words.\n%s\nLast words.\n\\end{document}\n'
         marks, missing, _ = engine.compare(page % '\\iffalse 0.12 off \\else It says 0.12. \\fi', page % '\\iffalse 0.77 off \\else It says 0.77. \\fi')
         self.assertEqual(([(e.gone, e.come) for e in marks], missing), ([('0.12', ''), ('', '0.77')], []))
@@ -284,7 +279,7 @@ class Reading(unittest.TestCase):
             self.assertEqual((marks, [x.kind for x in missing]), ([], ['del', 'add']), own)
 
     def test_a_picture_in_the_argument_of_a_command_is_a_picture(self) -> None:
-        # In \\subfloat it was coloured and underlined as a word (review of 2026-12-29).
+        # In \subfloat it is no word to be coloured and underlined.
         for command in ('\\subfloat[t]', '\\subfloat', '\\fbox', '\\makebox[3cm][c]', '\\own'):
             for picture in ('\\includegraphics[width=3cm]{a}', '\\begin{tikzpicture}\\draw (0,0);\\end{tikzpicture}'):
                 self.assertEqual([a.kind for a in atoms(f'{command}{{{picture}}}')], ['struct', 'picture', 'struct'])
